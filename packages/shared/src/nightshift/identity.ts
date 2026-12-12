@@ -8,6 +8,10 @@ export const NIGHTSHIFT_PRODUCT_NAME = "Nightshift";
 export const NIGHTSHIFT_DISCLOSURE =
   "Nightshift is an unofficial fork based on the T3 Code source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. or Roblox Corporation.";
 
+export const NIGHTSHIFT_ABOUT_BUILD_TITLE = "About this build";
+export const NIGHTSHIFT_UPSTREAM_ATTRIBUTION = "Based on T3 Code (MIT) at commit 50631219";
+export const NIGHTSHIFT_UPSTREAM_REPOSITORY = "https://github.com/pingdotgg/t3code";
+
 export const NIGHTSHIFT_THEME_ID = "nightshift";
 
 export const NIGHTSHIFT_HOME_DIR_NAME = ".nightshift";
