@@ -1,7 +1,13 @@
 import { ProjectId } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { appendDraftText, keepNewest, setBounded, subscriptionInput } from "./panel.logic";
+import {
+  appendDraftText,
+  keepNewest,
+  regionRect,
+  setBounded,
+  subscriptionInput,
+} from "./panel.logic";
 
 describe("keepNewest", () => {
   it("trims an oversized stored list to its newest entries and leaves a small one alone", () => {
@@ -37,5 +43,15 @@ describe("appendDraftText", () => {
   it("adds after what the user typed, and becomes the draft when it is empty", () => {
     expect(appendDraftText("my notes\n", "request")).toBe("my notes\n\nrequest");
     expect(appendDraftText("  \n", "request")).toBe("request");
+  });
+});
+
+describe("regionRect", () => {
+  it("normalises a drag in any direction, clamps it to the image and ignores a click", () => {
+    expect(regionRect({ x: 150, y: 80 }, { x: 50, y: 20 }, 200, 100)).toEqual([
+      0.25, 0.2, 0.5, 0.6,
+    ]);
+    expect(regionRect({ x: -20, y: 50 }, { x: 260, y: 150 }, 200, 100)).toEqual([0, 0.5, 1, 0.5]);
+    expect(regionRect({ x: 10, y: 10 }, { x: 11, y: 60 }, 200, 100)).toBeNull();
   });
 });

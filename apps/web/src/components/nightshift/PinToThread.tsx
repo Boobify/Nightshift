@@ -3,9 +3,10 @@ import {
   composeContextBlock,
   type NightshiftContextItem,
 } from "@t3tools/shared/nightshift/contextBlock";
-import { msg, T, useGT } from "gt-react";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
+import { msg, T, useGT, useMessages } from "gt-react";
 import { ImageIcon, PinIcon } from "lucide-react";
-import { useState, type RefObject } from "react";
+import { use, useState, type RefObject } from "react";
 
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { m } from "../../i18n/messages";
@@ -24,16 +25,42 @@ import {
 } from "../ui/dialog";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { KIND_LABELS, NightshiftAskContext } from "./AskAboutThis";
 import { appendToComposer, attachImageToComposer } from "./nightshiftComposer";
 import type { NightshiftEnabledState } from "./NightshiftPanel";
 import { rasterisePlan } from "./planRaster";
 
-const keyOf = (item: NightshiftContextItem) =>
-  item.kind === "object"
-    ? `object:${item.object.id}`
-    : item.kind === "run"
-      ? `run:${item.run.id}`
-      : `change:${item.record.change.id}`;
+/** The item's `ns:` reference and its label, for the recent-context log. */
+function quoted(item: NightshiftContextItem, sceneRevision: string | null) {
+  const at = item.kind === "run" ? item.run.sceneRevision : (sceneRevision ?? "");
+  switch (item.kind) {
+    case "object":
+      return {
+        ref: { kind: "object", id: [item.object.id], at },
+        label: item.object.name,
+      } as const;
+    case "run":
+      return { ref: { kind: "run", id: [item.run.id], at }, label: item.run.summary } as const;
+    case "change":
+      return {
+        ref: { kind: "change", id: [item.record.change.id], at },
+        label: item.record.change.title,
+      } as const;
+    case "memory":
+      return {
+        ref: { kind: "memory", id: [item.entry.id], at: item.entry.provenance.updatedAt },
+        label: item.entry.text.slice(0, 120),
+      } as const;
+    default:
+      return null;
+  }
+}
+
+const referenceOf = (item: NightshiftContextItem, sceneRevision: string | null) => {
+  if (item.reference !== undefined) return item.reference;
+  const entry = quoted(item, sceneRevision);
+  return entry && entry.ref.at !== "" ? formatRef(entry.ref) : null;
+};
 
 /** Pins evidence into the thread's composer as a context block the user previews first. */
 export function PinToThread(props: {
@@ -43,8 +70,8 @@ export function PinToThread(props: {
 }) {
   const [open, setOpen] = useState(false);
   const [session, setSession] = useState(0);
+  const tools = use(NightshiftAskContext);
   const { scene, sceneRevision } = props.state;
-  if (scene === null || sceneRevision === null) return null;
   return (
     <Dialog
       open={open}
@@ -64,8 +91,14 @@ export function PinToThread(props: {
           scene={scene}
           sceneRevision={sceneRevision}
           items={props.items}
-          onAdd={(block) => {
+          onAdd={(block, chosen) => {
             appendToComposer(props.composerDraftTarget, block);
+            const entries = chosen.flatMap((item) => {
+              const reference = referenceOf(item, sceneRevision);
+              const label = quoted(item, sceneRevision)?.label ?? reference;
+              return reference && label ? [{ reference, label }] : [];
+            });
+            if (entries.length > 0) tools?.record(entries);
             setOpen(false);
           }}
         />
@@ -76,30 +109,39 @@ export function PinToThread(props: {
 
 function PinBody(props: {
   readonly state: NightshiftEnabledState;
-  readonly scene: NonNullable<NightshiftEnabledState["scene"]>;
-  readonly sceneRevision: string;
+  readonly scene: NightshiftEnabledState["scene"];
+  readonly sceneRevision: string | null;
   readonly items: ReadonlyArray<NightshiftContextItem>;
-  readonly onAdd: (block: string) => void;
+  readonly onAdd: (block: string, chosen: ReadonlyArray<NightshiftContextItem>) => void;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const { scene } = props;
   const [included, setIncluded] = useState(() => props.items.map(() => true));
   const [timestamp] = useState(() => new Date().toISOString());
   const chosen = props.items.filter((_, index) => included[index]);
   const block = composeContextBlock(chosen, {
     projectName: props.state.project.name,
-    place: scene.place?.placeName ?? scene.place?.placeId ?? null,
-    sceneId: scene.id,
+    place: scene?.place?.placeName ?? scene?.place?.placeId ?? null,
+    sceneId: scene?.id ?? null,
     sceneRevision: props.sceneRevision,
     timestamp,
-    sample: scene.sample,
+    sample: scene?.sample ?? false,
   });
-  const labelOf = (item: NightshiftContextItem) =>
-    item.kind === "object"
-      ? gt`Object: ${{ name: item.object.name }}`
-      : item.kind === "run"
-        ? gt`Check: ${{ summary: item.run.summary }}`
-        : gt`Change: ${{ title: item.record.change.title }}`;
+  const labelOf = (item: NightshiftContextItem) => {
+    switch (item.kind) {
+      case "object":
+        return gt`Object: ${{ name: item.object.name }}`;
+      case "run":
+        return gt`Check: ${{ summary: item.run.summary }}`;
+      case "change":
+        return gt`Change: ${{ title: item.record.change.title }}`;
+      case "memory":
+        return gt`Memory: ${{ text: item.entry.text }}`;
+      default:
+        return messages(KIND_LABELS[item.kind]);
+    }
+  };
 
   return (
     <>
@@ -120,7 +162,10 @@ function PinBody(props: {
             <T>Include</T>
           </legend>
           {props.items.map((item, index) => (
-            <label key={keyOf(item)} className="flex min-w-0 items-start gap-2 text-sm">
+            <label
+              key={referenceOf(item, props.sceneRevision) ?? item.kind}
+              className="flex min-w-0 items-start gap-2 text-sm"
+            >
               <Checkbox
                 checked={included[index] ?? false}
                 onCheckedChange={(checked) =>
@@ -142,7 +187,7 @@ function PinBody(props: {
         <DialogClose render={<Button variant="outline" />}>
           <T>Cancel</T>
         </DialogClose>
-        <Button disabled={chosen.length === 0} onClick={() => props.onAdd(block)}>
+        <Button disabled={chosen.length === 0} onClick={() => props.onAdd(block, chosen)}>
           <T>Add to composer</T>
         </Button>
       </DialogFooter>

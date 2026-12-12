@@ -46,12 +46,19 @@ import {
   type NightshiftCommands,
   WriteScopeMenuNote,
 } from "./NightshiftCommandButton";
+import {
+  AskBar,
+  NightshiftAskContext,
+  type NightshiftAskTools,
+  RecentContext,
+} from "./AskAboutThis";
 import { ChangesView } from "./ChangesView";
 import { ChecksView } from "./ChecksView";
 import { DemoView } from "./DemoView";
 import { MediaLibraryContext } from "./MediaLibrary";
 import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
+import { MemoryView } from "./MemoryView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
   nightshiftProjectKey,
@@ -62,6 +69,7 @@ import {
 } from "./nightshiftPanelStore";
 import { subscriptionInput } from "./panel.logic";
 import { PlaytestView } from "./PlaytestView";
+import { useNightshiftSelectionStore } from "./selection";
 import { StudioView } from "./StudioView";
 import { seenMarker } from "./today.logic";
 import { TodayView } from "./TodayView";
@@ -103,6 +111,7 @@ const TABS: ReadonlyArray<{
   { id: "studio", label: msg({ context: "Nightshift tab" })`Studio`, Body: StudioView },
   { id: "playtest", label: msg({ context: "Nightshift tab" })`Playtest`, Body: PlaytestView },
   { id: "demo", label: msg({ context: "Nightshift tab" })`Demo`, Body: DemoView },
+  { id: "memory", label: msg({ context: "Nightshift tab" })`Memory`, Body: MemoryView },
 ];
 
 const isNightshiftError = Schema.is(NightshiftError);
@@ -281,6 +290,22 @@ function EnabledInspector(
   const active = TABS.find((tab) => tab.id === view.tab) ?? TABS[0]!;
   const openTab: NightshiftTabProps["openTab"] = (tab, selection) =>
     useNightshiftPanelStore.getState().setView(threadRef, { tab, ...selection });
+  const askTools: NightshiftAskTools = {
+    select: (selection) => useNightshiftSelectionStore.getState().select(threadRef, selection),
+    // Kept per project on the server, so it follows the user to another browser.
+    record: (entries) => {
+      if (!commands.canWrite) return;
+      void commands.run({
+        type: "recordContext",
+        projectId: props.projectId,
+        entries: entries.map((entry) => ({
+          reference: entry.reference,
+          label: entry.label.slice(0, 256),
+          threadId: threadRef.threadId,
+        })),
+      });
+    },
+  };
 
   const ownerWindow = useOwnerWindow();
   const markSeen = useEffectEvent(() =>
@@ -322,131 +347,139 @@ function EnabledInspector(
 
   const Body = active.Body;
   return (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-2">
-        <MoonStarIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
-        <div className="flex min-w-0 flex-1 flex-col">
-          <h2 className="truncate text-sm font-medium text-foreground">{state.project.name}</h2>
-          {state.scene ? (
-            <p className="truncate text-xs text-muted-foreground">
-              {state.scene.venue} · {messages(DATA_SOURCE_LABELS[state.scene.source])}
-            </p>
+    <NightshiftAskContext value={askTools}>
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header className="flex min-w-0 items-center gap-2 border-b border-border px-3 py-2">
+          <MoonStarIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+          <div className="flex min-w-0 flex-1 flex-col">
+            <h2 className="truncate text-sm font-medium text-foreground">{state.project.name}</h2>
+            {state.scene ? (
+              <p className="truncate text-xs text-muted-foreground">
+                {state.scene.venue} · {messages(DATA_SOURCE_LABELS[state.scene.source])}
+              </p>
+            ) : null}
+          </div>
+          {state.scene?.sample ? (
+            <Badge variant="warning" size="lg">
+              <T>SAMPLE</T>
+            </Badge>
           ) : null}
-        </div>
-        {state.scene?.sample ? (
-          <Badge variant="warning" size="lg">
-            <T>SAMPLE</T>
-          </Badge>
-        ) : null}
-        <Toggle
-          size="sm"
-          variant="ghost"
-          pressed={maximized}
-          aria-label={gt`Full width`}
-          onPressedChange={(pressed) =>
-            useRightPanelStore.getState().setMaximized(threadRef, pressed)
-          }
+          <Toggle
+            size="sm"
+            variant="ghost"
+            pressed={maximized}
+            aria-label={gt`Full width`}
+            onPressedChange={(pressed) =>
+              useRightPanelStore.getState().setMaximized(threadRef, pressed)
+            }
+          >
+            {maximized ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
+          </Toggle>
+          <Menu>
+            <MenuTrigger
+              render={<Button size="icon-sm" variant="ghost" aria-label={gt`Nightshift options`} />}
+            >
+              <EllipsisIcon aria-hidden />
+            </MenuTrigger>
+            <MenuPopup align="end">
+              <WriteScopeMenuNote commands={commands} />
+              <ImportExportMenuItems
+                commands={commands}
+                projectId={props.projectId}
+                onImport={() => setImporting(true)}
+              />
+              <MenuItem
+                variant="destructive"
+                disabled={!commands.canWrite || commands.pending !== null}
+                onClick={() => void commands.run({ type: "disable", projectId: props.projectId })}
+              >
+                <T>Turn off for this project</T>
+              </MenuItem>
+            </MenuPopup>
+          </Menu>
+        </header>
+        <StudioLeaseBanner state={state} commands={commands} projectId={props.projectId} />
+        <ImportSceneDialog
+          open={importing}
+          commands={commands}
+          projectId={props.projectId}
+          onClose={() => setImporting(false)}
+        />
+        <StaleStateBanner error={props.error} />
+        <div
+          role="tablist"
+          aria-label={gt`Nightshift views`}
+          data-segmented-tabs
+          className="flex min-w-0 gap-1 border-b border-border px-2"
         >
-          {maximized ? <Minimize2Icon aria-hidden /> : <Maximize2Icon aria-hidden />}
-        </Toggle>
-        <Menu>
-          <MenuTrigger
-            render={<Button size="icon-sm" variant="ghost" aria-label={gt`Nightshift options`} />}
-          >
-            <EllipsisIcon aria-hidden />
-          </MenuTrigger>
-          <MenuPopup align="end">
-            <WriteScopeMenuNote commands={commands} />
-            <ImportExportMenuItems
-              commands={commands}
-              projectId={props.projectId}
-              onImport={() => setImporting(true)}
-            />
-            <MenuItem
-              variant="destructive"
-              disabled={!commands.canWrite || commands.pending !== null}
-              onClick={() => void commands.run({ type: "disable", projectId: props.projectId })}
-            >
-              <T>Turn off for this project</T>
-            </MenuItem>
-          </MenuPopup>
-        </Menu>
-      </header>
-      <StudioLeaseBanner state={state} commands={commands} projectId={props.projectId} />
-      <ImportSceneDialog
-        open={importing}
-        commands={commands}
-        projectId={props.projectId}
-        onClose={() => setImporting(false)}
-      />
-      <StaleStateBanner error={props.error} />
-      <div
-        role="tablist"
-        aria-label={gt`Nightshift views`}
-        data-segmented-tabs
-        className="flex min-w-0 gap-1 border-b border-border px-2"
-      >
-        {TABS.map((tab) => {
-          const selected = tab.id === active.id;
-          return (
-            <button
-              key={tab.id}
-              ref={(element) => {
-                if (element) tabRefs.current.set(tab.id, element);
-                else tabRefs.current.delete(tab.id);
+          {TABS.map((tab) => {
+            const selected = tab.id === active.id;
+            return (
+              <button
+                key={tab.id}
+                ref={(element) => {
+                  if (element) tabRefs.current.set(tab.id, element);
+                  else tabRefs.current.delete(tab.id);
+                }}
+                type="button"
+                role="tab"
+                id={`${baseId}-tab-${tab.id}`}
+                aria-selected={selected}
+                aria-controls={`${baseId}-panel`}
+                tabIndex={selected ? 0 : -1}
+                onClick={() => openTab(tab.id)}
+                onKeyDown={onTabKeyDown}
+                className={
+                  selected
+                    ? "-mb-px border-b-2 border-nightshift-select px-2 py-1.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                    : "-mb-px border-b-2 border-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+                }
+              >
+                {messages(tab.label)}
+              </button>
+            );
+          })}
+        </div>
+        <AskBar
+          state={state}
+          threadRef={threadRef}
+          composerDraftTarget={props.composerDraftTarget}
+        />
+        <RecentContext state={state} threadRef={threadRef} openTab={openTab} />
+        <div
+          role="tabpanel"
+          id={`${baseId}-panel`}
+          aria-labelledby={`${baseId}-tab-${active.id}`}
+          className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
+        >
+          {Body ? (
+            <MediaLibraryContext
+              value={{
+                media: state.media,
+                mediaFolder: state.mediaFolder,
+                environmentId: threadRef.environmentId,
+                threadId: threadRef.threadId,
               }}
-              type="button"
-              role="tab"
-              id={`${baseId}-tab-${tab.id}`}
-              aria-selected={selected}
-              aria-controls={`${baseId}-panel`}
-              tabIndex={selected ? 0 : -1}
-              onClick={() => openTab(tab.id)}
-              onKeyDown={onTabKeyDown}
-              className={
-                selected
-                  ? "-mb-px border-b-2 border-nightshift-select px-2 py-1.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-                  : "-mb-px border-b-2 border-transparent px-2 py-1.5 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              }
             >
-              {messages(tab.label)}
-            </button>
-          );
-        })}
+              <Body
+                state={state}
+                projectId={props.projectId}
+                projectKey={props.projectKey}
+                threadRef={threadRef}
+                visible={props.visible}
+                commands={commands}
+                composerDraftTarget={props.composerDraftTarget}
+                openTab={openTab}
+              />
+            </MediaLibraryContext>
+          ) : (
+            <p className="p-4 text-sm text-muted-foreground">
+              <T>Not built yet</T>
+            </p>
+          )}
+        </div>
       </div>
-      <div
-        role="tabpanel"
-        id={`${baseId}-panel`}
-        aria-labelledby={`${baseId}-tab-${active.id}`}
-        className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
-      >
-        {Body ? (
-          <MediaLibraryContext
-            value={{
-              media: state.media,
-              mediaFolder: state.mediaFolder,
-              environmentId: threadRef.environmentId,
-              threadId: threadRef.threadId,
-            }}
-          >
-            <Body
-              state={state}
-              projectId={props.projectId}
-              projectKey={props.projectKey}
-              threadRef={threadRef}
-              visible={props.visible}
-              commands={commands}
-              composerDraftTarget={props.composerDraftTarget}
-              openTab={openTab}
-            />
-          </MediaLibraryContext>
-        ) : (
-          <p className="p-4 text-sm text-muted-foreground">
-            <T>Not built yet</T>
-          </p>
-        )}
-      </div>
-    </div>
+    </NightshiftAskContext>
   );
 }
 

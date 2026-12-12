@@ -3,6 +3,7 @@ import type {
   NightshiftEvidenceBasis,
   NightshiftSceneObject,
 } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -14,6 +15,8 @@ import { ChecksList } from "./ChecksList";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelStore";
 import { SavePlanToMedia } from "./MediaLibrary";
+import { AskButton } from "./AskAboutThis";
+import { useNightshiftSelectionStore } from "./selection";
 import { PinPlanScreenshot, PinToThread } from "./PinToThread";
 import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
 import { ScenePlan } from "./ScenePlan";
@@ -107,8 +110,15 @@ export function MapView(props: NightshiftTabProps) {
         sceneRevision: state.sceneRevision,
       }).filter((row) => row.run.subjectId === selected.id)
     : [];
-  const select = (id: string) =>
+  // Selecting on the map is also what the Ask bar asks about.
+  const select = (id: string) => {
     useNightshiftPanelStore.getState().setView(threadRef, { selectedObjectId: id });
+    if (state.sceneRevision !== null) {
+      useNightshiftSelectionStore.getState().select(threadRef, {
+        reference: formatRef({ kind: "object", id: [id], at: state.sceneRevision }),
+      });
+    }
+  };
 
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3">
@@ -162,6 +172,16 @@ export function MapView(props: NightshiftTabProps) {
         onSelect={select}
       />
 
+      {route && jewel && state.sceneRevision !== null ? (
+        <AskButton
+          reference={formatRef({
+            kind: "route",
+            id: [scene.id, jewel.id],
+            at: state.sceneRevision,
+          })}
+          name={gt`Route to ${{ name: jewel.name }}`}
+        />
+      ) : null}
       {route && jewel ? (
         <p className="text-xs text-foreground">
           <T>

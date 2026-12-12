@@ -4,6 +4,7 @@ import type {
   ProjectId,
   ScopedProjectRef,
 } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useState, useSyncExternalStore } from "react";
 
@@ -20,6 +21,7 @@ import { Spinner } from "../ui/spinner";
 import { Textarea } from "../ui/textarea";
 import { toastManager } from "../ui/toast";
 import { Toggle } from "../ui/toggle";
+import { AskButton } from "./AskAboutThis";
 import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
 import {
   environmentText,
@@ -514,6 +516,8 @@ function LogViewer(props: {
       )
     ];
   const shown = visible.slice(Math.max(0, index - LOG_WINDOW), index + 1 + LOG_WINDOW);
+  const currentIndex = visible[index];
+  const currentEvent = currentIndex === undefined ? undefined : events[currentIndex];
   const inferred = events.some((event) => event.sideInferred);
 
   return (
@@ -592,6 +596,23 @@ function LogViewer(props: {
             <Var>{messages(OUTCOME_LABELS[mark.outcome as keyof typeof OUTCOME_LABELS])}</Var>
           </T>
         </p>
+      ) : null}
+      {currentIndex !== undefined && currentEvent ? (
+        <div className="flex min-w-0 items-center gap-2">
+          <AskButton
+            // An error line is asked about as a console error; any other line as a moment.
+            reference={formatRef({
+              kind: currentEvent.level === "error" ? "log" : "event",
+              id: [props.playtest.id, String(currentIndex)],
+              at: currentEvent.at,
+            })}
+            event={currentEvent}
+            name={`+${seconds(currentEvent.t)} ${currentEvent.text.slice(0, 60)}`}
+          />
+          <span className="min-w-0 truncate text-xs text-muted-foreground">
+            <T>The highlighted line</T>
+          </span>
+        </div>
       ) : null}
       {shown.length === 0 ? (
         <p className="text-xs text-muted-foreground">

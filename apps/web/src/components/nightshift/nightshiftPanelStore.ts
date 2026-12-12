@@ -17,6 +17,7 @@ const NIGHTSHIFT_TABS = [
   "studio",
   "playtest",
   "demo",
+  "memory",
 ] as const;
 export type NightshiftTab = (typeof NIGHTSHIFT_TABS)[number];
 

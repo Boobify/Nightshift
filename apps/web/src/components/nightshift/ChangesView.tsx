@@ -1,4 +1,5 @@
 import type { NightshiftChangeRecord } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { describeSceneChange, sceneSourceDiff } from "@t3tools/shared/nightshift/changeDiff";
 import type { NightshiftContextItem } from "@t3tools/shared/nightshift/contextBlock";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -12,6 +13,7 @@ import { ChangeComparison } from "./ChangeComparison";
 import { changeComparison, changeConsequence } from "./changes.logic";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
 import type { NightshiftTabProps } from "./NightshiftPanel";
+import { AskButton } from "./AskAboutThis";
 import { PinToThread } from "./PinToThread";
 
 const STATUS_LABELS = {
@@ -250,6 +252,14 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
           state={state}
           items={pinItems}
           composerDraftTarget={props.composerDraftTarget}
+        />
+        <AskButton
+          reference={formatRef({
+            kind: "change",
+            id: [change.id],
+            at: state.sceneRevision ?? change.baseRevision,
+          })}
+          name={change.title}
         />
       </div>
 

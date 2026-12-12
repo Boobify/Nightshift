@@ -7,6 +7,7 @@ import {
   type ProjectId,
   type ThreadId,
 } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { FolderOpenIcon, ImageIcon } from "lucide-react";
 import { createContext, use, useId, useState, type RefObject } from "react";
@@ -26,8 +27,10 @@ import { Label } from "../ui/label";
 import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
 import { Spinner } from "../ui/spinner";
 import { toastManager } from "../ui/toast";
+import { AskButton } from "./AskAboutThis";
 import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
 import { rasterisePlan } from "./planRaster";
+import { RegionPicker } from "./RegionPicker";
 
 export const TRUTH_LABELS = {
   "actual-gameplay": msg({ context: "media truth label" })`Actual gameplay`,
@@ -185,6 +188,13 @@ export function MediaThumb(props: { readonly item: NightshiftMediaItem }) {
             : gt`Capture time unknown`}
         </span>
         {!inline ? <OpenFolder path={mediaFolder} /> : null}
+        <span className="flex flex-wrap gap-1">
+          <AskButton
+            reference={formatRef({ kind: "media", id: [item.id], at: item.importedAt })}
+            name={item.name}
+          />
+          {inline && asset._tag === "Success" ? <RegionPicker item={item} url={asset.url} /> : null}
+        </span>
       </figcaption>
     </figure>
   );

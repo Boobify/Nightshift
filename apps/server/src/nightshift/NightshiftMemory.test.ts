@@ -94,7 +94,7 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
           text: "fine text",
           evidence: [{ kind: "note", ref: "Bearer abc.def.ghi1234" }],
         });
-        expect(evidence.detail).toContain("Save anyway is not available");
+        expect(evidence.detail).toContain("a bearer token");
         const state = enabled(yield* execute({ type: "setFocus", projectId, focus: "explore" }));
         expect(state.memory).toEqual([]);
       }),

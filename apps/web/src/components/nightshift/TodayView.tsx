@@ -1,4 +1,6 @@
 import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
+import { latestMemory } from "@t3tools/shared/nightshift/memory";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -11,6 +13,7 @@ import { ChecksList } from "./ChecksList";
 import { DecisionCard, UpNextItem } from "./DecisionCard";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
 import { FOCUS_LABELS, WRITE_SCOPE_REASON } from "./nightshiftLabels";
+import { AskButton } from "./AskAboutThis";
 import { PinToThread } from "./PinToThread";
 import { PlanFixDialog } from "./PlanFixDialog";
 import { ScopedTaskDialog } from "./ScopedTaskDialog";
@@ -59,6 +62,9 @@ export function TodayView(props: NightshiftTabProps) {
   const changedAgoLabel = changedAgo.status === "relative" ? changedAgo.label : "";
   const newRuns = runsSince(state.runs, lastSeen);
   const focusBlocked = !commands.canWrite || commands.pending !== null;
+  // Accepted entries only: an agent's proposal waits in the Memory tab.
+  const nextAction = latestMemory(state.memory, "next-action");
+  const lastGoodBuild = latestMemory(state.memory, "last-good-build");
 
   const focusSwitch = (
     <ToggleGroup
@@ -233,6 +239,10 @@ export function TodayView(props: NightshiftTabProps) {
                     <T>Show on map</T>
                   </Button>
                 ) : null}
+                <AskButton
+                  reference={formatRef({ kind: "run", id: [run.id], at: run.sceneRevision })}
+                  name={run.summary}
+                />
                 <PinToThread
                   state={state}
                   items={[
@@ -254,6 +264,41 @@ export function TodayView(props: NightshiftTabProps) {
           <T>Open the Checks tab</T>
         </Button>
       </Section>
+
+      {nextAction || lastGoodBuild ? (
+        <Section title={<T>From memory</T>}>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
+            {nextAction ? (
+              <>
+                <dt className="text-muted-foreground">
+                  <T>Next action</T>
+                </dt>
+                <dd className="min-w-0 whitespace-pre-wrap wrap-anywhere text-foreground">
+                  {nextAction.text}
+                </dd>
+              </>
+            ) : null}
+            {lastGoodBuild ? (
+              <>
+                <dt className="text-muted-foreground">
+                  <T>Last good build</T>
+                </dt>
+                <dd className="min-w-0 whitespace-pre-wrap wrap-anywhere text-foreground">
+                  {lastGoodBuild.text}
+                </dd>
+              </>
+            ) : null}
+          </dl>
+          <Button
+            size="xs"
+            variant="link"
+            className="self-start"
+            onClick={() => props.openTab("memory")}
+          >
+            <T>Open memory</T>
+          </Button>
+        </Section>
+      ) : null}
 
       <Section title={<T>Since you last worked</T>}>
         <ul className="flex flex-col gap-1 text-sm text-foreground">

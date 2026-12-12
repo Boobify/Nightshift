@@ -71,6 +71,9 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     media: [],
     mediaFolder: "",
     demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
+    memory: [],
+    memoryOmitted: 0,
+    contextLog: [],
     ...overrides,
   };
 }

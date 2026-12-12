@@ -38,7 +38,7 @@ const refuseSensitive = (text: string, evidence: ReadonlyArray<NightshiftEvidenc
     ? Effect.void
     : fail(
         "invalid-input",
-        `This looks like ${reason}. Project memory never keeps secrets or player data. Save anyway is not available: remove it and try again.`,
+        `This looks like ${reason}. Project memory never keeps secrets or player data: remove it and try again.`,
       );
 };
 

@@ -4,6 +4,7 @@ import type {
   NightshiftCheckRun,
   NightshiftCheckState,
 } from "@t3tools/contracts";
+import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { CHECK_KINDS, ruleTarget, ruleUnits } from "@t3tools/shared/nightshift/checks";
 import { resolveDesignRef } from "@t3tools/shared/nightshift/designReference";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
@@ -16,6 +17,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
 import { Textarea } from "../ui/textarea";
+import { AskButton } from "./AskAboutThis";
 import { VERDICT_LABELS } from "./ChangeComparison";
 import {
   baselineRevisionNote,
@@ -529,6 +531,12 @@ function ResultLine(props: {
       <p className="flex min-w-0 flex-wrap gap-x-2">
         <RunFacts run={run} />
       </p>
+      <div className="flex">
+        <AskButton
+          reference={formatRef({ kind: "run", id: [run.id], at: run.sceneRevision })}
+          name={run.summary}
+        />
+      </div>
       {state === "stale" ? (
         <p className="text-warning-foreground">
           <T>Stale: something it depends on changed since this was measured</T>

@@ -102,6 +102,9 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     media: [],
     mediaFolder: "",
     demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
+    memory: [],
+    memoryOmitted: 0,
+    contextLog: [],
   };
 }
 
@@ -373,6 +376,46 @@ describe("NightshiftInspector", () => {
       ),
     );
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("asks about a selected check: preview, then add the question and log it", async () => {
+    const target = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"));
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(sampleState(), { run });
+    await userEvent.click(screen.getByRole("tab", { name: "Today" }));
+    await userEvent.click(
+      screen.getByRole("button", { name: /^Ask about The east jewel is reachable/ }).first(),
+    );
+    const bar = screen.getByRole("region", { name: "Ask about this" });
+    await expect.element(bar.getByText("Check result")).toBeVisible();
+    await userEvent.click(bar.getByRole("button", { name: "What could break?" }));
+    const preview = screen.getByLabelText("Preview of the question");
+    await expect.element(preview).toBeVisible();
+    const text = preview.element().textContent ?? "";
+    expect(text.split("\n")[0]).toBe(
+      'What could break if the check result "The east jewel is reachable in 12.4 s. Your goal is at least 25 s." changed? List the risks and how to check each one.',
+    );
+    expect(text).toContain("SAMPLE DATA");
+    expect(text).toMatch(/reference: ns:run\/run-1@/);
+    // Base UI's modal layer sits over the footer in the test frame, so press it from the keyboard.
+    (screen.getByRole("button", { name: "Add to composer" }).element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(useComposerDraftStore.getState().getComposerDraft(target)?.prompt).toContain(
+        "What could break if the check result",
+      ),
+    );
+    expect(run).toHaveBeenCalledWith({
+      type: "recordContext",
+      projectId,
+      entries: [
+        {
+          reference: expect.stringMatching(/^ns:run\/run-1@/),
+          label: "The east jewel is reachable in 12.4 s. Your goal is at least 25 s.",
+          threadId: ThreadId.make("thread"),
+        },
+      ],
+    });
   });
 
   it("shows the demo honestly: nothing posted, no tick counted, media named by truth", async () => {
