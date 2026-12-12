@@ -847,6 +847,60 @@ export const NightshiftSceneSummary = Schema.Struct({
 });
 export type NightshiftSceneSummary = typeof NightshiftSceneSummary.Type;
 
+const Vector3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
+const Pixels = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 16384 }));
+
+/** The top view, and four angled views from the corners; north is world -Z, east is world +X. */
+export const NightshiftViewName = Schema.Literals([
+  "top",
+  "north-east",
+  "south-east",
+  "south-west",
+  "north-west",
+]);
+export type NightshiftViewName = typeof NightshiftViewName.Type;
+
+/** One picture Studio took with its temporary capture camera. */
+export const NightshiftSceneView = Schema.Struct({
+  name: NightshiftViewName,
+  // Named by Nightshift, never by the tool's reply.
+  file: Schema.String.check(Schema.isPattern(/^[a-z-]{1,32}\.(png|jpg)$/)),
+  cameraPosition: Vector3,
+  lookAt: Vector3,
+  // Vertical, in degrees, as Roblox's Camera.FieldOfView.
+  fieldOfView: Schema.Finite.check(Schema.isBetween({ minimum: 1, maximum: 120 })),
+  width: Pixels,
+  height: Pixels,
+  sizeBytes: Count,
+});
+export type NightshiftSceneView = typeof NightshiftSceneView.Type;
+
+/** A numbered mark for one gameplay object, at its world position when the pictures were taken. */
+export const NightshiftViewLabel = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  objectId: Id,
+  name: Name,
+  role: NightshiftObjectRole,
+  position: Vector3,
+});
+export type NightshiftViewLabel = typeof NightshiftViewLabel.Type;
+
+/** `views.json`: the pictures of one scene revision, and its labels. */
+export const NightshiftSceneViews = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  sceneId: Id,
+  sceneRevision: Id,
+  capturedAt: IsoDateTime,
+  studioId: Id,
+  // Label positions are projected from the cameras, never read from Studio's pixels.
+  projection: Schema.Literal("computed"),
+  fieldOfViewSource: Schema.Literals(["studio", "assumed"]),
+  topDown: Schema.Literal("screen-up is world -Z (north), screen-right is world +X (east)"),
+  views: Schema.Array(NightshiftSceneView).check(Schema.isMaxLength(5)),
+  labels: Schema.Array(NightshiftViewLabel).check(Schema.isMaxLength(MAX_OBJECTS)),
+});
+export type NightshiftSceneViews = typeof NightshiftSceneViews.Type;
+
 export const NightshiftProjectState = Schema.Union([
   Schema.Struct({ enabled: Schema.Literal(false) }),
   Schema.Struct({
@@ -928,6 +982,10 @@ export const NightshiftProjectState = Schema.Union([
     scenes: Schema.Array(NightshiftSceneSummary)
       .check(Schema.isMaxLength(MAX_SCENES))
       .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    // The active scene's newest pictures and the absolute folder holding them; older servers sent none.
+    views: Schema.NullOr(
+      Schema.Struct({ folder: Schema.String, manifest: NightshiftSceneViews }),
+    ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -993,6 +1051,8 @@ export const NightshiftCommand = Schema.Union([
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(300)),
     ),
   }),
+  // Pictures of the active scene from Studio's temporary capture camera; nothing is written there.
+  command("captureViews", {}),
   command("setActiveScene", { sceneId: Id }),
   command("importScene", { json: Schema.String.check(Schema.isMaxLength(MAX_IMPORT_CHARS)) }),
   command("exportProject", {}),
