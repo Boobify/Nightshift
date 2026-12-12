@@ -42,15 +42,24 @@ const NightshiftStatusTool = Tool.make("nightshift_status", {
 const NightshiftSubmitTool = Tool.make("nightshift_submit", {
   ...shared,
   description:
-    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts, tunables or geometry, so results that depend on it are stale.",
+    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts, tunables or geometry, so results that depend on it are stale. playtest-log: console lines for playtestId, one per line, prefixed [Server] or [Client] when known.",
   parameters: Schema.Struct({
-    kind: Schema.Literals(["scene", "observation", "proposal", "lease", "invalidate"]),
+    kind: Schema.Literals([
+      "scene",
+      "observation",
+      "proposal",
+      "lease",
+      "invalidate",
+      "playtest-log",
+    ]),
     scene: Schema.optionalKey(NightshiftScene),
     observation: Schema.optionalKey(NightshiftObservation),
     change: Schema.optionalKey(NightshiftSceneChange),
     action: Schema.optionalKey(Schema.Literals(["acquire", "release"])),
     dependency: Schema.optionalKey(NightshiftDependency),
     reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
+    playtestId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
+    log: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1_000_000))),
   }),
   success: Schema.Struct({ message: Schema.String }),
 })

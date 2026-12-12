@@ -1,5 +1,7 @@
 import type { NightshiftCapabilityRow, NightshiftStudioCapability } from "@t3tools/contracts";
 
+export const CONSOLE_TOOL = "get_console_output";
+
 /** The only Studio tools Nightshift itself ever calls. */
 export const STUDIO_READ_TOOLS = [
   "list_roblox_studios",
@@ -8,6 +10,8 @@ export const STUDIO_READ_TOOLS = [
   "search_game_tree",
   "inspect_instance",
   "script_search",
+  // Only read for the bound session while a playtest records.
+  CONSOLE_TOOL,
 ];
 
 const MAX_TOOLS_PER_ROW = 20;

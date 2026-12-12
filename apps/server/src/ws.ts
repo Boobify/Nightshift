@@ -3219,6 +3219,8 @@ export const layerWsRpc = (
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
         [WS_METHODS.nightshiftSubscribe]: (input) => nightshift.subscribe(input.projectId),
+        [WS_METHODS.nightshiftPlaytestLog]: (input) => nightshift.playtestLog(input),
+        [WS_METHODS.nightshiftGetScenario]: (input) => nightshift.getScenario(input),
         [WS_METHODS.nightshiftExecute]: (input) =>
           input.type === "studioLease" && input.action === "acquire"
             ? threadManagement.getThreadShell(input.threadId).pipe(

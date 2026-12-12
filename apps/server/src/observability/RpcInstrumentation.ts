@@ -137,6 +137,8 @@ const RPC_AGGREGATES = {
   [WS_METHODS.scheduledTasksGetWebhookDelivery]: "scheduledTasks",
   [WS_METHODS.nightshiftSubscribe]: "nightshift",
   [WS_METHODS.nightshiftExecute]: "nightshift",
+  [WS_METHODS.nightshiftPlaytestLog]: "nightshift",
+  [WS_METHODS.nightshiftGetScenario]: "nightshift",
   [WS_METHODS.secretsAnswerRequest]: "secrets",
   [WS_METHODS.agentFeedbackAnswerRequest]: "agentFeedback",
   [WS_METHODS.guestShareCreate]: "guest-share",

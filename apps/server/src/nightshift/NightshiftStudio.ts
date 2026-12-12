@@ -22,7 +22,7 @@ import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../config.ts";
 import { fail, orStorage } from "./NightshiftStore.ts";
-import { STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabilities.ts";
+import { CONSOLE_TOOL, STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabilities.ts";
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 import type { NightshiftRoleMapping } from "./studioScene.ts";
@@ -99,6 +99,17 @@ export class NightshiftStudio extends Context.Service<
         readonly mapping: NightshiftRoleMapping;
       },
     ) => Effect.Effect<NightshiftScene, NightshiftError>;
+    /**
+     * The bound session's console as text, with the side its lines are guessed to be from.
+     * `verify` re-lists the sessions first; otherwise the binding is checked against the last list.
+     */
+    readonly consoleOutput: (
+      binding: NightshiftStudioBinding,
+      options: { readonly verify: boolean },
+    ) => Effect.Effect<
+      { readonly text: string; readonly side: "server" | "client" },
+      NightshiftError
+    >;
   }
 >()("t3/nightshift/NightshiftStudio") {}
 
@@ -239,6 +250,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       if (lastError !== undefined) state.lastError = lastError.slice(0, 4000);
       if (binding) state.binding = binding;
       if (verifiedAt !== undefined) state.liveVerifiedAt = verifiedAt;
+      if (live) state.consoleCapture = live.connection.tools.includes(CONSOLE_TOOL);
       return state;
     },
   );
@@ -323,6 +335,24 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       ),
     );
 
+  const consoleOutput: NightshiftStudio["Service"]["consoleOutput"] = (binding, options) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const current = yield* requireLive;
+        if (!current.connection.tools.includes(CONSOLE_TOOL)) {
+          return yield* fail("tool-not-allowed", "This Studio MCP server cannot read the console.");
+        }
+        const open = options.verify ? yield* listStudios : studios;
+        const session = yield* requireBound(binding, open);
+        const text = yield* callText(CONSOLE_TOOL, { studio_id: session.id });
+        // The console does not say which side printed a line; Play reads the Server view.
+        return {
+          text,
+          side: /client/i.test(session.mode) ? ("client" as const) : ("server" as const),
+        };
+      }),
+    );
+
   return NightshiftStudio.of({
     describe,
     subscribeChanges: PubSub.subscribe(changes),
@@ -331,6 +361,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     refresh: lock.withPermits(1)(Effect.asVoid(listStudios)),
     session,
     capture,
+    consoleOutput,
   });
 });
 

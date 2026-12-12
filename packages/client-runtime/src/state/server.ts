@@ -9,6 +9,7 @@ import {
 import {
   type DesktopUpdateChannel,
   type EnvironmentId,
+  type NightshiftPlaytestLogBatch,
   type ProviderInstanceId,
   SERVER_SETTINGS_DEFAULTS_DIGEST,
   type ServerConfig,
@@ -264,6 +265,19 @@ export interface ServerUpdateTarget {
   readonly environmentId: EnvironmentId;
   readonly input: EnvironmentRpcInput<typeof WS_METHODS.serverUpdateServer>;
 }
+
+const EMPTY_PLAYTEST_LOG: NightshiftPlaytestLogBatch = { fromIndex: 0, events: [], running: true };
+
+/** Folds a playtest log stream into one view: the newest record and every event so far. */
+const applyPlaytestLogBatch = (
+  view: NightshiftPlaytestLogBatch,
+  batch: NightshiftPlaytestLogBatch,
+): NightshiftPlaytestLogBatch => ({
+  ...((batch.playtest ?? view.playtest) ? { playtest: batch.playtest ?? view.playtest! } : {}),
+  fromIndex: view === EMPTY_PLAYTEST_LOG ? batch.fromIndex : view.fromIndex,
+  events: batch.events.length === 0 ? view.events : view.events.concat(batch.events),
+  running: batch.running,
+});
 
 const IDLE_SERVER_UPDATE_STATE: ServerUpdateState = { status: "idle" };
 const EMPTY_SERVER_UPDATE_STATE_ATOM = Atom.make<ServerUpdateState>(IDLE_SERVER_UPDATE_STATE).pipe(
@@ -2220,6 +2234,25 @@ export function createServerEnvironmentAtoms<R, E>(
     nightshiftLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:nightshift:live",
       tag: WS_METHODS.nightshiftSubscribe,
+    }),
+    // One playtest's record and log, mounted while it is open; a finished session stays cached.
+    nightshiftPlaytestLog: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:nightshift:playtest-log",
+      tag: WS_METHODS.nightshiftPlaytestLog,
+      idleTtlMs: 0,
+      completeWhen: (view: NightshiftPlaytestLogBatch) => !view.running,
+      completedTtlMs: 5 * 60_000,
+      transform: (batches) =>
+        batches.pipe(
+          Stream.scan(() => EMPTY_PLAYTEST_LOG, applyPlaytestLogBatch),
+          Stream.filter((view) => view !== EMPTY_PLAYTEST_LOG),
+        ),
+    }),
+    nightshiftScenario: createEnvironmentRpcQueryAtomFamily(runtime, {
+      label: "environment-data:server:nightshift:scenario",
+      tag: WS_METHODS.nightshiftGetScenario,
+      staleTimeMs: 0,
+      idleTtlMs: 0,
     }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads

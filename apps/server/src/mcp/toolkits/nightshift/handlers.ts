@@ -58,6 +58,12 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     })),
     checks: latestChecks(state),
     gaps: (state.scene?.gaps ?? []).map(text),
+    // So an agent can find the session whose log to submit.
+    playtests: state.playtests.slice(0, 5).map((p) => ({
+      id: p.id,
+      name: text(p.name),
+      status: p.status,
+    })),
     problems: state.problems.map((p) => `${text(p.path)}: ${text(p.reason)}`),
     objects: sceneObjects
       ? (state.scene?.objects ?? []).slice(0, MAX_OBJECTS).map((o) => ({
@@ -74,6 +80,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     recommendations: state.recommendations.length,
     checks: lists.checks.length,
     gaps: lists.gaps.length,
+    playtests: lists.playtests.length,
     problems: lists.problems.length,
     objects: sceneObjects ? (state.scene?.objects.length ?? 0) : 0,
   };
@@ -117,6 +124,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
         : null,
       recommendations: lists.recommendations,
       checks: lists.checks,
+      playtests: lists.playtests,
       problems: lists.problems,
       ...(sceneObjects ? { objects: lists.objects } : {}),
       ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
@@ -164,6 +172,8 @@ type SubmitInput = {
   readonly action?: "acquire" | "release";
   readonly dependency?: Extract<NightshiftSubmission, { kind: "invalidate" }>["dependency"];
   readonly reason?: string;
+  readonly playtestId?: string;
+  readonly log?: string;
 };
 
 const submission = (input: SubmitInput): NightshiftSubmission | string => {
@@ -186,6 +196,10 @@ const submission = (input: SubmitInput): NightshiftSubmission | string => {
       return input.dependency && input.reason?.trim()
         ? { kind: "invalidate", dependency: input.dependency, reason: input.reason }
         : "kind invalidate needs `dependency` (geometry, scripts or tunables) and a `reason`.";
+    case "playtest-log":
+      return input.playtestId && input.log?.trim()
+        ? { kind: "playtest-log", playtestId: input.playtestId, log: input.log }
+        : "kind playtest-log needs `playtestId` (from nightshift_status) and the `log` text.";
   }
 };
 
