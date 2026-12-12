@@ -487,6 +487,13 @@ import {
   ScheduledTaskMutationResult,
 } from "./scheduledTask.ts";
 import { SecretRequestAnswerInput, SecretRequestError } from "./secretRequest.ts";
+import {
+  NightshiftCommand,
+  NightshiftCommandResult,
+  NightshiftError,
+  NightshiftProjectState,
+  NightshiftSubscribeInput,
+} from "./nightshift.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
   ProjectCloneActionInput,
@@ -703,6 +710,9 @@ export const WS_METHODS = {
   guestShareCreate: "guestShare.create",
   scheduledTasksListWebhookDeliveries: "scheduledTasks.listWebhookDeliveries",
   scheduledTasksGetWebhookDelivery: "scheduledTasks.getWebhookDelivery",
+
+  nightshiftSubscribe: "nightshift.subscribe",
+  nightshiftExecute: "nightshift.execute",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2642,6 +2652,19 @@ const WsScheduledTasksRotateWebhookTokenRpc = Rpc.make(
   },
 );
 
+const WsNightshiftSubscribeRpc = Rpc.make(WS_METHODS.nightshiftSubscribe, {
+  payload: NightshiftSubscribeInput,
+  success: NightshiftProjectState,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+  stream: true,
+});
+
+const WsNightshiftExecuteRpc = Rpc.make(WS_METHODS.nightshiftExecute, {
+  payload: NightshiftCommand,
+  success: NightshiftCommandResult,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2804,6 +2827,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsAgentFeedbackAnswerRequestRpc,
   WsScheduledTasksListWebhookDeliveriesRpc,
   WsScheduledTasksGetWebhookDeliveryRpc,
+  WsNightshiftSubscribeRpc,
+  WsNightshiftExecuteRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

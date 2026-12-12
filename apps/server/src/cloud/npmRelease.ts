@@ -4,6 +4,8 @@ import {
   type ServerNpmRelease,
 } from "@t3tools/contracts";
 import { npmReleaseDatabaseMigration } from "@t3tools/shared/cliRelease";
+import { NIGHTSHIFT_UPDATES_DISABLED_REASON } from "@t3tools/shared/nightshift/identity";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import { resolveCommandPath } from "@t3tools/shared/shell";
 import * as Cache from "effect/Cache";
 import * as Context from "effect/Context";
@@ -58,6 +60,7 @@ function toRelease(spec: string, json: string) {
 export const make = Effect.fn("NpmRelease.make")(function* () {
   const runner = yield* ProcessRunner.ProcessRunner;
   const http = yield* HttpClient.HttpClient;
+  const nightshiftLocked = yield* NightshiftUpdatesLocked;
   const lookupPublic = Effect.fn("NpmRelease.lookupPublic")(function* (spec: string) {
     const unreachable = new ServerNpmReleaseError({
       reason: "npm is not installed and the public npm registry could not be reached.",
@@ -117,6 +120,9 @@ export const make = Effect.fn("NpmRelease.make")(function* () {
   });
   return NpmRelease.of({
     get: Effect.fn("NpmRelease.get")(function* (input) {
+      if (nightshiftLocked) {
+        return yield* new ServerNpmReleaseError({ reason: NIGHTSHIFT_UPDATES_DISABLED_REASON });
+      }
       const { spec } = yield* decodeInput(input).pipe(
         Effect.mapError(
           // oxlint-disable-next-line t3code/require-error-cause -- RPC wire error with no cause field; the reason already names the invalid input

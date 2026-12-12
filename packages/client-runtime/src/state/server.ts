@@ -2217,6 +2217,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:scheduled-tasks:live",
       tag: WS_METHODS.scheduledTasksSubscribe,
     }),
+    nightshiftLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:nightshift:live",
+      tag: WS_METHODS.nightshiftSubscribe,
+    }),
     // A cold transcript scan is measured in seconds, so persist settled daily summaries
     // locally and keep results warm across window switches and revisits. Automatic reads
     // allow the server to reuse a recent superset scan; explicit Refresh forces a fresh scan.
@@ -2594,6 +2598,10 @@ export function createServerEnvironmentAtoms<R, E>(
       tag: WS_METHODS.scheduledTasksRotateWebhookToken,
       scheduler: configScheduler,
       concurrency: configConcurrency,
+    }),
+    executeNightshift: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:execute",
+      tag: WS_METHODS.nightshiftExecute,
     }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",
