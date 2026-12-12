@@ -4,7 +4,8 @@ import type {
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { threadContextRecord } from "@t3tools/shared/composerContextReferences";
-import { hostedThreadLink } from "@t3tools/shared/threadLinks";
+import { NIGHTSHIFT_OFFICIAL_SERVICES } from "@t3tools/shared/nightshift/identity";
+import { formatThreadLink, hostedThreadLink } from "@t3tools/shared/threadLinks";
 
 import { resolveThreadCurrentPullRequestLink } from "./threadPullRequests.ts";
 import { mFallback, msg } from "gt-i18n";
@@ -25,7 +26,8 @@ export interface ThreadReferenceCopyTarget {
 
 /**
  * A link that opens the thread from anywhere, through `hostedAppUrl`, this build's hosted app. It
- * pastes back as a chip into any composer whose agent reads that thread's machine.
+ * pastes back as a chip into any composer whose agent reads that thread's machine. A build with no
+ * hosted app copies the in-app `t3-thread:` link instead, which opens inside this app only.
  */
 export function threadChipCopyTarget(
   threadRef: ScopedThreadRef,
@@ -36,7 +38,10 @@ export function threadChipCopyTarget(
   const record = threadContextRecord(threadRef, title);
   return {
     kind: "thread",
-    value: hostedThreadLink(threadRef, hostedAppUrl),
+    value: NIGHTSHIFT_OFFICIAL_SERVICES
+      ? hostedThreadLink(threadRef, hostedAppUrl)
+      : formatThreadLink(threadRef, title),
+
     description: record.title,
     fragment: { version: 1, source: { environmentId: threadRef.environmentId }, records: [record] },
     clipboardTarget: "thread",

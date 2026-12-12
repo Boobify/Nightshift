@@ -51,12 +51,15 @@ function readMarker(value: unknown): NightshiftSeenMarker | null {
   return { at: marker.at, runId: isString(marker.runId) ? marker.runId : null };
 }
 
+// A store written by an older or edited build can hold more than the cap; keep only the newest.
 const entriesOf = <T>(value: unknown, read: (entry: unknown) => T | null) =>
   Object.fromEntries(
-    Object.entries(value && typeof value === "object" ? value : {}).flatMap(([key, entry]) => {
-      const decoded = read(entry);
-      return decoded === null ? [] : [[key, decoded]];
-    }),
+    Object.entries(value && typeof value === "object" ? value : {})
+      .flatMap(([key, entry]) => {
+        const decoded = read(entry);
+        return decoded === null ? [] : [[key, decoded] as const];
+      })
+      .slice(-MAX_ENTRIES),
   ) as Record<string, T>;
 
 export const useNightshiftPanelStore = create<NightshiftPanelState>()(

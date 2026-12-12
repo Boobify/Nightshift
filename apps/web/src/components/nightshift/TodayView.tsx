@@ -2,7 +2,7 @@ import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contrac
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
@@ -51,6 +51,9 @@ export function TodayView(props: NightshiftTabProps) {
     sceneRevision: state.sceneRevision,
   });
   const change = latestChange(state.changes);
+  // A live clock: the compiler caches inline formatting, so a label would only change on new data.
+  const changedAgo = useRelativeTimeState(change?.at ?? null);
+  const changedAgoLabel = changedAgo.status === "relative" ? changedAgo.label : "";
   const newRuns = runsSince(state.runs, lastSeen);
   const focusBlocked = !commands.canWrite || commands.pending !== null;
 
@@ -235,8 +238,8 @@ export function TodayView(props: NightshiftTabProps) {
             {change === null
               ? gt`No change has been applied yet.`
               : change.kind === "applied"
-                ? gt`Applied "${{ title: change.record.change.title }}" ${{ time: formatRelativeTimeLabel(change.at, undefined, messages) }}.`
-                : gt`Reverted "${{ title: change.record.change.title }}" ${{ time: formatRelativeTimeLabel(change.at, undefined, messages) }}.`}
+                ? gt`Applied "${{ title: change.record.change.title }}" ${{ time: changedAgoLabel }}.`
+                : gt`Reverted "${{ title: change.record.change.title }}" ${{ time: changedAgoLabel }}.`}
           </li>
           <li>
             {newRuns === null

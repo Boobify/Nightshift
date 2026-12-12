@@ -8,7 +8,7 @@ import { T, useGT, useMessages } from "gt-react";
 import { ChevronDownIcon, EllipsisIcon } from "lucide-react";
 import { useId } from "react";
 
-import { formatRelativeTimeLabel } from "../../timestampFormat";
+import { RelativeTime } from "../RelativeTime";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
@@ -125,12 +125,9 @@ export function DecisionCard(
         ) : (
           cited.map((run) => (
             <li key={run.id} className="wrap-anywhere">
-              {[
-                howObtained(run, messages),
-                run.environment,
-                formatRelativeTimeLabel(run.finishedAt, undefined, messages),
-                gt`revision ${{ revision: run.sceneRevision.slice(0, 8) }}`,
-              ].join(" · ")}
+              {howObtained(run, messages)} · {run.environment} ·{" "}
+              <RelativeTime timestamp={run.finishedAt} /> ·{" "}
+              {gt`revision ${{ revision: run.sceneRevision.slice(0, 8) }}`}
             </li>
           ))
         )}

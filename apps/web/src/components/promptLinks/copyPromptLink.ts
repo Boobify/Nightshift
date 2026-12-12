@@ -12,6 +12,8 @@ import {
   type ServerProvider,
 } from "@t3tools/contracts";
 import { trimMessageText } from "@t3tools/shared/model";
+import { NIGHTSHIFT_OFFICIAL_SERVICES } from "@t3tools/shared/nightshift/identity";
+
 import {
   buildNewThreadLink,
   PROMPT_LINK_MAX_PROMPT_LENGTH,
@@ -28,7 +30,10 @@ import { stackedThreadToast, toastManager } from "../ui/toast";
 import { msg } from "gt-react";
 import { m } from "~/i18n/messages";
 
-/** A shareable link to a prompt on the hosted app, or null when the prompt cannot fit in one. */
+/**
+ * A shareable link to a prompt on the hosted app, or null when the prompt cannot fit in one or the
+ * build has no hosted app, which hides every "Copy prompt link" action.
+ */
 export function promptLinkFor(
   prompt: string,
   context?: {
@@ -37,6 +42,7 @@ export function promptLinkFor(
     readonly model: string | null;
   },
 ): string | null {
+  if (!NIGHTSHIFT_OFFICIAL_SERVICES) return null;
   const trimmed = isAttachmentOnlyBootstrapPrompt(prompt) ? "" : trimMessageText(prompt);
   if (trimmed.length > PROMPT_LINK_MAX_PROMPT_LENGTH) return null;
   if (sanitizeLinkedPrompt(trimmed).text.length === 0) return null;

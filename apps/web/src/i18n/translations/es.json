@@ -1,4 +1,6 @@
 {
+  "5415998372c8e158": "Ctrl or ⌘ + scroll, or pinch, to zoom. Drag or use the arrow keys to pan, + and − to zoom, 0 to fit, Tab to move between objects.",
+  "797e1de9bb2deae5": "See your agents and import projects.",
   "58340a699c9ec941": "Chat lateral",
   "80b5e637e4e2b99b": "Los comentarios deben estar vinculados a una línea dentro del diff.",
   "ee478f4526b4ca8f": "Hilo",
@@ -19211,7 +19213,6 @@
     ["organization"],
     ". Algunos ajustes y funciones siguen su política."
   ],
-  "f21837892a7c1322": "Consulta tus agentes, importa proyectos y configura tu teléfono.",
   "4caaafb5bd6e5556": "Legal",
   "3f03f3e80b3c8c28": "Cómo tratamos tus datos, incluidos los datos de uso del producto seudonimizados que recopila T3 Code.",
   "839480a750be0623": ["Cómo tratamos tus datos. ", ["telemetryOff"]],
@@ -23634,7 +23635,6 @@
   "953dbe9e69b1d2c5": [["count"], " studs"],
   "7e53f05c9605d41b": "Plan view: X right, Z down",
   "24e1c71c93a1724c": "Fit",
-  "cc3f6e7935f8b9d7": "Drag or use the arrow keys to pan, + and − to zoom, 0 to fit, Tab to move between objects.",
   "f419cf8f107675ce": "Improved",
   "e735a83474d4dbb5": "Regressed",
   "2411855ae260f259": "Unchanged",
@@ -23819,5 +23819,145 @@
   "37e01d88e0faad61": "Role guessed from the name",
   "e0a86c883628d547": "Bound, place changed",
   "e51c694f84e0b921": "Rebind",
-  "a2a389af4d58af33": "Nothing is read from it until you pick a session above and press Rebind."
+  "a2a389af4d58af33": "Nothing is read from it until you pick a session above and press Rebind.",
+  "042d5cf298f634ee": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Read Nightshift status ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Read Nightshift status ",
+          [
+            "count"
+          ],
+          " times"
+        ]
+      }
+    ]
+  ],
+  "16b35fecbdad9761": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tried to read Nightshift status ",
+          [
+            "count"
+          ],
+          " time"
+        ],
+        "other": [
+          "Tried to read Nightshift status ",
+          [
+            "count"
+          ],
+          " times"
+        ]
+      }
+    ]
+  ],
+  "3247c3dacb3f631d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Sent ",
+          [
+            "count"
+          ],
+          " result to Nightshift"
+        ],
+        "other": [
+          "Sent ",
+          [
+            "count"
+          ],
+          " results to Nightshift"
+        ]
+      }
+    ]
+  ],
+  "dd2a32d690e5f77d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [
+          "Tried to send ",
+          [
+            "count"
+          ],
+          " result to Nightshift"
+        ],
+        "other": [
+          "Tried to send ",
+          [
+            "count"
+          ],
+          " results to Nightshift"
+        ]
+      }
+    ]
+  ],
+  "16740a08ee1d3247": "Read Nightshift status",
+  "a4a5340525a1fe88": "Send a result to Nightshift",
+  "1ba8c09e96780b33": "Turn into a task",
+  "d03f6e8ae684e5da": "Open the Studio tab",
+  "a60a360f89f9eacc": "Project exported",
+  "a6ce10fc56235859": [
+    "Studio writes:",
+    " ",
+    {
+      "t": "span",
+      "i": 1,
+      "c": {
+        "i": 2,
+        "v": "v"
+      }
+    }
+  ],
+  "92fd84b944480b62": "Agents are asked to hold this before changing the place",
+  "bd88c7183bd05586": "Release",
+  "5ef5f3da4ea08d1b": "Import / Export",
+  "1756c73f4b40c04c": "Import a scene…",
+  "dec1d5dc80975ca1": "Export the project",
+  "d833c4b699eec6b2": "Import a scene",
+  "a7b6d1eebc9b5b95": "Paste a Nightshift scene or a synthetic fixture as JSON, or choose a file. It is read as data and becomes the active scene; the previous one is kept in history.",
+  "4b46c21b83d1fc1f": "File",
+  "59841a3900eb9fe1": "JSON",
+  "e30b840393c5dc4c": "Import",
+  "3f981647fea73234": "Plan only",
+  "a53d2a7ec0ccb4ae": "The agent replies with a plan and changes nothing.",
+  "868850e14e3f799f": "Review before applying",
+  "3da08951015aef33": "The agent prepares the change and stops for your review.",
+  "a54f1e4b0c03ce45": "Bounded",
+  "57e92261eb3ce884": "The agent may apply changes within the allowed scope, then stops.",
+  "84a85d5e8fac7667": "Draft started in a new thread. Nothing was sent.",
+  "56f97bff3f3e5bd1": "The new thread could not be started",
+  "5f57f3ac58f21b31": "Mode",
+  "a012f0c0a73430f6": "Edit the scope and the request, then put it in a composer. Nothing is sent until you press send. The mode only changes what the request asks; your permission settings still apply.",
+  "222b21fc896a3744": "Allowed files, one per line",
+  "9625b0f68c45f124": "Allowed scene objects (ids), one per line",
+  "2bd183153c510e5f": "More constraints, one per line",
+  "6bf41f4d013b1545": "Start a new thread with this draft",
+  "ca3e9bc27167b87d": "Add to this thread's composer",
+  "f36420185021109c": "Studio writes",
+  "ebb561e44ffae244": "One thread at a time may change the place. Agents are asked to hold this before changing the place; Nightshift cannot stop a tool call that does not.",
+  "6c00b644d33993d9": [
+    "Held by ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "ed3583807a815bfc": "Hold for this thread"
 }

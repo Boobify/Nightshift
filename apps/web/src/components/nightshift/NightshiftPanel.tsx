@@ -215,20 +215,24 @@ export function NightshiftInspector(props: {
     return (
       <>
         <StaleStateBanner error={props.error} />
-        <PanelEmpty title={<T>Nightshift is off for this project</T>}>
-          <p>
-            <T>
-              Nightshift checks your Roblox game against its design goals and tells you the one
-              thing to do next. It keeps its records in a .nightshift folder inside this project.
-            </T>
-          </p>
-          <DisclosureNote />
-          <NightshiftCommandButton
-            commands={commands}
-            command={{ type: "enable", projectId, name }}
-          >
-            <T>Enable Nightshift for this project</T>
-          </NightshiftCommandButton>
+        <PanelEmpty
+          title={<T>Nightshift is off for this project</T>}
+          actions={
+            <>
+              <DisclosureNote />
+              <NightshiftCommandButton
+                commands={commands}
+                command={{ type: "enable", projectId, name }}
+              >
+                <T>Enable Nightshift for this project</T>
+              </NightshiftCommandButton>
+            </>
+          }
+        >
+          <T>
+            Nightshift checks your Roblox game against its design goals and tells you the one thing
+            to do next. It keeps its records in a .nightshift folder inside this project.
+          </T>
         </PanelEmpty>
       </>
     );
@@ -352,6 +356,7 @@ function EnabledInspector(
       <div
         role="tablist"
         aria-label={gt`Nightshift views`}
+        data-segmented-tabs
         className="flex min-w-0 gap-1 border-b border-border px-2"
       >
         {TABS.map((tab) => {
@@ -371,7 +376,6 @@ function EnabledInspector(
               tabIndex={selected ? 0 : -1}
               onClick={() => openTab(tab.id)}
               onKeyDown={onTabKeyDown}
-        data-segmented-tabs
               className={
                 selected
                   ? "-mb-px border-b-2 border-nightshift-select px-2 py-1.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -426,7 +430,12 @@ function StaleStateBanner(props: { readonly error: string | null }) {
   );
 }
 
-function PanelEmpty(props: { readonly title: ReactNode; readonly children: ReactNode }) {
+function PanelEmpty(props: {
+  readonly title: ReactNode;
+  readonly children: ReactNode;
+  /** Below the description, each a gap apart: a disclosure, then the action. */
+  readonly actions?: ReactNode;
+}) {
   return (
     <Empty size="compact">
       <EmptyHeader>
@@ -434,6 +443,7 @@ function PanelEmpty(props: { readonly title: ReactNode; readonly children: React
       </EmptyHeader>
       <EmptyContent>
         <EmptyDescription>{props.children}</EmptyDescription>
+        {props.actions}
       </EmptyContent>
     </Empty>
   );
