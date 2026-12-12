@@ -20,6 +20,17 @@ export const STUDIO_READ_TOOLS = [
   "screen_capture",
 ];
 
+/**
+ * The only Studio tools that write, and only ever to the project's sandbox place, never through
+ * the read path. Kept apart from `STUDIO_READ_TOOLS`; nothing else is ever written.
+ */
+export const STUDIO_SANDBOX_WRITE_TOOLS = [
+  "generate_procedural_model",
+  "generate_mesh",
+  "generate_texture",
+  "wait_job_finished",
+];
+
 const MAX_TOOLS_PER_ROW = 20;
 
 const AGENT_NOTE =

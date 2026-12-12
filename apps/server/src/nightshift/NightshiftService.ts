@@ -97,6 +97,7 @@ import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
 import { readScripts } from "./nightshiftScripts.ts";
 import { readContextLog, readMemory, runMemoryCommand, submitMemory } from "./nightshiftMemory.ts";
 import { readLatestViews, runCaptureViews } from "./studioViews.ts";
+import * as NightshiftModels from "./nightshiftModels.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
@@ -205,6 +206,7 @@ const make = Effect.gen(function* () {
       contextLog,
       scenes,
       views,
+      models,
     ] = yield* Effect.all(
       [
         readRules(store, root),
@@ -223,6 +225,7 @@ const make = Effect.gen(function* () {
         readContextLog(store, root),
         readSceneSummaries(store, root),
         readLatestViews(store, root, activeSceneId),
+        library.read(root, now),
       ],
       { concurrency: "unbounded" },
     );
@@ -305,6 +308,7 @@ const make = Effect.gen(function* () {
       contextLog.read,
       ...scenes.reads,
       ...views.reads,
+      ...models.reads,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       // The active scene is also read for the picker; one problem per file.
@@ -379,6 +383,7 @@ const make = Effect.gen(function* () {
       ]).filter((run) => !carried.has(run.id)),
       scenes: scenes.scenes,
       views: views.views,
+      ...(models.state === undefined ? {} : { models: models.state }),
     } satisfies NightshiftProjectState;
   });
 
@@ -524,6 +529,13 @@ const make = Effect.gen(function* () {
     scope: yield* Effect.scope,
   });
   const { sessions } = live;
+  const library = NightshiftModels.make({
+    store,
+    studio,
+    lock,
+    signalFor,
+    scope: yield* Effect.scope,
+  });
 
   // Searching Studio drives a program on the host, which only a caller with host access may.
   const hostStudio = (
@@ -695,6 +707,14 @@ const make = Effect.gen(function* () {
       }
       case "captureViews":
         return yield* runCaptureViews(store, studio, root, project, now);
+      case "designateSandbox":
+      case "clearSandbox":
+      case "setArtDirection":
+      case "generateModel":
+      case "changeModel":
+      case "retextureModel":
+      case "useModelVersion":
+        return yield* library.run(root, command.projectId, project, command, now, newId());
       case "importScene": {
         const imported = decodeSceneImport(command.json, {
           fixtureSceneId: "imported",

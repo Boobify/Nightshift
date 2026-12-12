@@ -1,7 +1,7 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
 // Keys: tools, studios, states[studioId] and console[studioId] (plain text), trees[studioId], instances[studioId][path],
-// grep[query] (plain text, `path:line: text` per match), image ("jpeg" by default, or "png"), log,
-// exitOn { tool, after }, swapStudiosAfter { tool, studios }, and hangOn, oversizeOn, errorOn (tool names).
+// grep[query] (`path:line: text` lines), image ("jpeg" or "png"), log, exitOn { tool, after }, swapStudiosAfter { tool, studios },
+// hangOn, oversizeOn, errorOn (tool names), generateReply (a job id by default), waitReplies (one per wait, last repeats).
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 
@@ -10,6 +10,8 @@ const scenario = () => JSON.parse(NodeFS.readFileSync(scenarioPath, "utf8"));
 const counts = new Map();
 // Set by swapStudiosAfter: what list_roblox_studios answers from then on, in this process.
 let swappedStudios = null;
+let jobs = 0;
+const waits = new Map();
 
 // A real 8x4 baseline JPEG and a 1x1 PNG.
 const JPEG_8X4 =
@@ -44,6 +46,19 @@ function toolResult(current, name, args) {
             : { type: "image", data: JPEG_8X4, mimeType: "image/jpeg" },
         ],
       };
+    case "generate_procedural_model":
+    case "generate_mesh":
+    case "generate_texture":
+      return text(current.generateReply ?? JSON.stringify({ jobId: `job-${++jobs}` }));
+    case "wait_job_finished": {
+      const replies = current.waitReplies ?? [
+        "Status: Running",
+        JSON.stringify({ status: "Completed", instancePath: "Workspace.Generated" }),
+      ];
+      const seen = waits.get(args?.jobId) ?? 0;
+      waits.set(args?.jobId, seen + 1);
+      return text(replies[Math.min(seen, replies.length - 1)]);
+    }
     case "inspect_instance": {
       const found = current.instances?.[studio]?.[args?.path];
       return found

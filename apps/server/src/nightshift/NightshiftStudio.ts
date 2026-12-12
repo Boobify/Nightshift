@@ -27,12 +27,14 @@ import {
   CONSOLE_TOOL,
   GREP_TOOL,
   STUDIO_READ_TOOLS,
+  STUDIO_SANDBOX_WRITE_TOOLS,
   capabilityRows,
 } from "./studioCapabilities.ts";
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 import type { NightshiftRoleMapping } from "./studioScene.ts";
 import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
+import { requireSandbox, sandboxPictures, type SandboxGuard } from "./studioSandbox.ts";
 
 const StudioCommand = Schema.Struct({
   command: Schema.String.check(Schema.isNonEmpty()),
@@ -122,6 +124,24 @@ export class NightshiftStudio extends Context.Service<
       { readonly text: string; readonly side: "server" | "client" },
       NightshiftError
     >;
+    /**
+     * Calls one sandbox write tool on the sandbox session, after re-listing the sessions: the
+     * sandbox must be open, in Edit mode, and not the game place. A refusal fails; once the call
+     * was sent, `ok: false` carries Studio's error instead.
+     */
+    readonly sandboxWrite: (
+      guard: SandboxGuard,
+      tool: string,
+      args: Record<string, unknown>,
+    ) => Effect.Effect<
+      { readonly studioId: string; readonly ok: boolean; readonly text: string },
+      NightshiftError
+    >;
+    /** Four angled pictures around an instance in the sandbox; nothing is stored. */
+    readonly sandboxPictures: (
+      guard: SandboxGuard,
+      instancePath: string,
+    ) => Effect.Effect<Effect.Success<ReturnType<typeof sandboxPictures>>, NightshiftError>;
     /** The bound place's script lines matching each plain name, as Studio's raw reply text. */
     readonly grepScripts: (
       binding: NightshiftStudioBinding,
@@ -210,10 +230,15 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
   const callText = Effect.fn("NightshiftStudio.callText")(function* (
     tool: string,
     args: Record<string, unknown>,
-    image = false,
+    via: "text" | "image" | "write" = "text",
   ) {
     const current = yield* requireLive;
-    const call = image ? current.connection.callImage : current.connection.callTool;
+    const call =
+      via === "image"
+        ? current.connection.callImage
+        : via === "write"
+          ? current.connection.callWriteTool
+          : current.connection.callTool;
     const reply = yield* call(tool, args).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
@@ -316,6 +341,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       const connection = yield* StudioMcpClient.connect({
         ...command,
         allowlist: STUDIO_READ_TOOLS,
+        writeAllowlist: STUDIO_SANDBOX_WRITE_TOOLS,
         requestTimeout: STUDIO_LIMITS.requestTimeout,
       }).pipe(
         Scope.provide(scope),
@@ -378,13 +404,51 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           callText,
           callJson,
           callImage: (tool, args) =>
-            callText(tool, args, true).pipe(Effect.tap(() => verified(tool))),
+            callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
           hasTool: (tool) => live?.connection.tools.includes(tool) === true,
           checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
           isConnected: () => live !== undefined,
           onTimeout: drop,
         },
         plan,
+      ),
+    );
+
+  const sandboxWrite: NightshiftStudio["Service"]["sandboxWrite"] = (guard, tool, args) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        if (!STUDIO_SANDBOX_WRITE_TOOLS.includes(tool)) {
+          return yield* fail("tool-not-allowed", `Nightshift does not write with '${tool}'.`);
+        }
+        const current = yield* requireLive;
+        if (!current.connection.tools.includes(tool)) {
+          return yield* fail("tool-not-allowed", `This Studio MCP server has no ${tool} tool.`);
+        }
+        const session = yield* requireSandbox(guard, yield* listStudios);
+        return yield* callText(tool, { ...args, studio_id: session.id }, "write").pipe(
+          Effect.map((text) => ({ studioId: session.id, ok: true, text })),
+          Effect.catch((error) =>
+            Effect.succeed({ studioId: session.id, ok: false, text: error.detail }),
+          ),
+        );
+      }),
+    );
+
+  const sandboxPicturesOf: NightshiftStudio["Service"]["sandboxPictures"] = (guard, instancePath) =>
+    lock.withPermits(1)(
+      sandboxPictures(
+        {
+          callText,
+          callJson,
+          callImage: (tool, args) =>
+            callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
+          hasTool: (tool) => live?.connection.tools.includes(tool) === true,
+          listStudios,
+          isConnected: () => live !== undefined,
+          onTimeout: drop,
+        },
+        guard,
+        instancePath,
       ),
     );
 
@@ -445,6 +509,8 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     session,
     capture,
     captureViews,
+    sandboxWrite,
+    sandboxPictures: sandboxPicturesOf,
     consoleOutput,
     grepScripts,
   });

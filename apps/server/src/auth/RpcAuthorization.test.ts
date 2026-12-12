@@ -182,6 +182,15 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
     // A writer can always stop a connection or drop a binding.
     yield* client[WS_METHODS.nightshiftExecute]({ type: "disconnectStudio", projectId });
     yield* client[WS_METHODS.nightshiftExecute]({ type: "unbindStudio", projectId });
+    // Clearing the sandbox, the art direction and picking a version touch only project files.
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "clearSandbox", projectId });
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "setArtDirection", projectId, text: "" });
+    yield* client[WS_METHODS.nightshiftExecute]({
+      type: "useModelVersion",
+      projectId,
+      modelId: "m-1",
+      version: 1,
+    });
     for (const command of [
       { type: "connectStudio", projectId },
       { type: "connectStudio", projectId, command: { command: "calc.exe", args: [] } },
@@ -190,6 +199,25 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
       { type: "captureScene", projectId },
       { type: "captureViews", projectId },
       { type: "refreshStudios", projectId },
+      // Each re-lists the sessions and generates in the sandbox place.
+      { type: "designateSandbox", projectId, studioId: "s-2" },
+      {
+        type: "generateModel",
+        projectId,
+        name: "Crate",
+        kind: "mesh",
+        prompt: "A crate",
+        expectedPrompt: "A crate",
+      },
+      { type: "changeModel", projectId, modelId: "m-1", change: "taller", expectedPrompt: "x" },
+      {
+        type: "retextureModel",
+        projectId,
+        modelId: "m-1",
+        version: 1,
+        text: "rusty",
+        expectedPrompt: "rusty",
+      },
       // Reads a file anywhere on the host, not just the project's.
       {
         type: "importMedia",
@@ -204,7 +232,15 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
         requiredPermission: AuthTerminalOperateScope,
       });
     }
-    expect(handled).toEqual(["runChecks", "saveMediaBytes", "disconnectStudio", "unbindStudio"]);
+    expect(handled).toEqual([
+      "runChecks",
+      "saveMediaBytes",
+      "disconnectStudio",
+      "unbindStudio",
+      "clearSandbox",
+      "setArtDirection",
+      "useModelVersion",
+    ]);
   }),
 );
 

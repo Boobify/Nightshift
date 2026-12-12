@@ -59,6 +59,8 @@ const IGNORED_FOLDERS = [
   "scenes/history/",
   "scenes/*/views/",
   "runs/index.json",
+  "models/*/versions/*/views/",
+  "sandbox-log.jsonl",
 ];
 
 /** Adds any missing folder line to `.nightshift/.gitignore`, keeping every line already there. */
