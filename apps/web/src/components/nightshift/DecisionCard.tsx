@@ -132,7 +132,7 @@ export function DecisionCard(
         ) : (
           cited.map((run) => (
             <li key={run.id} data-numeric className="wrap-anywhere">
-              {howObtained(run, messages)}· {run.environment} ·{" "}
+              {howObtained(run, messages)} · {run.environment} ·{" "}
               <RelativeTime timestamp={run.finishedAt} /> ·{" "}
               {gt`revision ${{ revision: run.sceneRevision.slice(0, 8) }}`}
             </li>
