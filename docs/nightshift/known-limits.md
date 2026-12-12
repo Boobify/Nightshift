@@ -6,6 +6,7 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 
 - **Real-place writes are not implemented, by design.** Nightshift only reads from Studio. "Apply" in the Changes tab works only on sample (fixture) scenes.
 - **Live verification is partial.** Verified live, read-only, against the real Studio MCP server: connect, list sessions, bind, capture from the Server data model of a place in Play mode, and disconnect ending the whole process tree. That capture matched 0 gameplay objects. Not exercised live: a capture of a populated place in Edit mode, console capture during a playtest (`get_console_output`'s reply format is assumed), and an agent capturing and submitting a scene with `nightshift_submit`.
+- **Capture views is not verified live.** It ran only against the test stand-in. The marks over the pictures are computed from the camera Nightshift asked for (pinhole model, vertical field of view, Roblox camera axes), not read from Studio, and have not been compared with real pictures; they assume Studio's capture camera uses `Workspace.Camera`'s field of view (70° when that cannot be read) and the full picture is the viewport. Pictures are taken only in Edit mode. An object with no captured elevation is marked at height 0. The labels use the scene's positions, so a place changed in Studio since the scene was captured shows marks in the old places. A picture over 1.5 MiB is refused.
 - Captures have no walkable graph: route times are straight-line lower bounds, which can fail a target but never pass it.
 - Roles are guessed from names; an instance whose name matches no rule is not inspected even if it has a `NightshiftRole` attribute (add a `className` rule to `.nightshift/mapping.json`).
 - The Studio write lease is advisory; Nightshift cannot enforce it on an agent.
@@ -80,7 +81,7 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 - Without Rust, development runs without the resource monitor.
 - `vp run report:wire` cannot start `vp` on Windows. A mobile-only postinstall download fails on Windows. Both are pre-existing.
 - Some upstream tests fail on Windows for path-separator, symlink-privilege and `/bin/sh` reasons; see [test-results.md](./test-results.md#pre-existing-windows-failures).
-- Nightshift's agent tools add about 6 KB to the tool list sent to agents (64,168 to 70,412 bytes); the paid MCP tool-use eval was not run.
+- Nightshift's agent tools add about 6 KB to the tool list sent to agents (64,168 to 70,511 bytes); the paid MCP tool-use eval was not run.
 
 ## Not done on purpose (from the final review)
 
