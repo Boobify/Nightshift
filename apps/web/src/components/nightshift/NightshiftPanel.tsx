@@ -51,6 +51,7 @@ import {
   NightshiftAskContext,
   type NightshiftAskTools,
   RecentContext,
+  recordContext,
 } from "./AskAboutThis";
 import { ChangesView } from "./ChangesView";
 import { ChecksView } from "./ChecksView";
@@ -181,6 +182,9 @@ export function NightshiftPanel(props: {
     return isNightshiftError(error) ? error : null;
   };
 
+  const append: NightshiftCommands["append"] = async (command) =>
+    (await execute({ environmentId, input: command }))._tag === "Success";
+
   return (
     <NightshiftInspector
       threadRef={props.threadRef}
@@ -191,7 +195,7 @@ export function NightshiftPanel(props: {
       composerDraftTarget={props.composerDraftTarget}
       state={query.data ?? lastState}
       error={query.error}
-      commands={{ canWrite, canStartStudio, pending, run, refresh: query.refresh }}
+      commands={{ canWrite, canStartStudio, pending, run, refresh: query.refresh, append }}
     />
   );
 }
@@ -295,7 +299,7 @@ function EnabledInspector(
     // Kept per project on the server, so it follows the user to another browser.
     record: (entries) => {
       if (!commands.canWrite) return;
-      void commands.run({
+      void recordContext(commands, {
         type: "recordContext",
         projectId: props.projectId,
         entries: entries.map((entry) => ({

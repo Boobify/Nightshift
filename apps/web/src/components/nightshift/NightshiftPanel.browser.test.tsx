@@ -17,6 +17,7 @@ import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { useComposerDraftStore } from "../../composerDraftStore";
+import { toastManager } from "../ui/toast";
 import type { NightshiftCommands } from "./NightshiftCommandButton";
 import { NightshiftInspector } from "./NightshiftPanel";
 
@@ -131,6 +132,7 @@ const renderInspector = (
         pending: null,
         run: async () => null,
         refresh: () => {},
+        append: async () => true,
         ...commands,
       }}
     />,
@@ -295,9 +297,9 @@ describe("NightshiftInspector", () => {
     await expect
       .element(screen.getByRole("button", { name: "Import as design reference" }))
       .toBeVisible();
-    await expect
-      .element(screen.getByText('brief.md, "Goals", line 3', { exact: false }))
-      .toBeVisible();
+    await expect.element(screen.getByText("brief.md › Goals", { exact: true })).toBeVisible();
+    await userEvent.click(screen.getByText("Where is this stored?").first());
+    await expect.element(screen.getByText(/\.md:3$/).first()).toBeVisible();
     await expect
       .element(
         screen.getByText("A newer version of this design reference was imported", { exact: false }),
@@ -380,8 +382,15 @@ describe("NightshiftInspector", () => {
 
   it("asks about a selected check: preview, then add the question and log it", async () => {
     const target = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"));
+    // Another command is in flight: the record is an independent append, sent anyway.
     const run = vi.fn(async () => null);
-    await using screen = await renderInspector(sampleState(), { run });
+    const append = vi.fn(async () => false);
+    await using screen = await renderInspector(sampleState(), {
+      run,
+      append,
+      pending: { type: "runChecks", projectId },
+    });
+    using toast = vi.spyOn(toastManager, "add");
     await userEvent.click(screen.getByRole("tab", { name: "Today" }));
     await userEvent.click(
       screen.getByRole("button", { name: /^Ask about The east jewel is reachable/ }).first(),
@@ -405,7 +414,8 @@ describe("NightshiftInspector", () => {
         "What could break if the check result",
       ),
     );
-    expect(run).toHaveBeenCalledWith({
+    expect(run).not.toHaveBeenCalled();
+    expect(append).toHaveBeenCalledWith({
       type: "recordContext",
       projectId,
       entries: [
@@ -416,6 +426,13 @@ describe("NightshiftInspector", () => {
         },
       ],
     });
+    await vi.waitFor(() =>
+      expect(toast).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: "Added to the thread, but not recorded in Recent context",
+        }),
+      ),
+    );
   });
 
   it("shows the demo honestly: nothing posted, no tick counted, media named by truth", async () => {

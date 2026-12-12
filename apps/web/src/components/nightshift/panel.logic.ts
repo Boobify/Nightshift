@@ -51,3 +51,27 @@ export function regionRect(
   const rect = [round(x0!), round(y0!), round(x1! - x0!), round(y1! - y0!)] as const;
   return rect[2] < 0.02 || rect[3] < 0.02 ? null : rect;
 }
+
+const REGION_STEP = 0.05;
+/** Where the keyboard starts a region: the middle half of the image. */
+export const CENTRED_REGION = [0.25, 0.25, 0.5, 0.5] as const;
+
+/**
+ * The region after an arrow key: it moves the rectangle, or with `resize` grows and shrinks it
+ * from its far edges, by 5 % of the image, kept inside the image and at least 5 % across.
+ */
+export function nudgeRegion(
+  rect: readonly [number, number, number, number],
+  key: "ArrowLeft" | "ArrowRight" | "ArrowUp" | "ArrowDown",
+  resize: boolean,
+): readonly [number, number, number, number] {
+  const round = (value: number) => Math.round(value * 1000) / 1000;
+  const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value));
+  const [x, y, w, h] = rect;
+  const dx = key === "ArrowLeft" ? -REGION_STEP : key === "ArrowRight" ? REGION_STEP : 0;
+  const dy = key === "ArrowUp" ? -REGION_STEP : key === "ArrowDown" ? REGION_STEP : 0;
+  const next = resize
+    ? [x, y, clamp(w + dx, REGION_STEP, 1 - x), clamp(h + dy, REGION_STEP, 1 - y)]
+    : [clamp(x + dx, 0, 1 - w), clamp(y + dy, 0, 1 - h), w, h];
+  return next.map(round) as unknown as readonly [number, number, number, number];
+}

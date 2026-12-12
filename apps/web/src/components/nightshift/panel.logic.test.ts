@@ -3,7 +3,9 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   appendDraftText,
+  CENTRED_REGION,
   keepNewest,
+  nudgeRegion,
   regionRect,
   setBounded,
   subscriptionInput,
@@ -53,5 +55,14 @@ describe("regionRect", () => {
     ]);
     expect(regionRect({ x: -20, y: 50 }, { x: 260, y: 150 }, 200, 100)).toEqual([0, 0.5, 1, 0.5]);
     expect(regionRect({ x: 10, y: 10 }, { x: 11, y: 60 }, 200, 100)).toBeNull();
+  });
+});
+
+describe("nudgeRegion", () => {
+  it("moves with arrows and resizes with Shift, staying inside the image", () => {
+    expect(nudgeRegion(CENTRED_REGION, "ArrowRight", false)).toEqual([0.3, 0.25, 0.5, 0.5]);
+    expect(nudgeRegion(CENTRED_REGION, "ArrowDown", true)).toEqual([0.25, 0.25, 0.5, 0.55]);
+    expect(nudgeRegion([0.5, 0, 0.5, 0.2], "ArrowRight", false)).toEqual([0.5, 0, 0.5, 0.2]);
+    expect(nudgeRegion([0, 0, 0.05, 0.05], "ArrowLeft", true)).toEqual([0, 0, 0.05, 0.05]);
   });
 });

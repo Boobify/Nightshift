@@ -99,6 +99,7 @@ export const ACTION_LABELS = {
   "set-target": msg("Set a target"),
   "open-playtest": msg("Open the playtest"),
   "open-demo": msg("Open the Demo tab"),
+  "open-checks": msg("Open the Checks tab"),
 } satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
 
 const AGENT_REPORTED = msg("Reported by an agent with Studio access");

@@ -44,7 +44,14 @@ describe("the guided runner", () => {
         events={events}
         projectId={projectId}
         projectRef={{ environmentId: EnvironmentId.make("environment"), projectId }}
-        commands={{ canWrite: true, canStartStudio: true, pending: null, run, refresh: () => {} }}
+        commands={{
+          canWrite: true,
+          canStartStudio: true,
+          pending: null,
+          run,
+          refresh: () => {},
+          append: async () => true,
+        }}
         onClose={() => {}}
       />,
     );

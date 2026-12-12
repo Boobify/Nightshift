@@ -3,7 +3,7 @@ import {
   composeContextBlock,
   type NightshiftContextItem,
 } from "@t3tools/shared/nightshift/contextBlock";
-import { formatRef } from "@t3tools/shared/nightshift/askAbout";
+import { contextLabel, formatRef, parseRef } from "@t3tools/shared/nightshift/askAbout";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ImageIcon, PinIcon } from "lucide-react";
 import { use, useState, type RefObject } from "react";
@@ -49,7 +49,7 @@ function quoted(item: NightshiftContextItem, sceneRevision: string | null) {
     case "memory":
       return {
         ref: { kind: "memory", id: [item.entry.id], at: item.entry.provenance.updatedAt },
-        label: item.entry.text.slice(0, 120),
+        label: "",
       } as const;
     default:
       return null;
@@ -95,8 +95,9 @@ export function PinToThread(props: {
             appendToComposer(props.composerDraftTarget, block);
             const entries = chosen.flatMap((item) => {
               const reference = referenceOf(item, sceneRevision);
-              const label = quoted(item, sceneRevision)?.label ?? reference;
-              return reference && label ? [{ reference, label }] : [];
+              const ref = reference ? parseRef(reference) : null;
+              const label = quoted(item, sceneRevision)?.label ?? reference ?? "";
+              return reference && ref ? [{ reference, label: contextLabel(ref, label) }] : [];
             });
             if (entries.length > 0) tools?.record(entries);
             setOpen(false);

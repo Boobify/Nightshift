@@ -2,6 +2,7 @@ import type {
   NightshiftBaseline,
   NightshiftCheckRule,
   NightshiftCheckRun,
+  NightshiftCheckState,
   NightshiftEvidence,
   NightshiftProjectState,
 } from "@t3tools/contracts";
@@ -20,8 +21,17 @@ const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
 
 /**
  * The rules by area, each with its newest results per subject, variant and environment (with the
- * state they have now) and its full history on the active scene, newest first.
+ * state they have now, most relevant first) and its full history on the active scene, newest first.
  */
+// What needs attention first: failing, then stale, then unknown, then passing.
+const RELEVANCE: Record<NightshiftCheckState, number> = {
+  fail: 0,
+  stale: 1,
+  unknown: 2,
+  blocked: 2,
+  pass: 3,
+};
+
 export function checksByArea(state: EnabledState) {
   const sceneId = state.scene?.id ?? null;
   const revision = state.sceneRevision;
@@ -37,7 +47,8 @@ export function checksByArea(state: EnabledState) {
       .map((run) => ({
         run,
         state: revision === null ? run.state : effectiveState(run, revision, state),
-      })),
+      }))
+      .sort((a, b) => RELEVANCE[a.state] - RELEVANCE[b.state]),
     history: history.filter((run) => run.ruleId === rule.id),
   });
   const groups = new Map<NightshiftCheckArea, Array<ReturnType<typeof ruleEntry>>>();

@@ -49,7 +49,9 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
         ? { type: "loadSample", projectId: context.projectId }
         : null;
   const tab =
-    action.kind === "record-observation" || action.kind === "set-target"
+    action.kind === "record-observation" ||
+    action.kind === "set-target" ||
+    action.kind === "open-checks"
       ? "checks"
       : action.kind === "open-studio"
         ? "studio"

@@ -73,6 +73,7 @@ const renderView = (
     pending: null,
     run: async () => null,
     refresh: () => {},
+    append: async () => true,
   },
 ) => {
   const threadRef = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("changes"));
@@ -121,6 +122,7 @@ describe("ChangesView", () => {
         pending: null,
         run,
         refresh,
+        append: async () => true,
       });
       const apply = screen.getByRole("button", { name: "Apply to sample" });
       const inline = screen.getByText("The scene moved on.");

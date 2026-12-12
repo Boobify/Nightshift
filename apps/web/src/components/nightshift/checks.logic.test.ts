@@ -90,6 +90,10 @@ describe("checksByArea", () => {
     ]);
     const pairs = groups[0]!.rules.find((entry) => entry.rule.id === "pair-escape")!;
     expect(pairs.latest).toHaveLength(20);
+    // Failing orders come first, so the five shown are the ones to look at.
+    const states = pairs.latest.map((row) => row.state);
+    expect(states.slice(0, 5).every((s) => s === "fail")).toBe(true);
+    expect(states.indexOf("pass")).toBeGreaterThan(states.lastIndexOf("fail"));
     expect(pairs.history).toHaveLength(20);
   });
 

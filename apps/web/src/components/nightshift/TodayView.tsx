@@ -149,14 +149,6 @@ export function TodayView(props: NightshiftTabProps) {
           <T>Nothing needs a decision right now.</T>
         </p>
       )}
-      <p className="text-sm text-muted-foreground">
-        <Button variant="link" size="xs" onClick={() => props.openTab("studio")}>
-          <T>
-            Studio connection: <Var>{messages(STUDIO_STATUS_LABELS[state.studio.status])}</Var>
-          </T>
-        </Button>
-      </p>
-
       {upNext.length > 0 || state.hiddenRecommendationCount > 0 ? (
         <Section title={<T>Up next</T>}>
           {upNext.length > 0 ? (
@@ -324,6 +316,23 @@ export function TodayView(props: NightshiftTabProps) {
           <li className="text-muted-foreground">{state.restoreBoundary}</li>
         </ul>
       </Section>
+
+      <footer className="flex min-w-0 flex-wrap items-center gap-x-3 border-t border-border pt-2 text-xs text-muted-foreground">
+        <Button variant="link" size="xs" onClick={() => props.openTab("studio")}>
+          <T>
+            Studio connection: <Var>{messages(STUDIO_STATUS_LABELS[state.studio.status])}</Var>
+          </T>
+        </Button>
+        <span>
+          {state.lease ? (
+            <T>
+              Studio writes held by <Var>{state.lease.threadTitle}</Var>
+            </T>
+          ) : (
+            <T>No thread holds Studio writes</T>
+          )}
+        </span>
+      </footer>
 
       <PlanFixDialog
         state={state}

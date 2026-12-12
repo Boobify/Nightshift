@@ -28,6 +28,11 @@ export interface NightshiftCommands {
   ) => Promise<NightshiftError | null>;
   /** Reads the project state again. */
   readonly refresh: () => void;
+  /**
+   * Sends an independent append, such as a recent-context record, at once: outside the
+   * one-command-at-a-time guard and without a toast. Resolves to whether it was stored.
+   */
+  readonly append: (command: NightshiftCommand) => Promise<boolean>;
 }
 
 // A snooze's `until` is filled in on click, so it does not tell two commands apart.

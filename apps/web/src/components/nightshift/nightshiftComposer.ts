@@ -28,8 +28,8 @@ export async function attachImageToComposer(target: ComposerThreadTarget, origin
   if (!compressed.ok) {
     throw new Error(
       compressed.reason === "unreadable"
-        ? m(msg("The plan could not be read as an image."))
-        : m(msg("The plan image is too large to attach.")),
+        ? m(msg("The image could not be read."))
+        : m(msg("The image is too large to attach.")),
     );
   }
   const file = compressed.file;
@@ -45,7 +45,7 @@ export async function attachImageToComposer(target: ComposerThreadTarget, origin
     file,
   };
   if (!store.addImage(target, image)) {
-    throw new Error(m(msg("Remove an attachment, then pin the plan again.")));
+    throw new Error(m(msg("Remove an attachment, then try again.")));
   }
   await store.appendPersistedAttachments(
     target,
@@ -53,6 +53,6 @@ export async function attachImageToComposer(target: ComposerThreadTarget, origin
     [{ id: image.id, name: file.name, mimeType: file.type, sizeBytes: file.size, dataUrl }],
   );
   if (!store.getComposerDraft(target)?.persistedAttachments.some(({ id }) => id === image.id)) {
-    throw new Error(m(msg("The plan image could not be saved to the draft.")));
+    throw new Error(m(msg("The image could not be saved to the draft.")));
   }
 }

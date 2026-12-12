@@ -80,6 +80,7 @@ describe("MapView", () => {
           pending: null,
           run: async () => null,
           refresh: () => {},
+          append: async () => true,
         }}
         openTab={() => {}}
       />,
@@ -105,6 +106,7 @@ describe("MapView", () => {
           pending: null,
           run: async () => null,
           refresh: () => {},
+          append: async () => true,
         }}
         openTab={() => {}}
       />,

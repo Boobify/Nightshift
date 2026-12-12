@@ -2,7 +2,7 @@ import type { NightshiftMediaItem } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { msg, T, useGT } from "gt-react";
 import { CropIcon } from "lucide-react";
-import { use, useState, type PointerEvent } from "react";
+import { use, useId, useState, type PointerEvent } from "react";
 
 import { m } from "../../i18n/messages";
 import { Button } from "../ui/button";
@@ -19,7 +19,7 @@ import {
 } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
 import { NightshiftAskContext } from "./AskAboutThis";
-import { regionRect } from "./panel.logic";
+import { CENTRED_REGION, nudgeRegion, regionRect } from "./panel.logic";
 
 type Rect = readonly [number, number, number, number];
 
@@ -54,14 +54,13 @@ export function RegionPicker(props: { readonly item: NightshiftMediaItem; readon
   const gt = useGT();
   const tools = use(NightshiftAskContext);
   const [open, setOpen] = useState(false);
-  const [drag, setDrag] = useState<{
-    readonly from: { x: number; y: number };
-    readonly to: { x: number; y: number };
-    readonly box: { width: number; height: number };
-  } | null>(null);
+  const descriptionId = useId();
+  // The pointer's start while dragging; the region itself is `rect`.
+  const [from, setFrom] = useState<{ x: number; y: number } | null>(null);
+  const [rect, setRect] = useState<Rect | null>(null);
   const [busy, setBusy] = useState(false);
   if (!tools) return null;
-  const rect = drag ? regionRect(drag.from, drag.to, drag.box.width, drag.box.height) : null;
+  const percent = (value: number) => Math.round(value * 100);
 
   const point = (event: PointerEvent<HTMLDivElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
@@ -100,7 +99,8 @@ export function RegionPicker(props: { readonly item: NightshiftMediaItem; readon
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setDrag(null);
+        setRect(null);
+        setFrom(null);
       }}
     >
       <DialogTrigger render={<Button size="xs" variant="outline" />}>
@@ -113,20 +113,46 @@ export function RegionPicker(props: { readonly item: NightshiftMediaItem; readon
             <T>Mark a region</T>
           </DialogTitle>
           <DialogDescription>
-            <T>Drag a rectangle over the part of the image to ask about.</T>
+            <T>
+              Drag a rectangle over the part of the image to ask about. With the image focused,
+              arrow keys move the rectangle, Shift with arrows resizes it, and Enter asks.
+            </T>
           </DialogDescription>
         </DialogHeader>
         <DialogPanel>
           <div
-            className="relative cursor-crosshair touch-none select-none"
+            role="group"
+            tabIndex={0}
+            aria-label={gt`Region of ${{ name: props.item.name }}`}
+            aria-describedby={descriptionId}
+            className="relative cursor-crosshair touch-none rounded-md outline-none select-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             onPointerDown={(event) => {
               event.currentTarget.setPointerCapture(event.pointerId);
-              const { at, box } = point(event);
-              setDrag({ from: at, to: at, box });
+              setFrom(point(event).at);
+              setRect(null);
             }}
             onPointerMove={(event) => {
-              if (!drag || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
-              setDrag({ ...drag, to: point(event).at });
+              if (!from || !event.currentTarget.hasPointerCapture(event.pointerId)) return;
+              const { at, box } = point(event);
+              setRect(regionRect(from, at, box.width, box.height));
+            }}
+            onPointerUp={() => setFrom(null)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") {
+                event.preventDefault();
+                void ask(event.currentTarget.ownerDocument);
+                return;
+              }
+              if (
+                event.key !== "ArrowLeft" &&
+                event.key !== "ArrowRight" &&
+                event.key !== "ArrowUp" &&
+                event.key !== "ArrowDown"
+              ) {
+                return;
+              }
+              event.preventDefault();
+              setRect(rect ? nudgeRegion(rect, event.key, event.shiftKey) : CENTRED_REGION);
             }}
           >
             <img
@@ -148,6 +174,11 @@ export function RegionPicker(props: { readonly item: NightshiftMediaItem; readon
               />
             ) : null}
           </div>
+          <p id={descriptionId} aria-live="polite" className="text-xs text-muted-foreground">
+            {rect
+              ? gt`${{ w: percent(rect[2]) }} % by ${{ h: percent(rect[3]) }} % of the image, starting ${{ x: percent(rect[0]) }} % across and ${{ y: percent(rect[1]) }} % down.`
+              : gt`No region yet.`}
+          </p>
         </DialogPanel>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" />}>

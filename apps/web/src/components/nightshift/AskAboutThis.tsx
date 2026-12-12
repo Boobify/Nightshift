@@ -1,7 +1,12 @@
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
-import type { NightshiftContextLogEntry, ScopedThreadRef } from "@t3tools/contracts";
+import type {
+  NightshiftCommand,
+  NightshiftContextLogEntry,
+  ScopedThreadRef,
+} from "@t3tools/contracts";
 import {
   askPrompt,
+  contextLabel,
   parseRef,
   resolveRef,
   type NightshiftAskAction,
@@ -30,6 +35,7 @@ import {
   DialogTitle,
 } from "../ui/dialog";
 import { toastManager } from "../ui/toast";
+import type { NightshiftCommands } from "./NightshiftCommandButton";
 import { appendToComposer, attachImageToComposer } from "./nightshiftComposer";
 import type { NightshiftEnabledState, NightshiftTabProps } from "./NightshiftPanel";
 import { type NightshiftSelection, useNightshiftSelection } from "./selection";
@@ -41,6 +47,18 @@ export interface NightshiftAskTools {
 }
 
 export const NightshiftAskContext = createContext<NightshiftAskTools | null>(null);
+
+/** Records what reached a thread; the text is already in the composer, so a failure only says so. */
+export async function recordContext(
+  commands: Pick<NightshiftCommands, "append">,
+  command: Extract<NightshiftCommand, { type: "recordContext" }>,
+) {
+  if (await commands.append(command)) return;
+  toastManager.add({
+    type: "warning",
+    title: m(msg("Added to the thread, but not recorded in Recent context")),
+  });
+}
 
 export const KIND_LABELS = {
   object: msg({ context: "Nightshift selection kind" })`Object`,
@@ -81,6 +99,12 @@ function StatusBadge(props: { readonly status: ResolvedRef["status"] }) {
       return (
         <Badge variant="secondary">
           <T>Forgotten</T>
+        </Badge>
+      );
+    case "not-loaded":
+      return (
+        <Badge variant="secondary">
+          <T>Older result, not loaded</T>
         </Badge>
       );
   }
@@ -176,20 +200,30 @@ export function AskBar(props: {
               state={props.state}
               resolved={resolved}
               action={action}
-              onAdd={(text) => {
-                appendToComposer(props.composerDraftTarget, text);
-                tools.record([{ reference: selection.reference, label: resolved.label }]);
+              onAdd={async (text) => {
+                // The crop goes first: text that mentions an attached image must not stand alone.
+                const failure = selection.crop
+                  ? await attachImageToComposer(props.composerDraftTarget, selection.crop).then(
+                      () => null,
+                      (error: unknown) => error,
+                    )
+                  : null;
                 setAction(null);
-                if (selection.crop) {
-                  void attachImageToComposer(props.composerDraftTarget, selection.crop).catch(
-                    (error: unknown) =>
-                      toastManager.add({
-                        type: "error",
-                        title: m(msg("The crop could not be attached")),
-                        description: thrownErrorMessage(error, m) ?? m(msg("Try again.")),
-                      }),
-                  );
+                if (failure !== null) {
+                  toastManager.add({
+                    type: "error",
+                    title: m(msg("The crop could not be attached, so nothing was added")),
+                    description: thrownErrorMessage(failure, m) ?? m(msg("Try again.")),
+                  });
+                  return;
                 }
+                appendToComposer(props.composerDraftTarget, text);
+                tools.record([
+                  {
+                    reference: selection.reference,
+                    label: contextLabel(resolved.ref, resolved.label),
+                  },
+                ]);
               }}
             />
           ) : null}
@@ -203,7 +237,7 @@ function AskPreview(props: {
   readonly state: NightshiftEnabledState;
   readonly resolved: ResolvedRef;
   readonly action: NightshiftAskAction;
-  readonly onAdd: (text: string) => void;
+  readonly onAdd: (text: string) => Promise<void>;
 }) {
   const gt = useGT();
   const { state, resolved } = props;
@@ -243,7 +277,7 @@ function AskPreview(props: {
         <DialogClose render={<Button variant="outline" />}>
           <T>Cancel</T>
         </DialogClose>
-        <Button onClick={() => props.onAdd(text)}>
+        <Button onClick={() => void props.onAdd(text)}>
           <T>Add to composer</T>
         </Button>
       </DialogFooter>

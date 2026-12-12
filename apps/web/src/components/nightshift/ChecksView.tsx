@@ -239,6 +239,9 @@ function LastInvalidation(props: { readonly state: NightshiftEnabledState }) {
   );
 }
 
+// A rule with many results shows this many, most relevant first, until asked for all.
+const SHOWN_RESULTS = 5;
+
 function AreaSection(props: {
   readonly area: ReturnType<typeof checksByArea>[number]["area"];
   readonly children: ReactNode;
@@ -267,6 +270,8 @@ function RuleCard(props: {
 }) {
   const gt = useGT();
   const { rule, latest, history } = props.entry;
+  const [showAll, setShowAll] = useState(false);
+  const shown = showAll ? latest : latest.slice(0, SHOWN_RESULTS);
   const kind = CHECK_KINDS[rule.kind];
   const target = ruleTarget(rule);
   return (
@@ -318,11 +323,26 @@ function RuleCard(props: {
           <T>No result yet on this scene.</T>
         </p>
       ) : (
-        <ul className="flex min-w-0 flex-col gap-1.5">
-          {latest.map(({ run, state }) => (
-            <ResultLine key={run.id} run={run} state={state} />
-          ))}
-        </ul>
+        <>
+          <ul className="flex min-w-0 flex-col gap-1.5">
+            {shown.map(({ run, state }) => (
+              <ResultLine key={run.id} run={run} state={state} />
+            ))}
+          </ul>
+          {latest.length > SHOWN_RESULTS ? (
+            <Button
+              size="xs"
+              variant="link"
+              className="self-start"
+              aria-expanded={showAll}
+              onClick={() => setShowAll(!showAll)}
+            >
+              {showAll
+                ? gt`Show the ${{ count: SHOWN_RESULTS }} most relevant`
+                : gt`Show all ${{ count: latest.length }}`}
+            </Button>
+          ) : null}
+        </>
       )}
       <div className="flex flex-wrap items-center gap-2">
         <Button
@@ -379,13 +399,18 @@ function DesignGoal(props: {
         <>
           <p className="text-muted-foreground">
             {resolved.section
-              ? gt`${{ name: resolved.reference.name }}, "${{ title: resolved.section.title }}", line ${{ line: resolved.section.line }}`
-              : gt`${{ name: resolved.reference.name }}: section not found`}{" "}
+              ? `${resolved.reference.name} › ${resolved.section.title}`
+              : gt`${{ name: resolved.reference.name }}: section not found`}
+          </p>
+          <details className="text-muted-foreground">
+            <summary className="cursor-pointer">
+              <T>Where is this stored?</T>
+            </summary>
             <code className="break-all">
               .nightshift/design/{resolved.reference.sha256}.md
               {resolved.section ? `:${resolved.section.line}` : ""}
             </code>
-          </p>
+          </details>
           {resolved.isNewest ? null : (
             <p className="text-warning-foreground">
               <T>
