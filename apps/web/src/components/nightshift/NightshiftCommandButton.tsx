@@ -40,6 +40,7 @@ const HOST_COMMANDS = new Set<NightshiftCommand["type"]>([
   "connectStudio",
   "bindStudio",
   "captureScene",
+  "captureViews",
   "refreshStudios",
 ]);
 

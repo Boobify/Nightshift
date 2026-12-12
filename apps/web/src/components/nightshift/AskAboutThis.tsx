@@ -14,6 +14,7 @@ import {
   type ResolvedRef,
 } from "@t3tools/shared/nightshift/askAbout";
 import { composeContextBlock } from "@t3tools/shared/nightshift/contextBlock";
+import { contextViews } from "@t3tools/shared/nightshift/sceneViews";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { HistoryIcon, MessageCircleQuestionIcon, XIcon } from "lucide-react";
 import { createContext, use, useState } from "react";
@@ -250,6 +251,7 @@ function AskPreview(props: {
     sceneRevision: state.sceneRevision,
     timestamp,
     sample: scene?.sample ?? false,
+    views: contextViews(state.views),
   });
   const text = askPrompt(props.action, resolved, block);
   return (

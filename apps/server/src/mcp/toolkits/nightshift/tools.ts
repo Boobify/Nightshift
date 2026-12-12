@@ -26,7 +26,7 @@ const shared = {
 const NightshiftStatusTool = Tool.make("nightshift_status", {
   ...shared,
   description:
-    "Read this project's Nightshift state for the Roblox game: scene and revision, Studio binding and lease, top recommendations, checks, project memory. Read before nightshift_submit.",
+    "Read this project's Nightshift state for the Roblox game: scene and revision, Studio binding and lease, top recommendations, checks, project memory, Studio pictures (file paths, numbered labels; label positions are computed, not read from Studio). Read before nightshift_submit.",
   parameters: Schema.Struct({
     sceneObjects: Schema.optionalKey(
       Schema.Boolean.annotate({ description: "Also list scene objects (at most 200)." }),

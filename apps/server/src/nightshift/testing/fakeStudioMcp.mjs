@@ -1,6 +1,6 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
 // Keys: tools, studios, states[studioId] (plain text), console[studioId] (plain text), trees[studioId],
-// instances[studioId][path], grep[query] (plain text, `path:line: text` per match), log,
+// instances[studioId][path], grep[query] (plain text lines), image ("jpeg" or "png"), log,
 // exitOn { tool, after }, swapStudiosAfter { tool, studios }, and hangOn, oversizeOn, errorOn (tool names).
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
@@ -10,6 +10,12 @@ const scenario = () => JSON.parse(NodeFS.readFileSync(scenarioPath, "utf8"));
 const counts = new Map();
 // Set by swapStudiosAfter: what list_roblox_studios answers from then on, in this process.
 let swappedStudios = null;
+
+// A real 8x4 baseline JPEG and a 1x1 PNG.
+const JPEG_8X4 =
+  "/9j/2wBDAAYEBQYFBAYGBQYHBwYIChAKCgkJChQODwwQFxQYGBcUFhYaHSUfGhsjHBYWICwgIyYnKSopGR8tMC0oMCUoKSj/2wBDAQcHBwoIChMKChMoGhYaKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCj/wAARCAAEAAgDASIAAhEBAxEB/8QAFQABAQAAAAAAAAAAAAAAAAAAAAX/xAAUEAEAAAAAAAAAAAAAAAAAAAAA/8QAFAEBAAAAAAAAAAAAAAAAAAAAB//EABQRAQAAAAAAAAAAAAAAAAAAAAD/2gAMAwEAAhEDEQA/ALoAfAr/2Q==";
+const PNG_1X1 =
+  "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
 const text = (value) => ({ content: [{ type: "text", text: value }] });
@@ -29,6 +35,15 @@ function toolResult(current, name, args) {
       return text(current.grep?.[args?.query] ?? "");
     case "search_game_tree":
       return json(current.trees?.[studio] ?? []);
+    case "screen_capture":
+      // Image content as Studio sends it; `image: "png"` answers with a PNG instead of a JPEG.
+      return {
+        content: [
+          current.image === "png"
+            ? { type: "image", data: PNG_1X1, mimeType: "image/png" }
+            : { type: "image", data: JPEG_8X4, mimeType: "image/jpeg" },
+        ],
+      };
     case "inspect_instance": {
       const found = current.instances?.[studio]?.[args?.path];
       return found

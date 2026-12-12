@@ -8,6 +8,7 @@ import {
 } from "@t3tools/contracts";
 import { sceneFromFixture, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
+import { assignLabels, planViews } from "@t3tools/shared/nightshift/sceneViews";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
@@ -50,6 +51,105 @@ function sampleState(): NightshiftEnabledState {
   if (!state.enabled) throw new Error("expected an enabled state");
   return state;
 }
+
+const commands = {
+  canWrite: true,
+  canStartStudio: true,
+  pending: null,
+  run: async () => null,
+  refresh: () => {},
+  append: async () => true,
+};
+
+function renderMap(state: NightshiftEnabledState, thread: string) {
+  const ref = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make(thread));
+  return render(
+    <MapView
+      state={state}
+      projectId={ProjectId.make("project")}
+      projectKey="environment:project"
+      threadRef={ref}
+      visible
+      composerDraftTarget={ref}
+      commands={commands}
+      openTab={() => {}}
+    />,
+  );
+}
+
+// The sample's geometry as if Studio had captured it, with pictures of an older revision.
+function picturedState(): NightshiftEnabledState {
+  const state = sampleState();
+  const scene = { ...state.scene!, sample: false, source: "studio-native" as const };
+  const top = planViews(scene.objects, 70)[0]!;
+  return {
+    ...state,
+    scene,
+    views: {
+      folder: "C:/game/.nightshift/scenes/zoo-sample/views/older",
+      manifest: {
+        schemaVersion: 1,
+        sceneId: scene.id,
+        sceneRevision: "older",
+        capturedAt: NOW,
+        studioId: "s-1",
+        projection: "computed",
+        fieldOfViewSource: "assumed",
+        topDown: "screen-up is world -Z (north), screen-right is world +X (east)",
+        views: [
+          {
+            name: "top",
+            file: "top.jpg",
+            cameraPosition: [...top.position],
+            lookAt: [...top.lookAt],
+            fieldOfView: 70,
+            width: 160,
+            height: 100,
+            sizeBytes: 10,
+          },
+        ],
+        labels: assignLabels(scene.objects, []),
+      },
+    },
+  };
+}
+
+describe("MapView pictures", () => {
+  it("says a sample has no pictures", async () => {
+    await using screen = await renderMap(sampleState(), "map-pictures-sample");
+    await screen.getByRole("button", { name: "Picture" }).click();
+    await expect
+      .element(screen.getByText("Pictures need a place captured from Studio"))
+      .toBeVisible();
+  });
+
+  it("says how to take pictures when there are none", async () => {
+    const state = picturedState();
+    await using screen = await renderMap({ ...state, views: null }, "map-pictures-empty");
+    await screen.getByRole("button", { name: "Picture" }).click();
+    await expect.element(screen.getByText("No pictures yet")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Capture views" })).toBeVisible();
+  });
+
+  it("numbers the objects over the picture and selects them like the plan", async () => {
+    await using screen = await renderMap(picturedState(), "map-pictures");
+    const picture = screen.getByRole("button", { name: "Picture" });
+    (picture.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(picture).toHaveAttribute("aria-pressed", "true");
+    await expect
+      .element(screen.getByText("Label positions are computed, not read from Studio"))
+      .toBeVisible();
+    await expect.element(screen.getByText("STALE", { exact: true })).toBeVisible();
+
+    const mark = screen.getByRole("button", { name: /^Number \d+: the east jewel, Jewel$/ });
+    await expect.element(mark).toBeVisible();
+    (mark.element() as HTMLElement).focus();
+    await userEvent.keyboard("{Enter}");
+    await expect.element(mark).toHaveAttribute("aria-pressed", "true");
+    await expect.element(screen.getByRole("heading", { name: "the east jewel" })).toBeVisible();
+  });
+});
 
 describe("MapView", () => {
   it("marks roles guessed from a name on the plan and in the legend", async () => {
