@@ -1,6 +1,6 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
-// Keys: tools, studios, states[studioId] (plain text), console[studioId] (plain text), trees[studioId],
-// instances[studioId][path], grep[query] (plain text lines), image ("jpeg" or "png"), log,
+// Keys: tools, studios, states[studioId] and console[studioId] (plain text), trees[studioId], instances[studioId][path],
+// grep[query] (plain text, `path:line: text` per match), image ("jpeg" by default, or "png"), log,
 // exitOn { tool, after }, swapStudiosAfter { tool, studios }, and hangOn, oversizeOn, errorOn (tool names).
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
