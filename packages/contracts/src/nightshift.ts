@@ -425,6 +425,8 @@ export const NightshiftProjectConfig = Schema.Struct({
   studioBinding: Schema.optionalKey(NightshiftStudioBinding),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  // A playtest round won by less than this many seconds is a close call; 2 s when absent.
+  closeCallSeconds: Schema.optionalKey(NonNegative),
 });
 export type NightshiftProjectConfig = typeof NightshiftProjectConfig.Type;
 
@@ -582,6 +584,33 @@ export type NightshiftPlaytestStatus = typeof NightshiftPlaytestStatus.Type;
 
 const Note = Schema.optionalKey(Text);
 
+/** What a session's `[NS]` markers showed, worked out when it ended; see `playtestSignals.ts`. */
+export const NightshiftPlaytestSignals = Schema.Struct({
+  markers: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  ignored: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  capped: Schema.optionalKey(Schema.Literal(true)),
+  firstRoundSeconds: Schema.optionalKey(NonNegative),
+  // `log-times`: Studio console read times, to within one 2 s read, not the game's own clock.
+  firstRoundBasis: Schema.optionalKey(Schema.Literals(["markers", "log-times"])),
+  rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  wins: Schema.Record(Name, Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+    Schema.isMaxProperties(20),
+  ),
+  closeCalls: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  // The longest stretch a player stood still inside a round, past the threshold.
+  stuck: Schema.optionalKey(
+    Schema.Struct({ player: Name, round: Schema.Finite, seconds: NonNegative }),
+  ),
+  outOfBounds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  // The measured runs the first round time wrote when the session ended, or why not.
+  checkRuns: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ruleId: Id, runId: Schema.optionalKey(Id), problem: Note })).check(
+      Schema.isMaxLength(MAX_LINES),
+    ),
+  ),
+});
+export type NightshiftPlaytestSignals = typeof NightshiftPlaytestSignals.Type;
+
 /** One session of a scenario. It keeps its own copy of the scenario as it was played. */
 export const NightshiftPlaytest = Schema.Struct({
   id: Id,
@@ -624,6 +653,7 @@ export const NightshiftPlaytest = Schema.Struct({
       Schema.Struct({ assertionId: Id, ruleId: Id, runId: Schema.optionalKey(Id), problem: Note }),
     ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
   ),
+  signals: Schema.optionalKey(NightshiftPlaytestSignals),
 });
 export type NightshiftPlaytest = typeof NightshiftPlaytest.Type;
 
@@ -638,6 +668,9 @@ export const NightshiftPlaytestEvent = Schema.Struct({
   text: Text,
   // The side was guessed from the data model Studio reported, not read from the line.
   sideInferred: Schema.optionalKey(Schema.Literal(true)),
+  // Read from Studio's console after the session's first read, so `t` is when it was printed,
+  // to within one read. Pasted and agent lines carry the time they were submitted instead.
+  captured: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftPlaytestEvent = typeof NightshiftPlaytestEvent.Type;
 
@@ -668,6 +701,7 @@ export const NightshiftPlaytestSummary = Schema.Struct({
   assertionsPassed: Count,
   assertionsFailed: Count,
   events: Count,
+  signals: Schema.optionalKey(NightshiftPlaytestSignals),
 });
 export type NightshiftPlaytestSummary = typeof NightshiftPlaytestSummary.Type;
 

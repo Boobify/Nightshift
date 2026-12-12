@@ -7,6 +7,7 @@ import {
   type NightshiftFocus,
   type NightshiftInvalidation,
   type NightshiftOverrides,
+  type NightshiftPlaytestSummary,
   type NightshiftProblem,
   type NightshiftRecommendation,
   type NightshiftRecommendationTier,
@@ -27,6 +28,7 @@ import {
 } from "./checks.ts";
 import { CHECK_KINDS } from "./checks/kinds.ts";
 import { launchRecommendations } from "./checks/launchReadiness.ts";
+import { signalRecommendations } from "./playtestSignals.ts";
 
 const TIERS: ReadonlyArray<NightshiftRecommendationTier> = [
   "data-loss",
@@ -96,6 +98,8 @@ export function recommend(input: {
   readonly now: string;
   readonly invalidations?: ReadonlyArray<NightshiftInvalidation>;
   readonly demo?: NightshiftDemoState["checklist"];
+  /** Newest first; their marker signals add at most three polish recommendations. */
+  readonly playtests?: ReadonlyArray<Pick<NightshiftPlaytestSummary, "id" | "name" | "signals">>;
 }) {
   const { scene, sceneRevision } = input;
   const staleness = { rules: input.rules, invalidations: input.invalidations ?? [] };
@@ -479,6 +483,10 @@ export function recommend(input: {
       });
     }
   }
+
+  candidates.push(
+    ...signalRecommendations(input.playtests ?? []).map((recommendation) => ({ recommendation })),
+  );
 
   const hidden: NightshiftRecommendation[] = [];
   const visible: Candidate[] = [];
