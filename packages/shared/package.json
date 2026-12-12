@@ -811,6 +811,18 @@
     "./nightshift/scopedTask": {
       "types": "./src/nightshift/scopedTask.ts",
       "import": "./src/nightshift/scopedTask.ts"
+    },
+    "./nightshift/designReference": {
+      "types": "./src/nightshift/designReference.ts",
+      "import": "./src/nightshift/designReference.ts"
+    },
+    "./nightshift/suite": {
+      "types": "./src/nightshift/suite.ts",
+      "import": "./src/nightshift/suite.ts"
+    },
+    "./nightshift/fiveJewel": {
+      "types": "./src/nightshift/fixtures/fiveJewel.ts",
+      "import": "./src/nightshift/fixtures/fiveJewel.ts"
     }
   },
   "scripts": {
