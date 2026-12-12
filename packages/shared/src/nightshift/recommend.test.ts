@@ -102,6 +102,19 @@ describe("recommend", () => {
     expect(recommendations[0]?.runIds).toHaveLength(3);
   });
 
+  it("flags an applied change while an enabled rule has no run at the current revision", () => {
+    const moved = Result.getOrThrow(applySceneChange(scene, change));
+    const onlyPickup = checksAt(3, moved.scene).filter((run) => run.ruleId === rules[0]!.id);
+    const { recommendations } = recommend({
+      ...base,
+      scene: moved.scene,
+      sceneRevision: sceneRevision(moved.scene),
+      runs: onlyPickup,
+      changes: [{ change, status: "applied", inverse: moved.inverse }],
+    });
+    expect(recommendations.map((r) => r.tier)).toEqual(["untested-change"]);
+  });
+
   it("demotes goal blockers to polish while exploring, without dropping anything", () => {
     const demo = recommend(base).recommendations;
     const explore = recommend({ ...base, focus: "explore" }).recommendations;
@@ -133,6 +146,15 @@ describe("recommend", () => {
     });
     expect(expired.hiddenCount).toBe(0);
     expect(expired.recommendations).toHaveLength(3);
+
+    // Compared as instants, not strings: 02:00+02:00 is before `now` (01:00Z).
+    for (const until of ["2026-12-12T02:00:00+02:00", "not a date"]) {
+      const lapsed = recommend({
+        ...base,
+        overrides: { [ventKey]: { state: "snoozed", until, ...at } },
+      });
+      expect(lapsed.hiddenCount).toBe(0);
+    }
   });
 
   it("gives each rule and subject at most one recommendation", () => {

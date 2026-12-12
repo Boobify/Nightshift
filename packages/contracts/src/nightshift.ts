@@ -349,6 +349,7 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     "unknown-change",
     "invalid-id",
     "not-a-fixture",
+    "no-scene",
     "storage",
   ]),
   detail: Schema.String.check(Schema.isMaxLength(500)),

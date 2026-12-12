@@ -17,6 +17,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -32,7 +33,6 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as NightshiftService from "./NightshiftService.ts";
 
-const PROJECT_ID = ProjectId.make("project-nightshift");
 const PICKUP_RULE = "zoo-sample:earliest-pickup";
 const CHANGE_ID = "zoo-sample.proposed-move";
 
@@ -54,22 +54,23 @@ const layerTest = RuntimeLayer.layerProjectService.pipe(
 );
 
 const registerProject = Effect.fn("NightshiftServiceTest.registerProject")(function* (
+  projectId: ProjectId,
   workspaceRoot: string,
 ) {
   const at = "2026-12-12T00:00:00.000Z";
   yield* (yield* ProjectStore.ProjectStoreV2).apply({
     aggregateKind: "project",
-    aggregateId: PROJECT_ID,
+    aggregateId: projectId,
     sequence: 1,
     occurredAt: at,
-    eventId: EventId.make(`project:${PROJECT_ID}`),
+    eventId: EventId.make(`project:${projectId}`),
     commandId: null,
     causationEventId: null,
     correlationId: null,
     metadata: {},
     type: "project.created",
     payload: {
-      projectId: PROJECT_ID,
+      projectId,
       title: "Heist",
       workspaceRoot,
       defaultModelSelection: null,
@@ -90,23 +91,51 @@ const enabled = (state: NightshiftProjectState) => {
   return state;
 };
 
+// A temp workspace registered as a real project, with a service over it.
+const setup = Effect.fn("NightshiftServiceTest.setup")(function* (
+  name: string,
+  fileSystem?: FileSystem.FileSystem,
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-nightshift-" });
+  const projectId = ProjectId.make(`project-${name}`);
+  yield* registerProject(projectId, root);
+  const service = yield* fileSystem
+    ? startService.pipe(Effect.provideService(FileSystem.FileSystem, fileSystem))
+    : startService;
+  const file = (relative: string) => path.join(root, ".nightshift", relative);
+  return {
+    root,
+    projectId,
+    service,
+    file,
+    readText: (relative: string) => fs.readFileString(file(relative)),
+    execute: (command: NightshiftCommand) =>
+      service.execute(command).pipe(Effect.map((result) => result.state)),
+    failure: (command: NightshiftCommand) => service.execute(command).pipe(Effect.flip),
+    snapshot: (from = service) =>
+      from.subscribe(projectId).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
+  };
+});
+
 it.layer(layerTest)("NightshiftService", (it) => {
   describe("the fixture loop on disk", () => {
     it.effect("enables, measures, applies, re-measures, reverts and survives a restart", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
-        const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-nightshift-" });
-        const file = (relative: string) => path.join(root, ".nightshift", relative);
+        const {
+          root,
+          projectId: PROJECT_ID,
+          service,
+          file,
+          execute,
+          failure,
+          snapshot,
+        } = yield* setup("loop");
         const readJson = (relative: string) =>
           fs.readFileString(file(relative)).pipe(Effect.map((text): unknown => JSON.parse(text)));
-        yield* registerProject(root);
-        const service = yield* startService;
-        const execute = (command: NightshiftCommand) =>
-          service.execute(command).pipe(Effect.map((result) => result.state));
-        const failure = (command: NightshiftCommand) => service.execute(command).pipe(Effect.flip);
-        const snapshot = (from = service) =>
-          from.subscribe(PROJECT_ID).pipe(Stream.runHead, Effect.map(Option.getOrThrow));
         const minuteLater = TestClock.adjust("1 minute");
 
         // 1. Opt-in: nothing exists until enabled.
@@ -119,11 +148,12 @@ it.layer(layerTest)("NightshiftService", (it) => {
           yield* execute({ type: "enable", projectId: PROJECT_ID, name: "Heist" }),
         );
         expect(fresh.scene).toBeNull();
-        expect(fresh.project.focus).toBe("explore");
+        expect(fresh.project.focus).toBe("full-rebuild");
         expect(fresh.recommendations[0]?.key).toBe("setup:no-scene");
         expect(yield* fs.readFileString(file(".gitignore"))).toBe("media/\ncache/\n");
-        // New projects start exploring, which never blocks on targets.
-        yield* execute({ type: "setFocus", projectId: PROJECT_ID, focus: "demo-tonight" });
+        expect((yield* failure({ type: "runChecks", projectId: PROJECT_ID })).reason).toBe(
+          "no-scene",
+        );
 
         // 2. The sample's east jewel misses the goal, measured from geometry.
         yield* minuteLater;
@@ -241,6 +271,159 @@ it.layer(layerTest)("NightshiftService", (it) => {
           (yield* failure({ type: "revertChange", projectId: PROJECT_ID, changeId: "../x" }))
             .reason,
         ).toBe("invalid-id");
+      }),
+    );
+
+    it.effect("writes only by the ids it read by, refusing records named differently inside", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, projectId, file, readText, execute, failure, snapshot } =
+          yield* setup("tamper");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const loaded = enabled(yield* execute({ type: "loadSample", projectId }));
+        const runId = loaded.runs[0]!.id;
+        const runBefore = yield* readText(`runs/${runId}.json`);
+        const record = JSON.parse(yield* readText(`changes/${CHANGE_ID}.json`));
+        const planted = { ...record, change: { ...record.change, id: `../runs/${runId}` } };
+        yield* fs.writeFileString(file("changes/foo.json"), JSON.stringify(planted));
+
+        const refused = yield* failure({
+          type: "applyChange",
+          projectId,
+          changeId: "foo",
+          expectedRevision: loaded.sceneRevision!,
+        });
+        expect(refused.reason).toBe("storage");
+
+        const scene = JSON.parse(yield* readText("scenes/zoo-sample.json"));
+        yield* fs.writeFileString(
+          file("scenes/zoo-sample.json"),
+          JSON.stringify({ ...scene, id: "../../x" }),
+        );
+        expect(
+          (yield* failure({
+            type: "applyChange",
+            projectId,
+            changeId: CHANGE_ID,
+            expectedRevision: loaded.sceneRevision!,
+          })).reason,
+        ).toBe("stale-change");
+
+        expect(yield* readText(`runs/${runId}.json`)).toBe(runBefore);
+        expect(yield* fs.exists(path.join(root, "x.json"))).toBe(false);
+        expect(yield* fs.exists(file("x.json"))).toBe(false);
+        expect(JSON.parse(yield* readText(`changes/${CHANGE_ID}.json`)).status).toBe("proposed");
+        expect(
+          enabled(yield* snapshot())
+            .problems.map((problem) => problem.path)
+            .sort(),
+        ).toEqual([".nightshift/changes/foo.json", ".nightshift/scenes/zoo-sample.json"]);
+      }),
+    );
+
+    it.effect("reports unreadable files and a corrupt project.json without overwriting", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { projectId, file, readText, execute, failure, snapshot } = yield* setup("damaged");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        yield* execute({ type: "loadSample", projectId });
+
+        // A folder where a run file belongs cannot be read; the snapshot still arrives.
+        yield* fs.makeDirectory(file("runs/unreadable.json"));
+        expect(enabled(yield* snapshot()).problems).toEqual([
+          { path: ".nightshift/runs/unreadable.json", reason: "Could not be read." },
+        ]);
+
+        yield* fs.writeFileString(file("project.json"), "{");
+        expect(yield* snapshot()).toEqual({ enabled: false });
+        for (const command of [
+          { type: "runChecks", projectId },
+          { type: "enable", projectId, name: "Other" },
+        ] as const) {
+          const error = yield* failure(command);
+          expect(error.reason).toBe("storage");
+          expect(error.detail).toMatch(/^project\.json could not be read: /);
+        }
+        expect(yield* readText("project.json")).toBe("{");
+      }),
+    );
+
+    it.effect("pins, snoozes, dismisses and clears, and keeps data across disable", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, snapshot } = yield* setup("overrides");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const loaded = enabled(yield* execute({ type: "loadSample", projectId }));
+        const [pickup, guard, vent] = loaded.recommendations.map((r) => r.key);
+        const override = (key: string, state: "pinned" | "snoozed" | "dismissed" | "clear") =>
+          execute({
+            type: "setRecommendationOverride",
+            projectId,
+            key: key!,
+            state,
+            ...(state === "snoozed" ? { until: "2027-01-01T00:00:00.000Z" } : {}),
+          }).pipe(Effect.map(enabled));
+
+        expect((yield* override(vent!, "pinned")).recommendations[0]).toMatchObject({
+          key: vent,
+          override: "pinned",
+        });
+        yield* override(pickup!, "snoozed");
+        const hidden = yield* override(guard!, "dismissed");
+        expect(hidden.hiddenRecommendationCount).toBe(2);
+        expect(hidden.recommendations.map((r) => r.key)).toEqual([vent]);
+
+        yield* override(vent!, "clear");
+        yield* override(pickup!, "clear");
+        const cleared = yield* override(guard!, "clear");
+        expect(cleared.overrides).toEqual({});
+        expect(cleared.recommendations.map((r) => r.key)).toEqual([pickup, guard, vent]);
+
+        yield* override(vent!, "pinned");
+        const before = enabled(yield* snapshot());
+        expect(yield* execute({ type: "disable", projectId })).toEqual({ enabled: false });
+        const after = enabled(yield* execute({ type: "enable", projectId, name: "Ignored" }));
+        expect({ ...after, project: { ...after.project, updatedAt: "" } }).toEqual({
+          ...before,
+          project: { ...before.project, updatedAt: "" },
+        });
+      }),
+    );
+
+    it.effect("puts the scene back when the change record cannot be written", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        let failRecordWrites = false;
+        const flaky = FileSystem.FileSystem.of({
+          ...fs,
+          rename: (from, to) =>
+            failRecordWrites && to.includes("changes")
+              ? Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "Unknown",
+                    module: "FileSystem",
+                    method: "rename",
+                    pathOrDescriptor: to,
+                  }),
+                )
+              : fs.rename(from, to),
+        });
+        const { projectId, readText, execute, failure } = yield* setup("rollback", flaky);
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const loaded = enabled(yield* execute({ type: "loadSample", projectId }));
+        const sceneBefore = yield* readText("scenes/zoo-sample.json");
+        const recordBefore = yield* readText(`changes/${CHANGE_ID}.json`);
+
+        failRecordWrites = true;
+        const error = yield* failure({
+          type: "applyChange",
+          projectId,
+          changeId: CHANGE_ID,
+          expectedRevision: loaded.sceneRevision!,
+        });
+        expect(error.reason).toBe("storage");
+        expect(yield* readText("scenes/zoo-sample.json")).toBe(sceneBefore);
+        expect(yield* readText(`changes/${CHANGE_ID}.json`)).toBe(recordBefore);
       }),
     );
   });

@@ -9,11 +9,9 @@ import {
   NightshiftScene,
   type NightshiftCommand,
   type NightshiftCommandResult,
-  type NightshiftProblem,
   type NightshiftProjectState,
   type ProjectId,
 } from "@t3tools/contracts";
-import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { runChecks } from "@t3tools/shared/nightshift/checks";
@@ -24,64 +22,24 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
-import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectService from "../project/ProjectService.ts";
-import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
+import * as NightshiftStore from "./NightshiftStore.ts";
+import { FILE_ID, fail, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
 
-const FILE_ID = /^[A-Za-z0-9._-]{1,128}$/;
 const SAMPLE_SCENE_ID = "zoo-sample";
 const MAX_RUNS = 100;
 const MAX_CHANGES = 50;
 const MAX_PROBLEMS = 100;
 const FIXTURE_RESTORE_BOUNDARY =
   "Restores use the inverse change stored in .nightshift/changes/. Git does not track this folder's media, and a Roblox place file is not restored by Git.";
-
-const isNightshiftError = Schema.is(NightshiftError);
-const fail = (reason: NightshiftError["reason"], detail: string) =>
-  Effect.fail(new NightshiftError({ reason, detail: detail.slice(0, 500) }));
-const requireFileId = (id: string) =>
-  FILE_ID.test(id) ? Effect.void : fail("invalid-id", `'${id.slice(0, 64)}' is not a valid id.`);
-
-/** Passes Nightshift errors through and reports anything else as storage, logging the cause. */
-const orStorage =
-  (detail: string) =>
-  <A, E, R>(effect: Effect.Effect<A, E, R>) =>
-    effect.pipe(
-      Effect.catchIf(
-        (cause): cause is Exclude<E, NightshiftError> => !isNightshiftError(cause),
-        (cause) =>
-          Effect.logWarning("Nightshift storage failed", cause).pipe(
-            Effect.andThen(fail("storage", detail)),
-          ),
-      ),
-    );
-
-interface Read<A> {
-  readonly value?: A;
-  readonly problem?: NightshiftProblem;
-}
-
-const decodeText = <A>(schema: Schema.Decoder<A>, path: string, text: string): Read<A> => {
-  let json: unknown;
-  try {
-    json = JSON.parse(text);
-  } catch {
-    return { problem: { path, reason: "Not valid JSON." } };
-  }
-  const decoded = Schema.decodeUnknownExit(schema)(json);
-  if (Exit.isSuccess(decoded)) return { value: decoded.value };
-  const reason = String(decoded.cause).split("\n")[0] ?? "Does not match the expected shape.";
-  return { problem: { path, reason: reason.slice(0, 200) } };
-};
 
 const newestRunFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
   b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
@@ -103,8 +61,8 @@ export class NightshiftService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const workspacePaths = yield* WorkspacePaths.WorkspacePaths;
+  const { resolve, readJson, readAll, writeText, writeJson, readScene } =
+    yield* NightshiftStore.make;
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const lock = yield* KeyedLock.make<ProjectId>();
@@ -130,78 +88,9 @@ const make = Effect.gen(function* () {
     return project.value.workspaceRoot;
   });
 
-  // Resolves a path under .nightshift/ and refuses one that a link leads out of the workspace.
-  const resolve = Effect.fn("NightshiftService.resolve")(
-    function* (root: string, relativePath: string) {
-      const target = yield* workspacePaths.resolveRelativePathWithinRoot({
-        workspaceRoot: root,
-        relativePath: `.nightshift/${relativePath}`,
-      });
-      const realRoot = yield* fs.realPath(root);
-      let existing = target.absolutePath;
-      while (!(yield* fs.exists(existing))) existing = path.dirname(existing);
-      if ((yield* fs.realPath(existing)) !== path.join(realRoot, path.relative(root, existing))) {
-        return yield* fail("storage", `.nightshift/${relativePath} leads outside the workspace.`);
-      }
-      return target.absolutePath;
-    },
-    (effect, _root, relativePath) =>
-      orStorage(`Could not resolve .nightshift/${relativePath}.`)(effect),
-  );
-
-  const readJson = Effect.fn("NightshiftService.readJson")(
-    function* <A>(root: string, relativePath: string, schema: Schema.Decoder<A>) {
-      const filePath = yield* resolve(root, relativePath);
-      if (!(yield* fs.exists(filePath))) return {} as Read<A>;
-      return decodeText(schema, `.nightshift/${relativePath}`, yield* fs.readFileString(filePath));
-    },
-    (effect, _root, relativePath) =>
-      orStorage(`Could not read .nightshift/${relativePath}.`)(effect),
-  );
-
-  const readAll = Effect.fn("NightshiftService.readAll")(
-    function* <A>(root: string, directory: string, schema: Schema.Decoder<A>) {
-      const directoryPath = yield* resolve(root, directory);
-      if (!(yield* fs.exists(directoryPath))) return [] as Array<Read<A>>;
-      const names = (yield* fs.readDirectory(directoryPath)).filter(
-        (name) => name.endsWith(".json") && FILE_ID.test(name.slice(0, -5)),
-      );
-      // shortcut: every run file is read per snapshot; page or index runs once projects keep thousands.
-      return yield* Effect.forEach(
-        names,
-        (name) => readJson(root, `${directory}/${name}`, schema),
-        {
-          concurrency: 8,
-        },
-      );
-    },
-    (effect, _root, directory) => orStorage(`Could not list .nightshift/${directory}.`)(effect),
-  );
-
-  const writeText = Effect.fn("NightshiftService.writeText")(
-    function* (root: string, relativePath: string, contents: string) {
-      const filePath = yield* resolve(root, relativePath);
-      yield* fs.makeDirectory(path.dirname(filePath), { recursive: true });
-      // The folders may have just been created, so check again before the write follows them.
-      yield* resolve(root, relativePath);
-      yield* writeFileStringAtomically({ filePath, contents }).pipe(
-        Effect.provideService(FileSystem.FileSystem, fs),
-        Effect.provideService(Path.Path, path),
-      );
-    },
-    (effect, _root, relativePath) =>
-      orStorage(`Could not write .nightshift/${relativePath}.`)(effect),
-  );
-  const writeJson = (root: string, relativePath: string, value: unknown) =>
-    writeText(root, relativePath, `${JSON.stringify(value, null, 2)}\n`);
-
-  const readScene = (root: string, sceneId: string) =>
-    requireFileId(sceneId).pipe(
-      Effect.andThen(readJson(root, `scenes/${sceneId}.json`, NightshiftScene)),
-    );
-
   const readState = Effect.fn("NightshiftService.readState")(function* (projectId: ProjectId) {
     const root = yield* rootOf(projectId);
+    yield* resolve(root, ".");
     const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
     const project = config.value;
     if (!project?.enabled) return { enabled: false } as const;
@@ -214,8 +103,8 @@ const make = Effect.gen(function* () {
         activeSceneId !== undefined && FILE_ID.test(activeSceneId)
           ? readScene(root, activeSceneId)
           : Effect.succeed({} as Read<NightshiftScene>),
-        readAll(root, "runs", NightshiftCheckRun),
-        readAll(root, "changes", NightshiftChangeRecord),
+        readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
+        readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
       ],
       { concurrency: "unbounded" },
     );
@@ -263,10 +152,11 @@ const make = Effect.gen(function* () {
     sceneId: string | undefined,
     now: string,
   ) {
-    if (sceneId === undefined) return;
+    if (sceneId === undefined)
+      return yield* fail("no-scene", "Load a scene before running checks.");
     const scene = yield* readScene(root, sceneId);
     if (scene.problem) return yield* fail("storage", "The active scene could not be read.");
-    if (!scene.value) return;
+    if (!scene.value) return yield* fail("no-scene", "The active scene no longer exists.");
     const rules = yield* readJson(root, "rules.json", Schema.Array(NightshiftCheckRule));
     if (rules.problem) return yield* fail("storage", "The check rules could not be read.");
     const batch = yield* random.uuidV4();
@@ -284,7 +174,12 @@ const make = Effect.gen(function* () {
     root: string,
     changeId: string,
   ) {
-    const record = yield* readJson(root, `changes/${changeId}.json`, NightshiftChangeRecord);
+    const record = yield* readJson(
+      root,
+      `changes/${changeId}.json`,
+      NightshiftChangeRecord,
+      (value) => value.change.id,
+    );
     if (record.problem) return yield* fail("storage", `Change '${changeId}' could not be read.`);
     if (!record.value) return yield* fail("unknown-change", `Change '${changeId}' does not exist.`);
     const scene = yield* readScene(root, record.value.change.sceneId);
@@ -304,15 +199,17 @@ const make = Effect.gen(function* () {
   });
 
   // Writes the scene, then the record; if the record cannot be written the scene goes back.
+  // Paths come from the ids the files were read by, never from their contents.
   const commitChange = Effect.fn("NightshiftService.commitChange")(function* (
     root: string,
+    changeId: string,
     before: NightshiftScene,
     after: NightshiftScene,
     record: NightshiftChangeRecord,
   ) {
-    const scenePath = `scenes/${before.id}.json`;
+    const scenePath = `scenes/${record.change.sceneId}.json`;
     yield* writeJson(root, scenePath, after);
-    yield* writeJson(root, `changes/${record.change.id}.json`, record).pipe(
+    yield* writeJson(root, `changes/${changeId}.json`, record).pipe(
       Effect.catch(() =>
         writeJson(root, scenePath, before).pipe(
           Effect.ignore({ log: true }),
@@ -337,10 +234,10 @@ const make = Effect.gen(function* () {
   ) {
     const now = DateTime.formatIso(yield* DateTime.now);
     const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
+    if (config.problem) {
+      return yield* fail("storage", `project.json could not be read: ${config.problem.reason}`);
+    }
     if (command.type === "enable") {
-      if (config.problem) {
-        return yield* fail("storage", ".nightshift/project.json could not be read. Fix it first.");
-      }
       const gitignore = yield* resolve(root, ".gitignore");
       if (!(yield* fs.exists(gitignore).pipe(orStorage("Could not read .nightshift/.")))) {
         yield* writeText(root, ".gitignore", "media/\ncache/\n");
@@ -354,7 +251,7 @@ const make = Effect.gen(function* () {
               schemaVersion: NIGHTSHIFT_SCHEMA_VERSION,
               enabled: true,
               name: command.name,
-              focus: "explore",
+              focus: "full-rebuild",
               createdAt: now,
               updatedAt: now,
             },
@@ -411,7 +308,7 @@ const make = Effect.gen(function* () {
           );
         }
         const applied = yield* applyChange(scene, record.change);
-        return yield* commitChange(root, scene, applied.scene, {
+        return yield* commitChange(root, command.changeId, scene, applied.scene, {
           change: record.change,
           status: "applied",
           inverse: applied.inverse,
@@ -427,7 +324,7 @@ const make = Effect.gen(function* () {
           );
         }
         const restored = yield* applyChange(scene, record.inverse);
-        return yield* commitChange(root, scene, restored.scene, {
+        return yield* commitChange(root, command.changeId, scene, restored.scene, {
           ...record,
           status: "reverted",
           revertedAt: now,

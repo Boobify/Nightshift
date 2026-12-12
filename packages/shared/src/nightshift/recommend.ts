@@ -150,7 +150,7 @@ export function recommend(input: {
           },
           shortfall: state === "fail" ? shortfallOf(newest) : undefined,
         });
-      } else if (state === "stale" && applied) {
+      } else if (state === "stale" && applied && rule.enabled) {
         staleRuns.push(newest);
       } else if (state === "unknown") {
         candidates.push({
@@ -168,13 +168,17 @@ export function recommend(input: {
       }
     }
 
-    if (applied && staleRuns.length > 0) {
+    const measured = new Set(
+      input.runs.filter((run) => run.sceneRevision === sceneRevision).map((run) => run.ruleId),
+    );
+    const unmeasured = input.rules.filter((rule) => rule.enabled && !measured.has(rule.id));
+    if (applied && unmeasured.length > 0) {
       candidates.push({
         recommendation: {
           key: `change:${applied.change.id}:untested`,
           tier: "untested-change",
           title: `"${applied.change.title}" is applied but not re-measured.`,
-          reason: `${staleRuns.length} check(s) have no run at the current scene revision.`,
+          reason: `${unmeasured.length} check(s) have no run at the current scene revision.`,
           runIds: staleRuns.slice(0, 100).map((run) => run.id),
           changeIds: [applied.change.id],
           effort: "small",
@@ -190,8 +194,10 @@ export function recommend(input: {
   const visible: Candidate[] = [];
   for (const candidate of candidates) {
     const override = input.overrides[candidate.recommendation.key];
+    // An unparseable `until` compares as NaN, so the snooze counts as expired.
     const snoozed =
-      override?.state === "snoozed" && (override.until === undefined || override.until > input.now);
+      override?.state === "snoozed" &&
+      (override.until === undefined || Date.parse(override.until) > Date.parse(input.now));
     if (override?.state === "dismissed" || snoozed) {
       hiddenCount += 1;
     } else if (override?.state === "pinned") {
