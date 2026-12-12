@@ -2,14 +2,11 @@
   <defs>
     <mask id="crescent">
       <rect width="256" height="256" fill="#fff"/>
-      <circle cx="154" cy="102" r="72" fill="#000"/>
+      <circle cx="150" cy="108" r="70" fill="#000"/>
     </mask>
   </defs>
   <rect width="256" height="256" rx="56" fill="#14171A"/>
   <rect x="2" y="2" width="252" height="252" rx="54" fill="none" stroke="#2A3138" stroke-width="4"/>
-  <g transform="translate(6 -4)">
-    <circle cx="122" cy="134" r="86" fill="#E6EAEE" mask="url(#crescent)"/>
-    <path d="M122 134L136 70" stroke="#E3B341" stroke-width="16" stroke-linecap="round"/>
-    <circle cx="122" cy="134" r="12" fill="#E3B341"/>
-  </g>
+  <circle cx="126" cy="134" r="88" fill="#E6EAEE" mask="url(#crescent)"/>
+  <path d="M91.2 159.5L118.1 69.2A4 4 0 0 1 125.9 70.8L116.8 164.5Z" fill="#E3B341"/>
 </svg>

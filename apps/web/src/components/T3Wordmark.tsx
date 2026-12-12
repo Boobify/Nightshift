@@ -39,11 +39,10 @@ export function NightshiftMark(props: SVGProps<SVGSVGElement>) {
   return (
     <svg {...props} viewBox="30 40 190 190" xmlns="http://www.w3.org/2000/svg">
       <path
-        d="M104.38 49.82A86 86 0 1 0 206.18 151.62A72 72 0 1 1 104.38 49.82Z"
+        d="M116.54 46.5A88 88 0 1 0 213.98 136.42A70 70 0 1 1 116.54 46.5Z"
         fill="currentColor"
       />
-      <path d="M122 134L136 70" stroke="currentColor" strokeWidth="18" strokeLinecap="round" />
-      <circle cx="122" cy="134" r="13" fill="currentColor" />
+      <path d="M91.2 159.5L118.1 69.2A4 4 0 0 1 125.9 70.8L116.8 164.5Z" fill="currentColor" />
     </svg>
   );
 }
