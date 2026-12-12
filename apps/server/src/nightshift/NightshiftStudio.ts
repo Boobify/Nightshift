@@ -140,7 +140,14 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
   let studios: ReadonlyArray<NightshiftStudioSession> = [];
   let succeeded = new Set<string>();
   let verifiedAt: string | undefined;
+  // The command the verification was earned with; another one has to earn its own.
+  let verifiedWith: string | undefined;
   const changed = PubSub.publish(changes, undefined);
+  const forgetVerification = () => {
+    succeeded = new Set();
+    verifiedAt = undefined;
+    verifiedWith = undefined;
+  };
 
   // Only a file-existence check: nothing is spawned until the user connects.
   const detected = launcherPath
@@ -279,6 +286,9 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           "No Studio MCP launcher was found. Enter the command that starts it.",
         );
       }
+      const key = canonicalJsonDigest(command);
+      if (key !== verifiedWith) forgetVerification();
+      verifiedWith = key;
       yield* drop(undefined);
       const scope = yield* Scope.fork(layerScope);
       const connection = yield* StudioMcpClient.connect({
@@ -361,7 +371,21 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     describe,
     subscribeChanges: PubSub.subscribe(changes),
     connect,
-    disconnect: Effect.suspend(() => drop(undefined)),
+    // Dropped at once, so a capture holding the lock stops; then again under the lock, so a
+    // connect that was under way when the user disconnected does not survive it.
+    disconnect: Effect.suspend(() => {
+      forgetVerification();
+      return drop(undefined);
+    }).pipe(
+      Effect.andThen(
+        lock.withPermits(1)(
+          Effect.suspend(() => {
+            forgetVerification();
+            return drop(undefined);
+          }),
+        ),
+      ),
+    ),
     refresh: lock.withPermits(1)(Effect.asVoid(listStudios)),
     session,
     capture,

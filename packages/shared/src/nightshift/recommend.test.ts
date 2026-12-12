@@ -398,6 +398,14 @@ describe("recommend", () => {
       ],
     });
     expect(later.recommendations.filter((r) => r.tier === "goal-blocker")).toEqual([]);
+    // Each stale rule asks once to be measured again, naming what changed.
+    const stale = later.recommendations.find((r) => r.key === "check:pair-escape:stale")!;
+    expect(stale).toMatchObject({
+      tier: "untested-change",
+      title: "Rerun or re-record Two-jewel escape: tunables changed since it was measured",
+      action: { kind: "run-checks" },
+    });
+    expect(stale.runIds).toHaveLength(20);
   });
 
   it("asks for the first missing demo item tonight, with its smallest next capture", () => {

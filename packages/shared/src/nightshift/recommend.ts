@@ -22,8 +22,10 @@ import {
   isAgentReported,
   isOnAgentScene,
   runsByCheck,
+  staleCause,
   TARGET_MISSING,
 } from "./checks.ts";
+import { CHECK_KINDS } from "./checks/kinds.ts";
 
 const TIERS: ReadonlyArray<NightshiftRecommendationTier> = [
   "data-loss",
@@ -259,6 +261,7 @@ export function recommend(input: {
       .filter((r) => r.status === "applied" && r.change.sceneId === scene.id)
       .sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? ""))[0];
     const staleRuns: NightshiftCheckRun[] = [];
+    const staleByRule = new Map<string, NightshiftRecommendation & { runIds: string[] }>();
     // Plain failures by rule, held back until it is known whether the rule has too many.
     const failing = new Map<string, Array<Candidate & { readonly run: NightshiftCheckRun }>>();
 
@@ -328,6 +331,33 @@ export function recommend(input: {
           },
           shortfall: state === "fail" ? shortfallOf(newest) : undefined,
         });
+      } else if (
+        state === "stale" &&
+        rule.enabled &&
+        staleCause(newest, sceneRevision, staleness) !== "geometry"
+      ) {
+        // Scripts or tunables changed after it was measured: no applied change is needed.
+        const cause = staleCause(newest, sceneRevision, staleness)!;
+        const existing = staleByRule.get(newest.ruleId);
+        if (existing) {
+          existing.runIds.push(newest.id);
+          continue;
+        }
+        const computed = CHECK_KINDS[rule.kind].compute !== undefined;
+        staleByRule.set(newest.ruleId, {
+          key: `check:${newest.ruleId}:stale`.slice(0, 512),
+          tier: "untested-change",
+          title: `Rerun or re-record ${rule.title}: ${cause} changed since it was measured`,
+          reason: `The newest result was measured at ${newest.finishedAt}, before ${cause} changed. It no longer says how the build behaves.`,
+          runIds: [newest.id],
+          changeIds: [],
+          effort: "small",
+          nextExperiment: computed
+            ? "Run the checks again."
+            : "Record this observation again in Play mode.",
+          wouldChange: "A result measured after the change.",
+          action: computed ? { kind: "run-checks" } : { kind: "record-observation", ...target },
+        });
       } else if (state === "stale" && applied && rule.enabled) {
         staleRuns.push(newest);
       } else if (state === "unknown" && newest.missing.includes(TARGET_MISSING)) {
@@ -358,6 +388,12 @@ export function recommend(input: {
           },
         });
       }
+    }
+
+    for (const recommendation of staleByRule.values()) {
+      candidates.push({
+        recommendation: { ...recommendation, runIds: recommendation.runIds.slice(0, 100) },
+      });
     }
 
     for (const [ruleId, group] of failing) {

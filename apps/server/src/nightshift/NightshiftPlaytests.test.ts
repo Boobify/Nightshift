@@ -571,6 +571,35 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
       }),
     );
 
+    it.effect("does not read the console for a caller without host access, and says so", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, service, record, playtestId } = yield* capturing("no-host");
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        yield* minuteLater;
+        const { state } = yield* service.execute(
+          {
+            type: "startPlaytest",
+            projectId,
+            scenarioId: SCENARIO.id,
+            environmentDetail: { device: "Phone" },
+          },
+          { hostAccess: false },
+        );
+        const started = enabled(state).playtests[0]!.id;
+        expect((yield* record(started)).source).toBe("manual");
+        const log = yield* service
+          .playtestLog({ projectId, playtestId: started, fromIndex: 0 })
+          .pipe(Stream.take(1), Stream.runCollect);
+        expect(log[0]!.events).toEqual([
+          expect.objectContaining({
+            side: "manual",
+            level: "warning",
+            text: expect.stringContaining("Studio's console is not read for this session"),
+          }),
+        ]);
+      }),
+    );
+
     it.effect("stops when the project is bound to another session", () =>
       Effect.gen(function* () {
         const { projectId, execute, eventsAfter, consoleReads } = yield* capturing("rebind");

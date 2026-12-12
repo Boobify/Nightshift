@@ -1,6 +1,6 @@
 import type { NightshiftPlaytestEvent, NightshiftProjectState } from "@t3tools/contracts";
 
-import { effectiveState, snapshotRuns } from "./checks.ts";
+import { effectiveState, snapshotRuns, staleCause } from "./checks.ts";
 import type { NightshiftContextItem } from "./contextBlock.ts";
 import { inlineData, quote } from "./fixRequest.ts";
 import { fastestRoute } from "./route.ts";
@@ -149,11 +149,13 @@ export function resolveRef(
       }
       const now =
         state.sceneRevision === null ? "stale" : effectiveState(run, state.sceneRevision, state);
+      const cause =
+        state.sceneRevision === null ? null : staleCause(run, state.sceneRevision, state);
       return {
         ref,
         status: now === "stale" ? "stale" : "current",
         label: run.summary,
-        item: { kind: "run", run, state: now, reference },
+        item: { kind: "run", run, state: now, staleCause: cause, reference },
         open: { tab: "checks", ruleId: run.ruleId, runId: run.id },
       };
     }

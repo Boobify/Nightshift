@@ -408,6 +408,9 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         );
         const disconnected = yield* run({ type: "disconnectStudio", projectId });
         expect(disconnected.studio.status).toBe("disconnected");
+        // A disconnect forgets what was verified: the next connection earns it again.
+        expect(disconnected.studio.liveVerified).toBe(false);
+        expect(disconnected.studio.capabilities.some((row) => row.verified)).toBe(false);
         const stopped = yield* Fiber.join(running);
         expect(stopped.reason).toBe("studio-failed");
         expect(stopped.detail).toContain(
@@ -452,6 +455,16 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         const after = yield* snapshot();
         expect(after.studio.status).toBe("disconnected");
         expect(after.studio.lastError).toMatch(/exited|closed/);
+
+        // Another command must earn its own verification, even when it fails to start.
+        yield* writeScenario();
+        expect((yield* run({ type: "connectStudio", projectId })).studio.liveVerified).toBe(true);
+        yield* failure({
+          type: "connectStudio",
+          projectId,
+          command: { command: process.execPath, args: [path.join(scratch, "missing.mjs")] },
+        });
+        expect((yield* snapshot()).studio.liveVerified).toBe(false);
 
         // Nightshift never sent a tool outside its read-only allowlist.
         const calls = (yield* fs.readFileString(log))

@@ -3229,7 +3229,10 @@ export const layerWsRpc = (
                   nightshift.execute(input, { threadTitle: shell?.title || input.threadId }),
                 ),
               )
-            : nightshift.execute(input),
+            : nightshift.execute(input, {
+                // Reading Studio's console during a playtest drives a program on the host.
+                hostAccess: currentSession.scopes.includes(AuthTerminalOperateScope),
+              }),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

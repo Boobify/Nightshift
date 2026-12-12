@@ -76,8 +76,32 @@ export const readOverrides = Effect.fn("NightshiftRecords.readOverrides")(functi
     const next = canonical(key);
     if (next === key || !plain.has(next)) value[next] = override;
   }
-  return { value } as Read<NightshiftOverrides>;
+  const { kept, dropped } = newestOverrides(value);
+  return {
+    value: kept,
+    ...(dropped === 0
+      ? {}
+      : {
+          problem: {
+            path: ".nightshift/overrides.json",
+            reason: `${dropped} older overrides are not applied: at most ${MAX_OVERRIDES} are kept.`,
+          },
+        }),
+  } as Read<NightshiftOverrides>;
 });
+
+const MAX_OVERRIDES = 500;
+
+/** The newest 500 overrides, and how many older ones are left out. */
+export function newestOverrides(overrides: NightshiftOverrides) {
+  const entries = Object.entries(overrides).sort(
+    ([a, x], [b, y]) => y.updatedAt.localeCompare(x.updatedAt) || a.localeCompare(b),
+  );
+  return {
+    kept: Object.fromEntries(entries.slice(0, MAX_OVERRIDES)) as NightshiftOverrides,
+    dropped: Math.max(0, entries.length - MAX_OVERRIDES),
+  };
+}
 
 /** The lease while it lasts; an expired one reads as none. */
 export const readLease = Effect.fn("NightshiftRecords.readLease")(function* (

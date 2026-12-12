@@ -48,7 +48,7 @@ it.layer(layerTest)("NightshiftService", (it) => {
         expect(fresh.project.focus).toBe("full-rebuild");
         expect(fresh.recommendations[0]?.key).toBe("setup:no-scene");
         expect(yield* fs.readFileString(file(".gitignore"))).toBe(
-          "media/\ncache/\ntrash/\nexports/\n",
+          "media/\ncache/\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
         );
         expect((yield* failure({ type: "runChecks", projectId: PROJECT_ID })).reason).toBe(
           "no-scene",

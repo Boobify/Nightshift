@@ -71,6 +71,7 @@ const state = {
   changeEvidence: [],
   evidenceRuns: [],
   scenes: [],
+  recommendationsOmitted: 0,
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

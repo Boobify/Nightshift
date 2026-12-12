@@ -1,6 +1,6 @@
 import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
-import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
+import { snapshotRuns, staleCause } from "@t3tools/shared/nightshift/checks";
 import { latestMemory } from "@t3tools/shared/nightshift/memory";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
@@ -167,6 +167,11 @@ export function TodayView(props: NightshiftTabProps) {
               ))}
             </ul>
           ) : null}
+          {state.recommendationsOmitted > 0 ? (
+            <p className="text-xs text-muted-foreground">
+              {gt`${{ count: state.recommendationsOmitted }} more are not shown.`}
+            </p>
+          ) : null}
           {state.hiddenRecommendationCount > 0 ? (
             <div className="flex min-w-0 flex-col gap-1">
               <div className="flex items-center gap-2">
@@ -239,7 +244,15 @@ export function TodayView(props: NightshiftTabProps) {
                 <PinToThread
                   state={state}
                   items={[
-                    { kind: "run", run, state: runState },
+                    {
+                      kind: "run",
+                      run,
+                      state: runState,
+                      staleCause:
+                        state.sceneRevision === null
+                          ? null
+                          : staleCause(run, state.sceneRevision, state),
+                    },
                     ...(subject ? [{ kind: "object" as const, object: subject }] : []),
                   ]}
                   composerDraftTarget={props.composerDraftTarget}

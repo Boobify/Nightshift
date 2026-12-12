@@ -1,5 +1,5 @@
 import type { NightshiftRecommendation } from "@t3tools/contracts";
-import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
+import { snapshotRuns, staleCause } from "@t3tools/shared/nightshift/checks";
 import { composeFixRequest } from "@t3tools/shared/nightshift/fixRequest";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { T, Var } from "gt-react";
@@ -38,12 +38,14 @@ function initialRequest(state: NightshiftEnabledState, recommendation: Nightshif
     rule,
     route: spawn && run.subjectId ? fastestRoute(scene, spawn.id, run.subjectId) : null,
     generatedAt: new Date().toISOString(),
+    staleness: state,
   });
-  // A run from an older layout is not a measurement of the current one.
+  // A run from an older layout, or from before scripts or tunables changed, is not current.
+  const cause = staleCause(run, sceneRevision, state);
   const stale =
-    run.sceneRevision === sceneRevision
+    cause === null
       ? null
-      : { measured: run.sceneRevision.slice(0, 8), current: sceneRevision.slice(0, 8) };
+      : { cause, measured: run.sceneRevision.slice(0, 8), current: sceneRevision.slice(0, 8) };
   return { text, stale };
 }
 
@@ -116,12 +118,24 @@ function PlanFixBody(props: {
             {initial.stale ? (
               <Alert variant="warning" size="compact">
                 <AlertDescription>
-                  <T>
-                    Stale: this run was measured at scene revision{" "}
-                    <Var>{initial.stale.measured}</Var>, before the geometry changed (current
-                    revision <Var>{initial.stale.current}</Var>). Rerun the check before relying on
-                    it.
-                  </T>
+                  {initial.stale.cause === "geometry" ? (
+                    <T>
+                      Stale: this run was measured at scene revision{" "}
+                      <Var>{initial.stale.measured}</Var>, before the geometry changed (current
+                      revision <Var>{initial.stale.current}</Var>). Rerun the check before relying
+                      on it.
+                    </T>
+                  ) : initial.stale.cause === "scripts" ? (
+                    <T>
+                      Stale: scripts changed since this run was measured. Rerun or re-record the
+                      check before relying on it.
+                    </T>
+                  ) : (
+                    <T>
+                      Stale: tunables changed since this run was measured. Rerun or re-record the
+                      check before relying on it.
+                    </T>
+                  )}
                 </AlertDescription>
               </Alert>
             ) : null}

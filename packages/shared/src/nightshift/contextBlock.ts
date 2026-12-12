@@ -2,6 +2,7 @@ import type {
   NightshiftChangeRecord,
   NightshiftCheckRun,
   NightshiftCheckState,
+  NightshiftDependency,
   NightshiftMediaItem,
   NightshiftMemoryEntry,
   NightshiftPlaytestEvent,
@@ -34,6 +35,8 @@ export type NightshiftContextItem =
       readonly kind: "run";
       readonly run: NightshiftCheckRun;
       readonly state: NightshiftCheckState;
+      /** What made it stale, when it is; see `staleCause`. */
+      readonly staleCause?: NightshiftDependency | null;
     } & Quoted)
   | ({ readonly kind: "change"; readonly record: NightshiftChangeRecord } & SceneBound)
   /** The fastest route from the spawn to a jewel, recomputed from the current geometry. */
@@ -164,9 +167,14 @@ function itemLines(item: NightshiftContextItem, currentRevision: string | null) 
         `  method: ${obtainedText(run)}`,
         `  environment: ${quote(run.environment)}`,
         `  measured at scene revision ${shortRevision(run.sceneRevision)}`,
-        ...(currentRevision === null || run.sceneRevision === currentRevision
+        ...(currentRevision === null || item.state !== "stale"
           ? []
-          : [`  ${staleRunLine(currentRevision)}`]),
+          : [
+              `  ${staleRunLine(
+                item.staleCause ?? (run.sceneRevision === currentRevision ? null : "geometry"),
+                currentRevision,
+              )}`,
+            ]),
         ...(run.missing.length > 0
           ? [`  missing: ${run.missing.map((line) => quote(line)).join(", ")}`]
           : []),

@@ -4,7 +4,7 @@ import type {
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
-import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
+import { snapshotRuns, staleCause } from "@t3tools/shared/nightshift/checks";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -230,6 +230,10 @@ export function MapView(props: NightshiftTabProps) {
                   kind: "run" as const,
                   run,
                   state: runState,
+                  staleCause:
+                    state.sceneRevision === null
+                      ? null
+                      : staleCause(run, state.sceneRevision, state),
                 })),
               ]}
               composerDraftTarget={props.composerDraftTarget}

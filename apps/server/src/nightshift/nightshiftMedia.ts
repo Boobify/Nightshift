@@ -47,8 +47,18 @@ const COPY_CHUNK_BYTES = 1024 * 1024;
 const MediaIndex = Schema.Array(NightshiftMediaItem);
 const MAX_LINK_HOPS = 40;
 
-/** The folders of real media and generated output; none belongs in Git. */
-const IGNORED_FOLDERS = ["media/", "cache/", "trash/", "exports/"];
+/** Real media, generated output and personal records (the lease, logs, history); none belongs in Git. */
+const IGNORED_FOLDERS = [
+  "media/",
+  "cache/",
+  "trash/",
+  "exports/",
+  "lease.json",
+  "context-log.json",
+  "playtests/*.log.jsonl",
+  "scenes/history/",
+  "runs/index.json",
+];
 
 /** Adds any missing folder line to `.nightshift/.gitignore`, keeping every line already there. */
 export const ensureIgnored = Effect.fn("NightshiftMedia.ensureIgnored")(function* (

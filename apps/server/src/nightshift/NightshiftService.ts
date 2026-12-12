@@ -53,6 +53,7 @@ import {
   changeLease,
   exportProject,
   readLease,
+  newestOverrides,
   readOverrides,
   readRules,
   readSceneSummaries,
@@ -98,6 +99,9 @@ const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
 const MAX_RUNS = 100;
 const MAX_LATEST = 400;
 const MAX_COMPARISONS = 10;
+const MAX_RECOMMENDATIONS = 100;
+const MAX_DESIGN_VERSIONS = 20;
+const MAX_INVALIDATIONS = 50;
 const MAX_CHANGES = 50;
 const MAX_PROBLEMS = 100;
 const FIXTURE_RESTORE_BOUNDARY =
@@ -113,10 +117,13 @@ export class NightshiftService extends Context.Service<
     readonly subscribe: (
       projectId: ProjectId,
     ) => Stream.Stream<NightshiftProjectState, NightshiftError>;
-    /** `threadTitle` names the thread a `studioLease` acquire is for. */
+    /**
+     * `threadTitle` names the thread a `studioLease` acquire is for. `hostAccess: false` says the
+     * caller may not drive programs on the host, so a playtest does not read Studio's console.
+     */
     readonly execute: (
       command: NightshiftCommand,
-      options?: { readonly threadTitle?: string },
+      options?: { readonly threadTitle?: string; readonly hostAccess?: boolean },
     ) => Effect.Effect<NightshiftCommandResult, NightshiftError>;
     readonly status: (
       projectId: ProjectId,
@@ -309,7 +316,12 @@ const make = Effect.gen(function* () {
       demo: demo.demo.checklist,
     });
     // The newest runs, and every run a recommendation cites, so its evidence can be shown.
-    const cited = new Set([...recommendations, ...hidden].flatMap((r) => r.runIds));
+    const cited = new Set(
+      [
+        ...recommendations.slice(0, MAX_RECOMMENDATIONS),
+        ...hidden.slice(0, MAX_RECOMMENDATIONS),
+      ].flatMap((r) => r.runIds),
+    );
     const sentRunIds = [...new Set([...newestIds, ...cited])];
     const carried = new Set([...sentRunIds, ...latestIds]);
     return {
@@ -320,9 +332,10 @@ const make = Effect.gen(function* () {
       rules: rules.value ?? [],
       runs: runsOf(sentRunIds).sort(newestFirst),
       changes: allChanges.slice(0, MAX_CHANGES),
-      recommendations,
+      recommendations: recommendations.slice(0, MAX_RECOMMENDATIONS),
+      recommendationsOmitted: Math.max(0, recommendations.length - MAX_RECOMMENDATIONS),
       hiddenRecommendationCount: hiddenCount,
-      hiddenRecommendations: hidden,
+      hiddenRecommendations: hidden.slice(0, MAX_RECOMMENDATIONS),
       overrides: overrides.value ?? {},
       restoreBoundary: !scene.value
         ? "Nothing to restore yet."
@@ -333,8 +346,15 @@ const make = Effect.gen(function* () {
       studio: yield* studio.describe(project.studioBinding),
       lease,
       latestByCheck: runsOf(latestIds),
-      designReferences: extras.designReferences,
-      invalidations: extras.invalidations,
+      designReferences: [...extras.designReferences]
+        .sort((a, b) => b.importedAt.localeCompare(a.importedAt) || a.id.localeCompare(b.id))
+        .slice(0, MAX_DESIGN_VERSIONS),
+      // The newest of each dependency decides staleness; the rest is history, kept short.
+      invalidations: extras.invalidations.filter(
+        (entry, i, all) =>
+          i < MAX_INVALIDATIONS ||
+          all.findIndex((other) => other.dependency === entry.dependency) === i,
+      ),
       baselines: extras.baselines,
       briefAvailable: extras.briefAvailable,
       scenarios: playtests.scenarios,
@@ -483,7 +503,7 @@ const make = Effect.gen(function* () {
   const run = Effect.fn("NightshiftService.run")(function* (
     root: string,
     command: NightshiftCommand,
-    options: { readonly threadTitle?: string } | undefined,
+    options: { readonly threadTitle?: string; readonly hostAccess?: boolean } | undefined,
   ) {
     const now = DateTime.formatIso(yield* DateTime.now);
     const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
@@ -515,6 +535,8 @@ const make = Effect.gen(function* () {
     if (!project?.enabled) {
       return yield* fail("not-enabled", "Nightshift is not enabled for this project.");
     }
+    // Projects enabled before a line was added get it with their next command.
+    yield* ensureIgnored(store, root);
 
     switch (command.type) {
       case "setFocus":
@@ -689,10 +711,11 @@ const make = Effect.gen(function* () {
       case "startPlaytest": {
         const binding = project.studioBinding;
         const studioState = yield* studio.describe(binding);
-        const native =
+        const capturable =
           binding !== undefined &&
           studioState.bindingStatus === "ok" &&
           studioState.consoleCapture === true;
+        const native = capturable && options?.hostAccess !== false;
         const started = yield* runPlaytestCommand(store, root, project, command, {
           now,
           newId: newId(),
@@ -701,6 +724,21 @@ const make = Effect.gen(function* () {
         });
         if (native && started && binding) {
           yield* live.startConsolePull(command.projectId, root, started.id, binding);
+        } else if (capturable && started) {
+          yield* appendPlaytestEvents(
+            store,
+            root,
+            sessions,
+            started,
+            [
+              {
+                side: "manual",
+                level: "warning",
+                text: "Studio's console is not read for this session: this client may not run programs on the host. Paste the log instead.",
+              },
+            ],
+            now,
+          );
         }
         return;
       }
@@ -744,16 +782,15 @@ const make = Effect.gen(function* () {
         return yield* saveDemo(store, root, command);
       case "setRecommendationOverride": {
         const current = yield* readOverrides(store, root);
-        if (current.problem) {
+        // A note about overrides left out still has the file's value; only an unreadable one stops.
+        if (current.problem && !current.value) {
           return yield* fail(
             "storage",
             ".nightshift/overrides.json could not be read. Fix it first.",
           );
         }
         const { [command.key]: _previous, ...rest } = current.value ?? {};
-        return yield* writeJson(
-          root,
-          "overrides.json",
+        const next =
           command.state === "clear"
             ? rest
             : {
@@ -763,8 +800,8 @@ const make = Effect.gen(function* () {
                   ...(command.until === undefined ? {} : { until: command.until }),
                   updatedAt: now,
                 },
-              },
-        );
+              };
+        return yield* writeJson(root, "overrides.json", newestOverrides(next).kept);
       }
     }
   });

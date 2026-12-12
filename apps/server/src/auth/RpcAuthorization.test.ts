@@ -179,9 +179,16 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
       base64: "iVBORw0KGgo=",
       truth: "simulation",
     });
+    // A writer can always stop a connection or drop a binding.
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "disconnectStudio", projectId });
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "unbindStudio", projectId });
     for (const command of [
       { type: "connectStudio", projectId },
       { type: "connectStudio", projectId, command: { command: "calc.exe", args: [] } },
+      // Each drives the running Studio program.
+      { type: "bindStudio", projectId, studioId: "s-1" },
+      { type: "captureScene", projectId },
+      { type: "refreshStudios", projectId },
       // Reads a file anywhere on the host, not just the project's.
       {
         type: "importMedia",
@@ -196,7 +203,7 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
         requiredPermission: AuthTerminalOperateScope,
       });
     }
-    expect(handled).toEqual(["runChecks", "saveMediaBytes"]);
+    expect(handled).toEqual(["runChecks", "saveMediaBytes", "disconnectStudio", "unbindStudio"]);
   }),
 );
 

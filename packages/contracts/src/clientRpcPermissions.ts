@@ -148,14 +148,20 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
   }
-  // Connecting Studio starts a program on the host (a typed command, or the one saved before).
-  // Importing media reads a file anywhere on the host, which project file access does not cover.
+  // Connecting Studio starts a program on the host (a typed command, or the one saved before);
+  // binding, capturing and listing sessions drive that program. Importing media reads a file
+  // anywhere on the host, which project file access does not cover. Disconnecting and unbinding
+  // stay open to every writer, so a connection can always be stopped.
   if (
     method === WS_METHODS.nightshiftExecute &&
     typeof input === "object" &&
     input !== null &&
     "type" in input &&
-    (input.type === "connectStudio" || input.type === "importMedia")
+    (input.type === "connectStudio" ||
+      input.type === "bindStudio" ||
+      input.type === "captureScene" ||
+      input.type === "refreshStudios" ||
+      input.type === "importMedia")
   ) {
     return [AuthFilesystemWriteScope, AuthTerminalOperateScope];
   }

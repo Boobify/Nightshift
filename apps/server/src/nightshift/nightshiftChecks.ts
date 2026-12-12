@@ -50,6 +50,8 @@ const BRIEF_FILE = "After-Hours-Full-Revamp.md";
 const DESIGN_INDEX = "design/index.json";
 const MAX_DESIGN_BYTES = 512 * 1024;
 const MAX_BASELINES = 5;
+const MAX_AGENT_INVALIDATIONS = 50;
+const MAX_RULES = 200;
 // Entry variant, then intro variant, such as `garage+without-intro`.
 const FIRST_SESSION_VARIANT = /^(immediate-play|play-screen|garage)\+(with-intro|without-intro)$/;
 
@@ -108,6 +110,21 @@ export const recordInvalidation = Effect.fn("NightshiftChecks.recordInvalidation
     ...entry,
     reason: entry.reason.slice(0, 4000),
   } satisfies NightshiftInvalidation);
+  if (entry.by !== "agent") return;
+  // An agent keeps at most 50. Only one a newer entry of its dependency covers is removed, so
+  // removing it makes no result current again.
+  const { invalidations } = yield* readInvalidations(store, root);
+  const agents = invalidations.filter((i) => i.by === "agent");
+  const removable = agents
+    .slice(MAX_AGENT_INVALIDATIONS)
+    .filter((old) =>
+      invalidations.some(
+        (newer) => newer.dependency === old.dependency && Date.parse(newer.at) > Date.parse(old.at),
+      ),
+    );
+  yield* Effect.forEach(removable, (old) => store.remove(root, `invalidations/${old.id}.json`), {
+    discard: true,
+  });
 });
 
 type Observation = NightshiftObservation | NightshiftUserObservation;
@@ -178,13 +195,16 @@ function observationProblem(
     if (user.estimateKind === "human-recording" && evidence.length === 0) {
       return "A human recording needs at least one evidence item: the recording, a note or a run.";
     }
+    // A computed rule with no target has nothing to hold a pass against, as a manual one has not.
     if (
       user.state === "pass" &&
-      !CHECK_KINDS[rule.kind].compute &&
+      (!CHECK_KINDS[rule.kind].compute || !target) &&
       evidence.length === 0 &&
       user.noEvidenceAcknowledged !== true
     ) {
-      return 'A pass for a manual check needs evidence, or the "No evidence attached" acknowledgement.';
+      return CHECK_KINDS[rule.kind].compute
+        ? `A pass for "${ruleId}" has no target to hold it against, so it needs evidence, or the "No evidence attached" acknowledgement.`
+        : 'A pass for a manual check needs evidence, or the "No evidence attached" acknowledgement.';
     }
   }
   return null;
@@ -449,6 +469,9 @@ export const changeRules = Effect.fn("NightshiftChecks.changeRules")(function* (
       }
       if (rules.some((rule) => rule.id === command.id)) {
         return yield* fail("invalid-input", `A rule "${command.id}" already exists.`);
+      }
+      if (rules.length >= MAX_RULES) {
+        return yield* fail("invalid-input", `A project holds at most ${MAX_RULES} rules.`);
       }
       const params = command.params ?? CHECK_KINDS[command.kind].defaultParams;
       const problem = paramsProblem(command.kind, params);

@@ -109,6 +109,7 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     changeEvidence: [],
     evidenceRuns: [],
     scenes: [],
+    recommendationsOmitted: 0,
   };
 }
 

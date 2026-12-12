@@ -11,6 +11,15 @@ const { scene, rules } = Result.getOrThrow(
   sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo", capturedAt: "2026-12-12T00:00:00Z" }),
 );
 const [run] = runChecks(scene, rules, { now: "2026-12-12T00:00:01Z", newId: () => "run-1" });
+const baseInput = (current: string) => ({
+  project: { name: "After Hours" },
+  scene,
+  sceneRevision: current,
+  run: run!,
+  rule: rules[0]!,
+  route: fastestRoute(scene, "spawn", "east"),
+  generatedAt: "2026-12-12T00:00:02Z",
+});
 
 describe("composeFixRequest", () => {
   it("asks for two plans and nothing else, with the evidence and only the relevant geometry", () => {
@@ -98,6 +107,31 @@ describe("composeFixRequest with hostile or stale records", () => {
     expect(text).toContain(
       `- STALE: measured before the geometry changed (current revision ${current.slice(0, 8)}). Rerun the check before relying on this.`,
     );
+  });
+
+  it("names scripts as the cause, and calls nothing stale that does not depend on what changed", () => {
+    const current = sceneRevision(scene);
+    const staleness = {
+      rules: [{ id: "earliest-pickup", kind: "earliest-pickup" as const }],
+      invalidations: [{ dependency: "tunables" as const, at: "2099-01-01T00:00:00.000Z" }],
+    };
+    const tuned = composeFixRequest({ ...baseInput(current), staleness });
+    expect(tuned).toContain(
+      "- STALE: tunables changed since it was measured. Rerun or re-record the check before relying on this.",
+    );
+    expect(tuned).not.toContain("geometry changed");
+    // A scripts-only rule measured at an older revision is not stale.
+    const modes = {
+      rules: [{ id: "earliest-pickup", kind: "mode-regression" as const }],
+      invalidations: [],
+    };
+    expect(
+      composeFixRequest({
+        ...baseInput(current),
+        run: { ...baseInput(current).run, sceneRevision: "0123456789abcdef" },
+        staleness: modes,
+      }),
+    ).not.toContain("STALE");
   });
 
   it("names an agent's report and a sample target held against a real scene", () => {

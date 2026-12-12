@@ -35,6 +35,14 @@ export interface NightshiftCommands {
   readonly append: (command: NightshiftCommand) => Promise<boolean>;
 }
 
+// Commands that drive a program on the host, as the server's scope rule lists them.
+const HOST_COMMANDS = new Set<NightshiftCommand["type"]>([
+  "connectStudio",
+  "bindStudio",
+  "captureScene",
+  "refreshStudios",
+]);
+
 // A snooze's `until` is filled in on click, so it does not tell two commands apart.
 const identity = (command: NightshiftCommand) => JSON.stringify({ ...command, until: undefined });
 
@@ -68,7 +76,7 @@ export function NightshiftCommandButton({
   const running = isPendingCommand(commands, command);
   const denied = !commands.canWrite
     ? WRITE_SCOPE_REASON
-    : command.type === "connectStudio" && !commands.canStartStudio
+    : HOST_COMMANDS.has(command.type) && !commands.canStartStudio
       ? HOST_SCOPE_REASON
       : command.type === "importMedia" && !commands.canStartStudio
         ? HOST_FILE_REASON

@@ -373,7 +373,9 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
     it.effect("keeps real media out of Git, adding lines to an existing ignore file", () =>
       Effect.gen(function* () {
         const fresh = yield* started("ignore-fresh");
-        expect(yield* fresh.readText(".gitignore")).toBe("media/\ncache/\ntrash/\nexports/\n");
+        expect(yield* fresh.readText(".gitignore")).toBe(
+          "media/\ncache/\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
+        );
 
         const older = yield* started("ignore-existing");
         const { fs, file } = older;
@@ -381,12 +383,12 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
         yield* fs.writeFileString(file(".gitignore"), "media/\ncache/\nmy-notes.txt");
         yield* savePng(older.service, older.projectId, "plan.png", "simulation");
         expect(yield* older.readText(".gitignore")).toBe(
-          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\n",
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
         );
         // A second media command adds nothing more.
         yield* savePng(older.service, older.projectId, "again.png", "simulation");
         expect(yield* older.readText(".gitignore")).toBe(
-          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\n",
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
         );
       }),
     );

@@ -822,6 +822,7 @@ const emptyList = <S extends Schema.Top>(schema: S) =>
   Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
 
 const MAX_COMPARISONS = 10;
+const MAX_RECOMMENDATIONS = 100;
 
 /**
  * The runs a change's before/after table compares, by id: the latest per check at its base
@@ -856,12 +857,17 @@ export const NightshiftProjectState = Schema.Union([
     rules: Schema.Array(NightshiftCheckRule),
     runs: Schema.Array(NightshiftCheckRun),
     changes: Schema.Array(NightshiftChangeRecord),
-    recommendations: Schema.Array(NightshiftRecommendation),
+    // At most 100 each; `recommendationsOmitted` counts the visible ones left out, and
+    // `hiddenRecommendationCount` counts every hidden one.
+    recommendations: Schema.Array(NightshiftRecommendation).check(
+      Schema.isMaxLength(MAX_RECOMMENDATIONS),
+    ),
+    recommendationsOmitted: Count.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
     hiddenRecommendationCount: Schema.Number,
     // Older servers did not send the hidden items themselves.
-    hiddenRecommendations: Schema.Array(NightshiftRecommendation).pipe(
-      Schema.withDecodingDefault(Effect.succeed([])),
-    ),
+    hiddenRecommendations: Schema.Array(NightshiftRecommendation)
+      .check(Schema.isMaxLength(MAX_RECOMMENDATIONS))
+      .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
     overrides: NightshiftOverrides,
     restoreBoundary: Text,
     problems: Schema.Array(NightshiftProblem).check(Schema.isMaxLength(MAX_LINES)),

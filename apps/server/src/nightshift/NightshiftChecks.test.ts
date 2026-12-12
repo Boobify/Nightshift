@@ -92,6 +92,24 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
           ["invalid-input", 'subjectId "nowhere" is not an object in the current scene.'],
         ]);
 
+        // A computed rule without a target has nothing to hold a pass against either.
+        yield* execute({ type: "updateRule", projectId, id: "earliest-pickup", params: {} });
+        expect(
+          (yield* record({
+            ...observation,
+            ruleId: "earliest-pickup",
+            subjectId: "east",
+            value: 30,
+            units: "s",
+          })).detail,
+        ).toContain("has no target to hold it against, so it needs evidence");
+        yield* execute({
+          type: "updateRule",
+          projectId,
+          id: "earliest-pickup",
+          params: { minimumSeconds: 25 },
+        });
+
         // A first-session timing names how the player entered and whether there was an intro.
         yield* execute({
           type: "addRule",
@@ -379,7 +397,8 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
               fromWorkspace: true,
             }),
           );
-          expect(both.designReferences.map((r) => r.sha256)).toEqual([sha, designSha256(changed)]);
+          // Newest first in the snapshot, at most 20 listed.
+          expect(both.designReferences.map((r) => r.sha256)).toEqual([designSha256(changed), sha]);
           expect(yield* readText(`design/${sha}.md`)).toBe(BRIEF);
 
           const large = (yield* failure({

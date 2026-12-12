@@ -1,13 +1,14 @@
 import type {
   NightshiftCheckRule,
   NightshiftCheckRun,
+  NightshiftDependency,
   NightshiftProjectConfig,
   NightshiftScene,
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 
 import { targetText } from "./checks/common.ts";
-import { designGoalLabel, obtainedText } from "./checks.ts";
+import { designGoalLabel, obtainedText, staleCause, type NightshiftStaleness } from "./checks.ts";
 import { fastestRoute } from "./route.ts";
 
 /**
@@ -25,9 +26,11 @@ export const quote = (value: string, max?: number) => JSON.stringify(inlineData(
 /** The first 8 characters of a revision, as shown everywhere else. */
 export const shortRevision = (revision: string) => inlineData(revision, 64).slice(0, 8);
 
-/** The line that marks a run measured on a different layout than the current one. */
-export const staleRunLine = (currentRevision: string) =>
-  `STALE: measured before the geometry changed (current revision ${shortRevision(currentRevision)}). Rerun the check before relying on this.`;
+/** The line that marks a stale run, naming what changed since it was measured. */
+export const staleRunLine = (cause: NightshiftDependency | null, currentRevision: string) =>
+  cause === "geometry"
+    ? `STALE: measured before the geometry changed (current revision ${shortRevision(currentRevision)}). Rerun the check before relying on this.`
+    : `STALE: ${cause ?? "something it depends on"} changed since it was measured. Rerun or re-record the check before relying on this.`;
 
 export const point = ([x, z]: readonly [number, number]) => `(${x}, ${z})`;
 
@@ -48,6 +51,8 @@ export function composeFixRequest(input: {
   readonly rule: NightshiftCheckRule;
   readonly route: ReturnType<typeof fastestRoute>;
   readonly generatedAt: string;
+  /** The rules and invalidations; without them only the geometry revision can make it stale. */
+  readonly staleness?: NightshiftStaleness;
 }) {
   const { scene, run, rule, route } = input;
   const units = unitsOf(run);
@@ -57,6 +62,7 @@ export function composeFixRequest(input: {
       ? `Not measured (${run.state}, ${how})`
       : `${`${run.value.toFixed(1)} ${units}`.trimEnd()} (${how})`;
   const target = run.target ? ` against a target of ${targetText(run.target, units)}` : "";
+  const cause = staleCause(run, input.sceneRevision, input.staleness);
 
   const byId = new Map(scene.objects.map((o) => [o.id, o]));
   const spawn = scene.objects.find((o) => o.role === "spawn");
@@ -95,9 +101,7 @@ export function composeFixRequest(input: {
     `- Environment: ${quote(run.environment)}`,
     `- Measured at: ${inlineData(run.finishedAt, 64)}`,
     `- Measured at scene revision ${shortRevision(run.sceneRevision)}`,
-    ...(run.sceneRevision === input.sceneRevision
-      ? []
-      : [`- ${staleRunLine(input.sceneRevision)}`]),
+    ...(cause === null ? [] : [`- ${staleRunLine(cause, input.sceneRevision)}`]),
     `- Scene: ${quote(scene.id)} (${quote(scene.venue)}), current revision ${shortRevision(input.sceneRevision)}`,
     `- Project: ${quote(input.project.name)}, request written ${inlineData(input.generatedAt, 64)}`,
     ...(scene.sample || run.sample ? ["- SAMPLE: synthetic fixture data, not a live build."] : []),

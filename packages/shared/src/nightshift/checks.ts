@@ -1,4 +1,5 @@
 import type {
+  NightshiftDependency,
   NightshiftProjectState,
   NightshiftCheckRule,
   NightshiftCheckRun,
@@ -111,18 +112,27 @@ export function effectiveState(
   currentRevision: string,
   staleness?: NightshiftStaleness,
 ): NightshiftCheckState {
+  return staleCause(run, currentRevision, staleness) === null ? run.state : "stale";
+}
+
+/** What made a run stale: its geometry revision, or the dependency invalidated since; else null. */
+export function staleCause(
+  run: Pick<NightshiftCheckRun, "ruleId" | "sceneRevision" | "finishedAt">,
+  currentRevision: string,
+  staleness?: NightshiftStaleness,
+): NightshiftDependency | null {
   const kind = staleness?.rules.find((rule) => rule.id === run.ruleId)?.kind;
   // A run of an unknown rule is held to every dependency.
   const dependsOn = kind ? CHECK_KINDS[kind].dependsOn : ["geometry", "scripts", "tunables"];
-  if (dependsOn.includes("geometry") && run.sceneRevision !== currentRevision) return "stale";
+  if (dependsOn.includes("geometry") && run.sceneRevision !== currentRevision) return "geometry";
   const finished = Date.parse(run.finishedAt);
-  const invalidated = staleness?.invalidations.some(
+  const invalidated = staleness?.invalidations.find(
     (entry) =>
       entry.dependency !== "geometry" &&
       dependsOn.includes(entry.dependency) &&
       Date.parse(entry.at) > finished,
   );
-  return invalidated ? "stale" : run.state;
+  return invalidated?.dependency ?? null;
 }
 
 /**
