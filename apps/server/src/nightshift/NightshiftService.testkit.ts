@@ -98,7 +98,10 @@ export const setup = Effect.fn("NightshiftServiceTest.setup")(function* (
   const { fileSystem } = options;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-nightshift-" });
+  const root = yield* fs.makeTempDirectory({ prefix: "t3code-nightshift-" });
+  // shortcut: Windows can hold a just-written file (indexer, antivirus) as the folder is removed;
+  // a leftover temp folder must not fail the test. Retry the removal if leftovers pile up.
+  yield* Effect.addFinalizer(() => fs.remove(root, { recursive: true }).pipe(Effect.ignore));
   const projectId = options.projectId ?? ProjectId.make(`project-${name}`);
   yield* registerProject(projectId, root);
   const service = yield* fileSystem

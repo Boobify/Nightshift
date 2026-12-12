@@ -18,7 +18,7 @@ import {
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
-import { canonicalRuleId, runChecks } from "@t3tools/shared/nightshift/checks";
+import { canonicalRuleId, effectiveState, runChecks } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "@t3tools/shared/nightshift/fixture";
 import { fiveJewelSampleScene } from "@t3tools/shared/nightshift/fiveJewel";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
@@ -72,6 +72,8 @@ import {
 } from "./nightshiftPlaytests.ts";
 import { lineEvent, logLines } from "./playtestLog.ts";
 import * as PlaytestLive from "./playtestLive.ts";
+import { readMediaIndex, runMediaCommand } from "./nightshiftMedia.ts";
+import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
@@ -160,7 +162,7 @@ const make = Effect.gen(function* () {
 
     const activeSceneId = project.activeSceneId;
     const now = DateTime.formatIso(yield* DateTime.now);
-    const [rules, overrides, mapping, scene, runs, changes, lease, extras, playtests] =
+    const [rules, overrides, mapping, scene, runs, changes, lease, extras, playtests, media] =
       yield* Effect.all(
         [
           readRules(store, root),
@@ -174,9 +176,37 @@ const make = Effect.gen(function* () {
           readLease(store, root),
           readProjectExtras(store, root),
           readPlaytestSummaries(store, root, sessions.live, now),
+          readMediaIndex(store, root),
         ],
         { concurrency: "unbounded" },
       );
+
+    const values = <A>(reads: ReadonlyArray<Read<A>>) =>
+      reads.flatMap((read) => (read.value ? [read.value] : []));
+    // Runs recorded under a `<sceneId>:` rule id still belong to that rule.
+    const allRuns = values(runs)
+      .map((run) => ({ ...run, ruleId: canonicalRuleId(run.ruleId) }))
+      .sort(newestRunFirst);
+    const allChanges = values(changes).sort(newestChangeFirst);
+    const revision = scene.value ? sceneRevision(scene.value) : null;
+    const mediaItems = [...(media.value ?? [])].sort(
+      (a, b) => b.importedAt.localeCompare(a.importedAt) || b.id.localeCompare(a.id),
+    );
+    const runsById = new Map(allRuns.map((run) => [run.id, run]));
+    const demo = yield* readDemo(store, root, {
+      runState: (id) => {
+        const run = runsById.get(id);
+        if (!run) return undefined;
+        return revision === null
+          ? "stale"
+          : effectiveState(run, revision, {
+              rules: rules.value ?? [],
+              invalidations: extras.invalidations,
+            });
+      },
+      playtestStatus: (id) => playtests.statuses.get(id),
+      mediaTruth: (id) => mediaItems.find((item) => item.id === id)?.truth,
+    });
     const problems = [
       rules,
       overrides,
@@ -186,17 +216,11 @@ const make = Effect.gen(function* () {
       ...changes,
       ...extras.reads,
       ...playtests.reads,
+      media,
+      ...demo.reads,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       .slice(0, MAX_PROBLEMS);
-    const values = <A>(reads: ReadonlyArray<Read<A>>) =>
-      reads.flatMap((read) => (read.value ? [read.value] : []));
-    // Runs recorded under a `<sceneId>:` rule id still belong to that rule.
-    const allRuns = values(runs)
-      .map((run) => ({ ...run, ruleId: canonicalRuleId(run.ruleId) }))
-      .sort(newestRunFirst);
-    const allChanges = values(changes).sort(newestChangeFirst);
-    const revision = scene.value ? sceneRevision(scene.value) : null;
     const { recommendations, hidden, hiddenCount } = recommend({
       focus: project.focus,
       scene: scene.value ?? null,
@@ -208,6 +232,7 @@ const make = Effect.gen(function* () {
       problems,
       now,
       invalidations: extras.invalidations,
+      demo: demo.demo.checklist,
     });
     return {
       enabled: true,
@@ -236,6 +261,9 @@ const make = Effect.gen(function* () {
       briefAvailable: extras.briefAvailable,
       scenarios: playtests.scenarios,
       playtests: playtests.playtests,
+      media: mediaItems,
+      mediaFolder: store.path.join(root, ".nightshift", "media"),
+      demo: demo.demo,
     } satisfies NightshiftProjectState;
   });
 
@@ -582,6 +610,18 @@ const make = Effect.gen(function* () {
           native: false,
         });
         return;
+      case "importMedia":
+      case "saveMediaBytes":
+      case "updateMedia":
+      case "removeMedia":
+        return yield* runMediaCommand(store, root, project, command, { now, newId: newId() });
+      case "saveDemo":
+        return yield* saveDemo(store, root, command);
+      case "exportHandoff": {
+        const state = yield* readState(command.projectId);
+        if (!state.enabled) return yield* fail("not-enabled", "Nightshift is not enabled.");
+        return { exportPath: yield* exportHandoff(store, root, state, now) };
+      }
       case "setRecommendationOverride": {
         const current = yield* readOverrides(store, root);
         if (current.problem) {
@@ -640,9 +680,8 @@ const make = Effect.gen(function* () {
       const { result, state } = yield* withProject(command.projectId, (root) =>
         run(root, command, options),
       );
-      return typeof result === "object" && "exportPath" in result
-        ? { state, exportPath: result.exportPath }
-        : { state };
+      // An export's path or a new media item's id.
+      return { state, ...(typeof result === "object" && result !== null ? result : {}) };
     },
   );
 
