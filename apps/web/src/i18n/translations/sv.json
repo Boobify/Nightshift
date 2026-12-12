@@ -23960,7 +23960,6 @@
   "c383ef5ac9aaeda2": "Missing",
   "3b7ffd48e075368e": "Evidence is stale",
   "e29de1c8635b12c1": "Evidence did not pass",
-  "6286ce404c53e4c3": "Not gameplay footage",
   "ce69ccf9a9a0d695": "Handoff folder written. Nothing was uploaded.",
   "a4ac09440fe826ea": "Starting state",
   "cb509497b7888527": "Exact inputs",
@@ -24148,5 +24147,18 @@
   "90eb2ed2f437fa46": "No region yet.",
   "2548024ebb80bae0": "Drag a rectangle over the part of the image to ask about. With the image focused, arrow keys move the rectangle, Shift with arrows resizes it, and Enter asks.",
   "e8721f5fdf86aac3": ["Studio writes held by ", { "i": 1, "v": "v" }],
-  "a24c30c208cb5423": "No thread holds Studio writes"
+  "a24c30c208cb5423": "No thread holds Studio writes",
+  "f74980669e665805": "Evidence for this comparison is older than what is loaded",
+  "21857c969adb547e": "Not gameplay evidence",
+  "e233ea9b9195f96f": "Already measured at this revision",
+  "0bd3bbef74a8f479": "Stale: scripts changed since this run was measured. Rerun or re-record the check before relying on it.",
+  "00352e72bdf5b3dc": "Stale: tunables changed since this run was measured. Rerun or re-record the check before relying on it.",
+  "3a26d46dc852458f": "Agent",
+  "50091712ecbafdaa": "No assertions were checked",
+  "65a801c4724a34f8": "Some steps were skipped or not marked done",
+  "817aba9f17172b60": "Some assertions were not checked",
+  "3e3d03f17d201416": "(added after the run)",
+  "d34790b5ac34af58": ["Active scene: ", ["venue"], ". Choose a scene"],
+  "de44bf1061709d6c": "Scenes",
+  "47f92a1a010b0138": [["count"], " more are not shown."]
 }
