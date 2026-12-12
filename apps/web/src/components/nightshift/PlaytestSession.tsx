@@ -1,6 +1,7 @@
 import type {
   NightshiftPlaytest,
   NightshiftPlaytestEvent,
+  NightshiftScene,
   ProjectId,
   ScopedProjectRef,
 } from "@t3tools/contracts";
@@ -31,6 +32,7 @@ import {
 } from "@t3tools/shared/nightshift/playtest";
 import { MediaEvidenceLabel, MediaPicker } from "./MediaLibrary";
 import { filterEvents, scrubTo, timelineMarks } from "./playtest.logic";
+import { SignalsSection } from "./PlaytestSignals";
 
 export const PLAYTEST_STATUS_LABELS = {
   running: msg({ context: "playtest status" })`Running`,
@@ -78,6 +80,9 @@ export interface PlaytestSessionProps {
   readonly projectRef: ScopedProjectRef;
   readonly commands: NightshiftCommands;
   readonly onClose: () => void;
+  /** The active scene, for out-of-bounds positions, and the project's close-call threshold. */
+  readonly scene?: NightshiftScene | null;
+  readonly closeCallSeconds?: number | undefined;
 }
 
 /** One session, read through its log stream: the guided runner while it runs, then its record. */
@@ -144,6 +149,14 @@ export function PlaytestSession(props: PlaytestSessionProps) {
       ) : (
         <Outcomes playtest={playtest} />
       )}
+      <SignalsSection
+        playtest={playtest}
+        events={props.events}
+        scene={props.scene ?? null}
+        closeCallSeconds={props.closeCallSeconds}
+        commands={commands}
+        projectId={projectId}
+      />
       <EvidenceSection playtest={playtest} commands={commands} projectId={projectId} />
       <ConsoleSection playtest={playtest} commands={commands} projectId={projectId} />
       <LogViewer playtest={playtest} events={props.events} duration={duration} />

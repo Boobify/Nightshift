@@ -33,6 +33,7 @@ import {
   type ScenarioDraft,
 } from "./playtest.logic";
 import { PLAYTEST_STATUS_LABELS, PlaytestSessionLoader } from "./PlaytestSession";
+import { RoundsSummary } from "./PlaytestSignals";
 
 // Enough to hold a whole log's index, so a comparison reads only the records.
 const PAST_EVERY_EVENT = 20_000;
@@ -76,6 +77,8 @@ export function PlaytestView(props: NightshiftTabProps) {
           projectRef={projectRef}
           commands={commands}
           onClose={() => select(null)}
+          scene={state.scene}
+          closeCallSeconds={state.project.closeCallSeconds}
         />
       ) : null}
       {editing !== null ? (
@@ -221,6 +224,12 @@ export function PlaytestView(props: NightshiftTabProps) {
             </p>
           )
         ) : null}
+      </Section>
+      <Section title={<T>Rounds</T>}>
+        <RoundsSummary
+          playtests={state.playtests}
+          closeCallSeconds={state.project.closeCallSeconds}
+        />
       </Section>
     </div>
   );
