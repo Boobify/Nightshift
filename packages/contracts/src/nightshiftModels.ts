@@ -49,6 +49,7 @@ export type NightshiftModelState = typeof NightshiftModelState.Type;
 
 const Side = Schema.Finite.check(Schema.isBetween({ minimum: 0.05, maximum: 2048 }));
 export const NightshiftModelSize = Schema.Struct({ x: Side, y: Side, z: Side });
+export type NightshiftModelSize = typeof NightshiftModelSize.Type;
 const MaxTriangles = Schema.Int.check(Schema.isBetween({ minimum: 12, maximum: 20000 }));
 
 /** `models/<id>/model.json`. */

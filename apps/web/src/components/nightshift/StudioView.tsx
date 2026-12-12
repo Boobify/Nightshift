@@ -12,6 +12,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
+import { SandboxSection } from "./SandboxSection";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { captureView, parseCommandLine, studioIdentity } from "./studio.logic";
 
@@ -130,7 +131,10 @@ export function StudioView(props: NightshiftTabProps) {
           )}
         </p>
         <p className="text-xs text-muted-foreground">
-          <T>Nightshift only reads from Studio. It never edits, saves or plays a place.</T>
+          <T>
+            Nightshift only reads your game place. It never edits, saves or plays it, and generates
+            models only in a sandbox place you mark below.
+          </T>
         </p>
         {studio.detectedCommand ? (
           <p className="text-xs text-muted-foreground">
@@ -310,6 +314,8 @@ export function StudioView(props: NightshiftTabProps) {
           </p>
         )}
       </Section>
+
+      <SandboxSection {...props} />
 
       <Section title={<T>Studio writes</T>}>
         <p className="text-xs text-muted-foreground">
