@@ -161,6 +161,7 @@ describe("handoff documents", () => {
 
   it("lists the checklist with each item's reason and the tick without evidence", () => {
     const text = checklistMarkdown(checklist);
+    expect(text).toContain("Footage ready: 1/3 items. Retention is unknown.");
     expect(text).toContain("- [x] Grille slam: Ready");
     expect(text).toContain("- [ ] Tiger tell: Missing (Ticked without evidence)");
     expect(text).toContain("- [ ] Van escape: Evidence is stale");

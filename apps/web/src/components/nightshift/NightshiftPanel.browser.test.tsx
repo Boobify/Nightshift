@@ -99,6 +99,9 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     briefAvailable: false,
     scenarios: [],
     playtests: [],
+    media: [],
+    mediaFolder: "",
+    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
   };
 }
 
@@ -370,5 +373,57 @@ describe("NightshiftInspector", () => {
       ),
     );
     expect(run).not.toHaveBeenCalled();
+  });
+
+  it("shows the demo honestly: nothing posted, no tick counted, media named by truth", async () => {
+    const state = sampleState();
+    if (!state.enabled) throw new Error("expected an enabled state");
+    const plan = {
+      id: "m-plan",
+      file: "m-plan.png",
+      name: "plan.png",
+      kind: "screenshot" as const,
+      truth: "simulation" as const,
+      importedAt: NOW,
+      sizeBytes: 10,
+      sha256: "a".repeat(64),
+      markers: [],
+    };
+    const item = { nextCapture: "Capture it", gameplay: true };
+    await using screen = await renderInspector({
+      ...state,
+      media: [plan],
+      demo: {
+        checklist: [
+          {
+            item: { ...item, id: "tiger", label: "Tiger tell", evidence: [], ticked: true },
+            status: "missing",
+          },
+          {
+            item: {
+              ...item,
+              id: "grille",
+              label: "Grille slam",
+              evidence: [{ kind: "media", ref: "m-plan" }],
+            },
+            status: "not-gameplay",
+          },
+        ],
+        runSheet: { rows: [], resetSteps: "" },
+        drafts: "",
+      },
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "Demo" }));
+    await expect
+      .element(screen.getByText(/Nightshift never posts anywhere and holds no audience metrics/))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText("Footage ready: 0/2 items. Retention is unknown."))
+      .toBeVisible();
+    await expect.element(screen.getByText("Ticked without evidence")).toBeVisible();
+    await expect.element(screen.getByText("Not gameplay footage")).toBeVisible();
+    await expect.element(screen.getByText(/“plan\.png” · Simulation/).first()).toBeVisible();
+    // Every demo moment without a marked clip says so.
+    await expect.poll(() => screen.getByText("Missing", { exact: true }).all().length).toBe(5);
   });
 });

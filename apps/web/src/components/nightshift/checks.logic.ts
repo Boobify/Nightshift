@@ -88,7 +88,7 @@ export const baselineRevisionNote = (baseline: NightshiftBaseline, state: Enable
     ? baseline.sceneRevision.slice(0, 8)
     : null;
 
-/** Evidence as a short label; media ids are shown as they are, not resolved. */
+/** Evidence as a short label; the panel names media items with `MediaEvidenceLabel`. */
 export const evidenceLabel = (evidence: NightshiftEvidence) =>
   evidence.kind === "media"
     ? `Media ${evidence.ref}`

@@ -13,6 +13,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { ChecksList } from "./ChecksList";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelStore";
+import { SavePlanToMedia } from "./MediaLibrary";
 import { PinPlanScreenshot, PinToThread } from "./PinToThread";
 import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
 import { ScenePlan } from "./ScenePlan";
@@ -142,6 +143,12 @@ export function MapView(props: NightshiftTabProps) {
           </p>
         ) : null}
         <PinPlanScreenshot plan={plan} composerDraftTarget={props.composerDraftTarget} />
+        <SavePlanToMedia
+          plan={plan}
+          commands={props.commands}
+          projectId={props.projectId}
+          sceneId={scene.id}
+        />
       </div>
 
       <ScenePlan

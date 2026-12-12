@@ -48,6 +48,8 @@ import {
 } from "./NightshiftCommandButton";
 import { ChangesView } from "./ChangesView";
 import { ChecksView } from "./ChecksView";
+import { DemoView } from "./DemoView";
+import { MediaLibraryContext } from "./MediaLibrary";
 import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
@@ -100,6 +102,7 @@ const TABS: ReadonlyArray<{
   { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: ChangesView },
   { id: "studio", label: msg({ context: "Nightshift tab" })`Studio`, Body: StudioView },
   { id: "playtest", label: msg({ context: "Nightshift tab" })`Playtest`, Body: PlaytestView },
+  { id: "demo", label: msg({ context: "Nightshift tab" })`Demo`, Body: DemoView },
 ];
 
 const isNightshiftError = Schema.is(NightshiftError);
@@ -418,16 +421,25 @@ function EnabledInspector(
         className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
         {Body ? (
-          <Body
-            state={state}
-            projectId={props.projectId}
-            projectKey={props.projectKey}
-            threadRef={threadRef}
-            visible={props.visible}
-            commands={commands}
-            composerDraftTarget={props.composerDraftTarget}
-            openTab={openTab}
-          />
+          <MediaLibraryContext
+            value={{
+              media: state.media,
+              mediaFolder: state.mediaFolder,
+              environmentId: threadRef.environmentId,
+              threadId: threadRef.threadId,
+            }}
+          >
+            <Body
+              state={state}
+              projectId={props.projectId}
+              projectKey={props.projectKey}
+              threadRef={threadRef}
+              visible={props.visible}
+              commands={commands}
+              composerDraftTarget={props.composerDraftTarget}
+              openTab={openTab}
+            />
+          </MediaLibraryContext>
         ) : (
           <p className="p-4 text-sm text-muted-foreground">
             <T>Not built yet</T>

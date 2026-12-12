@@ -55,7 +55,9 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
         ? "studio"
         : action.kind === "open-playtest"
           ? "playtest"
-          : "changes";
+          : action.kind === "open-demo"
+            ? "demo"
+            : "changes";
   return {
     command,
     open: () =>

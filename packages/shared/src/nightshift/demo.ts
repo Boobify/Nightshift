@@ -9,8 +9,10 @@ import type {
   NightshiftRunSheet,
 } from "@t3tools/contracts";
 
+import { demoStatusLine } from "./recommend.ts";
+
 export const DEMO_BUDGET_SECONDS = 90;
-export const DEMO_MARKERS = ["Fish feint", "Grille slam", "Tiger", "Van escape"] as const;
+const DEMO_MARKERS = ["Fish feint", "Grille slam", "Tiger", "Van escape"] as const;
 
 const starter = (
   id: string,
@@ -57,14 +59,14 @@ export const STARTER_CHECKLIST: ReadonlyArray<NightshiftChecklistItem> = [
   ),
 ];
 
-export const TRUTH_TEXT: Record<NightshiftMediaTruth, string> = {
+const TRUTH_TEXT: Record<NightshiftMediaTruth, string> = {
   "actual-gameplay": "Actual gameplay",
   simulation: "Simulation",
   "draft-copy": "Draft copy",
   concept: "Concept",
 };
 
-export const CHECKLIST_STATUS_TEXT: Record<NightshiftChecklistStatus, string> = {
+const CHECKLIST_STATUS_TEXT: Record<NightshiftChecklistStatus, string> = {
   ready: "Ready",
   missing: "Missing",
   stale: "Evidence is stale",
@@ -190,6 +192,8 @@ export function runSheetMarkdown(
 export function checklistMarkdown(checklist: NightshiftDemoState["checklist"]) {
   return [
     "# Demo readiness checklist",
+    "",
+    demoStatusLine(checklist),
     "",
     ...checklist.flatMap((entry) => [
       `- [${entry.status === "ready" ? "x" : " "}] ${oneLine(entry.item.label)}: ${statusText(entry)}`,

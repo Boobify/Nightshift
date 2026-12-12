@@ -118,6 +118,16 @@ export function TodayView(props: NightshiftTabProps) {
         </SharedTooltipTrigger>
       )}
 
+      {state.project.focus === "demo-tonight" ? (
+        <p className="text-sm" data-numeric>
+          <T>
+            Footage ready:{" "}
+            <Var>{state.demo.checklist.filter((entry) => entry.status === "ready").length}</Var>/
+            <Var>{state.demo.checklist.length}</Var> items. Retention is unknown.
+          </T>
+        </p>
+      ) : null}
+
       {decision ? (
         <DecisionCard
           recommendation={decision}

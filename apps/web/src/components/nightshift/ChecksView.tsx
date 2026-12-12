@@ -26,6 +26,7 @@ import {
   sceneBaselines,
 } from "./checks.logic";
 import { ValueAgainstTarget } from "./ChecksList";
+import { MediaEvidenceLabel } from "./MediaLibrary";
 import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
 import { CHECK_AREA_LABELS, CHECK_STATE_LABELS, howObtained } from "./nightshiftLabels";
 import type { NightshiftEnabledState, NightshiftTabProps } from "./NightshiftPanel";
@@ -502,7 +503,7 @@ function RunFacts(props: { readonly run: NightshiftCheckRun }) {
       ) : null}
       {(run.evidence ?? []).map((item) => (
         <span key={`${item.kind}:${item.ref}`} className="text-muted-foreground">
-          {evidenceLabel(item)}
+          {item.kind === "media" ? <MediaEvidenceLabel mediaId={item.ref} /> : evidenceLabel(item)}
         </span>
       ))}
     </>

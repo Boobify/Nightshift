@@ -26,6 +26,7 @@ import {
   evidenceText,
   reproductionDraft,
 } from "@t3tools/shared/nightshift/playtest";
+import { MediaEvidenceLabel, MediaPicker } from "./MediaLibrary";
 import { filterEvents, scrubTo, timelineMarks } from "./playtest.logic";
 
 export const PLAYTEST_STATUS_LABELS = {
@@ -366,8 +367,10 @@ function Outcomes({ playtest }: Pick<SessionPart, "playtest">) {
 }
 
 function EvidenceSection({ playtest, commands, projectId }: SessionPart) {
+  const gt = useGT();
   const id = useId();
   const [note, setNote] = useState("");
+  const [mediaId, setMediaId] = useState<string | null>(null);
   return (
     <div className="flex min-w-0 flex-col gap-2">
       <h4 className="text-xs font-medium text-muted-foreground">
@@ -382,13 +385,34 @@ function EvidenceSection({ playtest, commands, projectId }: SessionPart) {
           {playtest.evidence.map((item, index) => (
             // oxlint-disable-next-line react/no-array-index-key -- evidence is append-only, so its index is stable
             <li key={index} className="break-words">
-              {evidenceText(item)}
+              {item.kind === "media" ? (
+                <MediaEvidenceLabel mediaId={item.ref} />
+              ) : (
+                evidenceText(item)
+              )}
             </li>
           ))}
         </ul>
       )}
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <MediaPicker label={gt`Media to attach`} value={mediaId} onChange={setMediaId} />
+        <NightshiftCommandButton
+          variant="outline"
+          disabled={mediaId === null}
+          commands={commands}
+          command={{
+            type: "attachPlaytestEvidence",
+            projectId,
+            playtestId: playtest.id,
+            evidence: { kind: "media", ref: mediaId ?? "" },
+          }}
+          onSuccess={() => setMediaId(null)}
+        >
+          <T>Attach media</T>
+        </NightshiftCommandButton>
+      </div>
       <Label htmlFor={id}>
-        <T>Attach evidence: a note (media import is not available yet)</T>
+        <T>Attach evidence: a note</T>
       </Label>
       <div className="flex min-w-0 gap-2">
         <Input id={id} value={note} onChange={(event) => setNote(event.target.value)} />

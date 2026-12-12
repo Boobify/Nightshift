@@ -68,6 +68,9 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     briefAvailable: false,
     scenarios: [],
     playtests: [],
+    media: [],
+    mediaFolder: "",
+    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
     ...overrides,
   };
 }

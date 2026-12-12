@@ -28,6 +28,9 @@ export const WRITE_SCOPE_REASON = msg(
 export const HOST_SCOPE_REASON = msg(
   "This connection cannot start programs on the host, which connecting to Studio does.",
 );
+export const HOST_FILE_REASON = msg(
+  "This connection cannot read files elsewhere on the host, which importing media does.",
+);
 
 export const CHECK_STATE_LABELS = {
   pass: msg({ context: "check state" })`Pass`,
@@ -95,6 +98,7 @@ export const ACTION_LABELS = {
   "open-studio": msg("Open the Studio tab"),
   "set-target": msg("Set a target"),
   "open-playtest": msg("Open the playtest"),
+  "open-demo": msg("Open the Demo tab"),
 } satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
 
 const AGENT_REPORTED = msg("Reported by an agent with Studio access");

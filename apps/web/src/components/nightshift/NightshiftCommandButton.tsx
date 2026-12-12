@@ -9,7 +9,7 @@ import type { ComponentProps } from "react";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
-import { HOST_SCOPE_REASON, WRITE_SCOPE_REASON } from "./nightshiftLabels";
+import { HOST_FILE_REASON, HOST_SCOPE_REASON, WRITE_SCOPE_REASON } from "./nightshiftLabels";
 
 export interface NightshiftCommands {
   /** False when this client lacks the scope to change project files. */
@@ -44,6 +44,7 @@ export function NightshiftCommandButton({
   onRun,
   onFailure,
   onSuccess,
+  disabled,
   children,
   ...props
 }: Omit<ComponentProps<typeof Button>, "onClick" | "disabled"> & {
@@ -55,6 +56,8 @@ export function NightshiftCommandButton({
   readonly onRun?: (() => void) | undefined;
   readonly onFailure?: ((error: NightshiftError) => void) | undefined;
   readonly onSuccess?: ((result: NightshiftCommandResult) => void) | undefined;
+  /** Not ready to send yet, such as a form missing a required field. */
+  readonly disabled?: boolean | undefined;
 }) {
   const messages = useMessages();
   const running = isPendingCommand(commands, command);
@@ -62,14 +65,16 @@ export function NightshiftCommandButton({
     ? WRITE_SCOPE_REASON
     : command.type === "connectStudio" && !commands.canStartStudio
       ? HOST_SCOPE_REASON
-      : null;
+      : command.type === "importMedia" && !commands.canStartStudio
+        ? HOST_FILE_REASON
+        : null;
   const button = (
     <Button
       {...props}
       // Stays focusable without the scope, so the reason can be read from the keyboard.
       aria-disabled={denied !== null || undefined}
       aria-busy={running || undefined}
-      disabled={commands.pending !== null}
+      disabled={commands.pending !== null || disabled === true}
       onClick={() => {
         if (denied !== null) return;
         onRun?.();

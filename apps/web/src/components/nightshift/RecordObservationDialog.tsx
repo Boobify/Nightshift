@@ -26,6 +26,7 @@ import { Label } from "../ui/label";
 import { Radio, RadioGroup } from "../ui/radio-group";
 import { Textarea } from "../ui/textarea";
 import { parseEvidence } from "./checks.logic";
+import { MediaPicker } from "./MediaLibrary";
 import type { NightshiftCommands } from "./NightshiftCommandButton";
 import { CHECK_STATE_LABELS } from "./nightshiftLabels";
 
@@ -402,6 +403,15 @@ function ObservationForm(props: {
               onChange={(event) => update({ evidence: event.target.value })}
             />
           </Field>
+          <MediaPicker
+            label={gt`Add media from the library`}
+            value={null}
+            onChange={(mediaId) => {
+              if (mediaId === null) return;
+              const lines = [form.evidence.trimEnd(), `media ${mediaId}`];
+              update({ evidence: lines.filter(Boolean).join("\n") });
+            }}
+          />
           {evidence.invalid.length > 0 ? (
             <p role="alert" className="text-xs text-destructive">
               {gt`Not understood: ${{ lines: evidence.invalid.join(", ") }}`}
