@@ -1,6 +1,4 @@
 {
-  "5415998372c8e158": "Ctrl or ⌘ + scroll, or pinch, to zoom. Drag or use the arrow keys to pan, + and − to zoom, 0 to fit, Tab to move between objects.",
-  "797e1de9bb2deae5": "See your agents and import projects.",
   "58340a699c9ec941": "Nebenchat",
   "80b5e637e4e2b99b": "Kommentare müssen an einer Zeile innerhalb des Diffs verankert sein.",
   "ee478f4526b4ca8f": "Thread",
@@ -11173,6 +11171,16 @@
   "3a02a2fef4bc8115": "Aktivität",
   "2e3883e61e916493": "Bild",
   "ba2e438fdf4bed98": "Tool-Aufrufe",
+  "63765670d612e2c0": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["count"], " aktiver Agent"],
+        "other": [["count"], " aktive Agenten"]
+      }
+    ]
+  ],
   "f4863adc6ba72b82": "Setup-Skript",
   "573cc24c455d486e": [
     "Die Einrichtung im Hintergrund läuft noch: ",
@@ -23388,6 +23396,10 @@
   "39b83a62239554fc": "Richtung der Nutzungslimit-Balken auf Standard zurücksetzen",
   "1d28859f957f9a4b": "Verbraucht",
   "4817dcff4ca87b3a": [["elapsed"], " % sollten jetzt verbraucht sein"],
+  "291741e84bb0c0fd": "Bildanhänge skalieren",
+  "0385e3e3daecde0e": "Angehängte Bilder an der längsten Seite auf höchstens 2000px skalieren. Deaktivieren, um die Originalgröße bis 10 MB beizubehalten; manche Anbieter lehnen sehr große Bilder in langen Threads ab. Auf diesem Gerät gespeichert.",
+  "1665f300c7036112": "Skalierung von Bildanhängen auf Standard zurücksetzen",
+  "299583213d216715": "skalieren verkleinern 2000px original volle auflösung foto screenshot upload eingabefeld",
   "ade31d8f3cd4a6ba": [
     [
       "term",
@@ -23502,6 +23514,9 @@
   "f706aecb14cff5d5": ["Eingabe: ", ["tokens"], ", ", ["cached"], " im Cache"],
   "4dfea773d58f15a8": ["Eingabe: ", ["tokens"]],
   "a9de1f058a7e1f55": ["Ausgabe: ", ["tokens"]],
+  "eaf3beb8101eccd9": "Nichts ausgewählt",
+  "5415998372c8e158": "Ctrl or ⌘ + scroll, or pinch, to zoom. Drag or use the arrow keys to pan, + and − to zoom, 0 to fit, Tab to move between objects.",
+  "797e1de9bb2deae5": "See your agents and import projects.",
   "dad3a944bb118dbb": "Toggle Nightshift inspector",
   "c7063f0e6390f9b1": "Nightshift",
   "cae913d5e8608846": "Inspect this project's checks and next decision.",
@@ -23650,28 +23665,64 @@
   "4b6ea1e688a30725": "No elevation captured for this scene",
   "98ef26c17edb7012": [
     "Estimated route (simulated) to ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ":",
     " ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     ", then",
     " ",
-    { "i": 3, "v": "v" },
+    {
+      "i": 3,
+      "v": "v"
+    },
     " s to pick it up, about",
     " ",
-    { "i": 4, "v": "v" },
+    {
+      "i": 4,
+      "v": "v"
+    },
     " s in all. Recomputed from the current geometry; not a recorded run."
   ],
-  "cdc4a2ae5722390f": ["No walkable route from a spawn point to ", { "i": 1, "v": "v" }, "."],
+  "cdc4a2ae5722390f": [
+    "No walkable route from a spawn point to ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    "."
+  ],
   "976ef9c871fabce5": "Geometry gaps",
   "8c7ac6e1886ca04b": "Select an object on the map to see its details.",
   "882899ce03a4baa3": "Role",
   "093251c32394964b": "ID",
   "25cf00bd6f87d8e8": "Position",
-  "43fd8483fa94ed4d": [{ "i": 1, "v": "v" }, ", ", { "i": 2, "v": "v" }, " studs"],
+  "43fd8483fa94ed4d": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " studs"
+  ],
   "fffa0eac733b3dbf": "Elevation",
   "3721ae30a2f7bef7": "Not captured",
-  "eccbbc0aaf74001a": [{ "i": 1, "v": "v" }, " studs"],
+  "eccbbc0aaf74001a": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " studs"
+  ],
   "771bcd32053bc2ae": "Studio path",
   "0ee44694148257bb": "Not linked",
   "d84821f5bdbf717f": "Evidence basis",
@@ -23761,13 +23812,25 @@
   "20469481b578aebe": "Refresh and re-plan: the scene changed after this change was proposed, so it no longer matches what you see.",
   "1750e425d137fb32": "Scene changes",
   "0bcab0d8c6ffc948": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ": ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " → ",
-    { "i": 3, "v": "v" },
+    {
+      "i": 3,
+      "v": "v"
+    },
     ", moved ",
-    { "i": 4, "v": "v" },
+    {
+      "i": 4,
+      "v": "v"
+    },
     " studs"
   ],
   "9a25fcd78077f904": "Source diff",
@@ -23803,9 +23866,15 @@
   "5108cdb9ea5d1046": [
     "Stale: this run was measured at scene revision",
     " ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     ", before the geometry changed (current revision ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     "). Rerun the check before relying on it."
   ],
   "40448a5671c331cc": "Nightshift does not write to real places in this build. Ask an agent with Studio access, in a thread, with a verified checkpoint.",
@@ -23837,13 +23906,39 @@
   "1d0bf5d6e7640e1e": "Undo",
   "261dce38601d555f": "cmd.exe /c \"C:\\path\\to\\mcp.bat\"",
   "bcf390f30e1c60d5": "Unsaved place: identity is the session only",
-  "2beb05d113ada297": ["Place ID ", { "i": 1, "v": "v" }],
+  "2beb05d113ada297": [
+    "Place ID ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "752419dfcabfdebf": "Connection",
-  "a8e24e6eb332e26b": ["Studio connection: ", { "i": 1, "v": "v" }],
-  "43b489ee05b136e4": ["Live integration: verified at", " ", { "i": 1, "v": "v" }],
+  "a8e24e6eb332e26b": [
+    "Studio connection: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "43b489ee05b136e4": [
+    "Live integration: verified at",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "ff5f59286d0799a9": "Live integration: not verified in this session",
   "36679c4dd7580ac8": "Nightshift only reads from Studio. It never edits, saves or plays a place.",
-  "244506da37bec852": ["Detected launcher:", " ", { "i": 1, "v": "v" }],
+  "244506da37bec852": [
+    "Detected launcher:",
+    " ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "82ae8ea67658fdb2": "Last error",
   "a4bdba37abd17b43": "Set up the Studio MCP server",
   "ac07f62a4a61f13d": "In Roblox Studio, turn on the Studio MCP server option (search Studio's settings for MCP), then keep the place open. On Windows its launcher is usually at %LOCALAPPDATA%\\Roblox\\mcp.bat, where Nightshift looks for it. Otherwise enter the command that starts it below.",
@@ -23854,7 +23949,13 @@
   "01d924d60d13c94f": "No Studio session is open.",
   "db4e34ec4cf5459b": "Connect to see the open Studio sessions.",
   "98a36e54498077dd": "Bound",
-  "267005e928494928": ["Session ", { "i": 1, "v": "v" }],
+  "267005e928494928": [
+    "Session ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "ce529b01d05af1a8": "Bind",
   "c2af079e154bc412": "Binding",
   "ad3b2a504654f34b": "Unbind",
@@ -23867,7 +23968,10 @@
   "b0844ae490bd1b6d": "Capture scene (read-only)",
   "b69a91ec0125b87a": [
     "The current scene was read from the ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " data model."
   ],
   "ec58b5c300a47e6b": "What this Studio connection can do",
@@ -24098,14 +24202,38 @@
   "872c3f8342977a1a": "Search the log",
   "296c23efff4e5268": [
     "Environment: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " · Scene revision:",
     " ",
-    { "i": 2, "v": "v" }
+    {
+      "i": 2,
+      "v": "v"
+    }
   ],
   "dce6e9ec92693974": "Open a reproduction thread",
-  "60d6aa7391868384": ["Step ", { "i": 1, "v": "v" }, " of", " ", { "i": 2, "v": "v" }],
-  "15f3673202ed7052": ["Expected: ", { "i": 1, "v": "v" }],
+  "60d6aa7391868384": [
+    "Step ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "15f3673202ed7052": [
+    "Expected: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a607fcc7fb9f6cec": "Note (optional)",
   "1168d0b54232a485": "Failed",
   "025538a612b475ea": "Skip",
@@ -24118,27 +24246,72 @@
   "9b5df864942c7460": "Cancel run",
   "360075c17515cabd": "Cancelling keeps everything recorded so far. A cancelled run is never a pass; only its failed assertions are stored as results.",
   "5c3f4614eac6258f": "not marked",
-  "d6d03f09fc149761": ["· stored as run ", { "i": 1, "v": "v" }, " for", " ", { "i": 2, "v": "v" }],
-  "5776803827e4dd81": ["· not stored as a result: ", { "i": 1, "v": "v" }],
+  "d6d03f09fc149761": [
+    "· stored as run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " for",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "5776803827e4dd81": [
+    "· not stored as a result: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "ba343e62583ffa13": "Evidence",
   "9be59c22b1582c30": "Attach evidence",
   "df61bc0b2e4fc644": "Console capture: reading the bound Studio session's console every 2 s while this run records. Server and client sides are inferred from the data model unless a line names its side.",
   "e152c87680a56907": "Console capture: not available natively. Ask an agent to submit the log, or paste it.",
   "fd64974be782a13b": "Paste log lines",
   "16a55235b24a8f57": "Add to the log",
-  "9e023bf97491bb72": ["Log (", { "i": 1, "v": "v" }, " events)"],
+  "9e023bf97491bb72": [
+    "Log (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " events)"
+  ],
   "4f5ee7c1e7d209a9": "This log reached 20000 events; later lines were not kept.",
   "ed4d31e3a97c5b7d": "Sides of console lines without a [Server] or [Client] marker are inferred.",
   "3c457c127f65153d": "Search the log",
-  "8eb6774232014109": ["Timeline: ", { "i": 1, "v": "v" }, " of ", { "i": 2, "v": "v" }],
+  "8eb6774232014109": [
+    "Timeline: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
   "e8a5c8cdca2ffca4": [
     "Last mark: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " · ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " ·",
     " ",
-    { "i": 3, "v": "v" }
+    {
+      "i": 3,
+      "v": "v"
+    }
   ],
   "46ad98677e77a684": "No log lines match.",
   "905120c18acf78d1": ["Compare ", ["_gt_1"], ", ", ["_gt_2"]],
@@ -24148,14 +24321,26 @@
   "d41928ed8a9a9a98": "Use the starter scenario: Zoo crossing: quiet, noisy, feint",
   "a79ea295506f80a3": "No scenarios yet. A scenario lists the steps to play and what must hold.",
   "e1772aa08bd3cc88": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " · ",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " ·",
     " ",
-    { "i": 3, "v": "v" },
+    {
+      "i": 3,
+      "v": "v"
+    },
     " steps · ",
-    { "i": 4, "v": "v" },
+    {
+      "i": 4,
+      "v": "v"
+    },
     " ",
     "assertions"
   ],
@@ -24214,9 +24399,15 @@
   "8e3c331d6c76e82a": "Readiness checklist",
   "2ac648296fdc1564": [
     "Footage ready: ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     "/",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " items. Retention is unknown."
   ],
   "4c78f1b571fd2d87": "90-second run sheet",
@@ -24225,7 +24416,13 @@
   "09083ccc5932d8c6": "Drafts (not posted)",
   "e40e55e96d17b5fa": "Handoff",
   "e9e7b893c2ae3c41": "Export handoff folder",
-  "7db8c85ead786f87": ["Smallest next capture: ", { "i": 1, "v": "v" }],
+  "7db8c85ead786f87": [
+    "Smallest next capture: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "b59e51f3f99c5c18": "Ticked without evidence",
   "474244526c61468d": "Ticked by you (never counts as evidence)",
   "484ae57d4c6f76e8": "New item",
@@ -24234,7 +24431,19 @@
   "2a26534610b7d58f": "Add item",
   "6624c5ce73d2272c": "Seconds",
   "3ffb44e31ade0d2e": "Add row",
-  "d5919ee2cc7fc1c6": ["Total: ", { "i": 1, "v": "v" }, " s of ", { "i": 2, "v": "v" }, " s"],
+  "d5919ee2cc7fc1c6": [
+    "Total: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " s of ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " s"
+  ],
   "d0b30284322a5eef": "The run sheet is past 90 seconds. Cut a beat or shorten one.",
   "998ec646a9a65636": "Reset instructions",
   "b9d324453c9a906d": "Save run sheet",
@@ -24276,9 +24485,15 @@
   "89e0120a3acf6185": [
     "Footage ready:",
     " ",
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     "/",
-    { "i": 2, "v": "v" },
+    {
+      "i": 2,
+      "v": "v"
+    },
     " items. Retention is unknown."
   ],
   "335405ff0c94b667": "Writes the media the demo uses and the media you include, the run sheet, the checklist, a contact sheet and a manifest with every file's hash and what is missing into .nightshift/exports/.",
@@ -24305,7 +24520,14 @@
   "2cc62006f6ba162f": "Ask about this",
   "396827e57a991e70": "This was selected on an older version. The question quotes it as it is now.",
   "812d4bba427b8eb6": "The text below is exactly what will be added to the composer. Nothing is sent until you press send in the composer.",
-  "3d01c46082d28369": ["Recent context (", { "i": 1, "v": "v" }, ")"],
+  "3d01c46082d28369": [
+    "Recent context (",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ")"
+  ],
   "4886efb72f1f4c35": "Other thread",
   "af5a096fe6830657": ["Route to ", ["name"]],
   "dedabae2ac5161d6": "Decision",
@@ -24324,13 +24546,22 @@
   "300aea4a2b3d4400": "Add to memory",
   "672d09a51710befc": "What to remember",
   "2b0bcd7b6716fc50": "Evidence, one per line as kind and reference (note, run, media, thread)",
-  "c63668fb0bdde5df": ["Not understood: ", { "i": 1, "v": "v" }],
+  "c63668fb0bdde5df": [
+    "Not understood: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "cb7fb51ea2edf431": "Never store secrets, keys, email addresses or player ids here.",
   "d468ff0d7c8d540f": "Remember this",
   "3253b5a6b3b1d542": "Proposed by agents",
   "8ac32e047b3bc644": "An agent may only propose a next action or a last good build. You decide.",
   "46bc20218bd77e28": [
-    { "i": 1, "v": "v" },
+    {
+      "i": 1,
+      "v": "v"
+    },
     " older entries are kept in .nightshift/memory/ but not shown."
   ],
   "02f7eeb107f449db": "Nothing in memory matches.",
@@ -24375,7 +24606,13 @@
   ],
   "90eb2ed2f437fa46": "No region yet.",
   "2548024ebb80bae0": "Drag a rectangle over the part of the image to ask about. With the image focused, arrow keys move the rectangle, Shift with arrows resizes it, and Enter asks.",
-  "e8721f5fdf86aac3": ["Studio writes held by ", { "i": 1, "v": "v" }],
+  "e8721f5fdf86aac3": [
+    "Studio writes held by ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
   "a24c30c208cb5423": "No thread holds Studio writes",
   "f74980669e665805": "Evidence for this comparison is older than what is loaded",
   "21857c969adb547e": "Not gameplay evidence",
