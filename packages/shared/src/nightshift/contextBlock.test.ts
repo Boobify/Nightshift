@@ -1,0 +1,45 @@
+import * as Result from "effect/Result";
+import { describe, expect, it } from "vite-plus/test";
+
+import { runChecks } from "./checks.ts";
+import { composeContextBlock } from "./contextBlock.ts";
+import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
+import { sceneRevision } from "./revision.ts";
+
+const { scene, rules, proposedChange } = Result.getOrThrow(
+  sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo", capturedAt: "2026-12-12T00:00:00Z" }),
+);
+const [run] = runChecks(scene, rules, { now: "2026-12-12T00:00:01Z", newId: () => "run-1" });
+const jewel = scene.objects.find((o) => o.id === "east")!;
+
+describe("composeContextBlock", () => {
+  it("fences any mix of items with the revision, the time and the sample flag", () => {
+    const block = composeContextBlock(
+      [
+        { kind: "object", object: { ...jewel, name: "the ``` jewel" } },
+        { kind: "run", run: run!, state: "fail" },
+        { kind: "change", record: { change: proposedChange!, status: "proposed" } },
+      ],
+      {
+        projectName: "After Hours",
+        place: null,
+        sceneId: scene.id,
+        sceneRevision: sceneRevision(scene),
+        timestamp: "2026-12-12T00:00:02Z",
+        sample: true,
+      },
+    );
+    const lines = block.split("\n");
+
+    expect(lines[0]).toBe("````text");
+    expect(lines.at(-1)).toBe("````");
+    expect(block).toContain("SAMPLE DATA");
+    expect(block).toContain(`Scene: "zoo" at revision ${sceneRevision(scene)}`);
+    expect(block).toContain("Place: No Studio place bound");
+    expect(block).toContain("Time: 2026-12-12T00:00:02Z");
+    expect(block).toContain("  position: (60, 60) studs");
+    expect(block).toContain("  value: 12.4 s against a target of at least 25 s");
+    expect(block).toContain("  method: simulated, navigable-estimate");
+    expect(block).toContain('  move "east" from (60, 60) to (210, 160)');
+  });
+});

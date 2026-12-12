@@ -791,6 +791,18 @@
     "./nightshift/updatesLocked": {
       "types": "./src/nightshift/updatesLocked.ts",
       "import": "./src/nightshift/updatesLocked.ts"
+    },
+    "./nightshift/fixRequest": {
+      "types": "./src/nightshift/fixRequest.ts",
+      "import": "./src/nightshift/fixRequest.ts"
+    },
+    "./nightshift/contextBlock": {
+      "types": "./src/nightshift/contextBlock.ts",
+      "import": "./src/nightshift/contextBlock.ts"
+    },
+    "./nightshift/changeDiff": {
+      "types": "./src/nightshift/changeDiff.ts",
+      "import": "./src/nightshift/changeDiff.ts"
     }
   },
   "scripts": {
