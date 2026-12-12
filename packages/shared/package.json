@@ -792,6 +792,10 @@
       "types": "./src/nightshift/updatesLocked.ts",
       "import": "./src/nightshift/updatesLocked.ts"
     },
+    "./nightshift/sourceUpdate": {
+      "types": "./src/nightshift/sourceUpdate.ts",
+      "import": "./src/nightshift/sourceUpdate.ts"
+    },
     "./nightshift/fixRequest": {
       "types": "./src/nightshift/fixRequest.ts",
       "import": "./src/nightshift/fixRequest.ts"
