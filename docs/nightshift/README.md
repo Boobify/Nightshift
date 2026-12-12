@@ -24,6 +24,7 @@ Every result says whether it was simulated, measured or reported by a person, an
 | [data-and-config.md](./data-and-config.md)   | Find every file Nightshift writes, back it up, or remove it                           |
 | [studio.md](./studio.md)                     | Understand what the Studio connection reads, never does, and how agents fill the gaps |
 | [checks.md](./checks.md)                     | Understand each rule kind, the result states, and how to record an observation        |
+| [playtest-markers.md](./playtest-markers.md) | Print `[NS]` markers from the game so playtests measure the first round and rounds    |
 | [updates.md](./updates.md)                   | Publish a Nightshift update to GitHub and apply it on another copy                    |
 | [known-limits.md](./known-limits.md)         | See what does not work, is not verified, or is out of scope                           |
 | [test-results.md](./test-results.md)         | See the focused test commands, their latest results, and what was verified by hand    |

@@ -94,7 +94,7 @@ The Game map's `Plan / Picture` switch shows Studio's pictures of the active sce
 
 Agents in this project's threads get two Nightshift tools from the app's built-in MCP server (hidden from outside clients):
 
-- `nightshift_status` (read-only): the scene and its revision, the Studio binding and lease, the top recommendations, the newest check results, recent playtests and project memory.
+- `nightshift_status` (read-only): the scene and its revision, the Studio binding and lease, the top recommendations, the newest check results, recent playtests (with the newest marker signals, see [playtest-markers.md](./playtest-markers.md)) and project memory.
 - `nightshift_submit` (one result per call, stored as data, never executed): a `scene` the agent captured, an `observation` for the current scene revision, a `proposal` (a scene change for you to review; never applied), a `lease` acquire or release, an `invalidate` (scripts or tunables changed), a `playtest-log`, or a `memory` note.
 
 Refusals name what to fix: a stale revision, an unknown rule, a contradiction between state and value, a duplicate object id, the wrong place. An agent cannot record `manual` or `human-recording` results (those are a person's), cannot pass a check on a straight-line bound, and cannot pass a timed check without the value in seconds. Agent results are labelled "Reported by an agent with Studio access" wherever they appear.
