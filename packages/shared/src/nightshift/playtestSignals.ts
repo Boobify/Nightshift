@@ -17,12 +17,12 @@ const MAX_MARKERS = 5000;
 const MAX_LISTED = 20;
 const MAX_SIDES = 20;
 export const CLOSE_CALL_SECONDS = 2;
-export const STUCK_SECONDS = 10;
+const STUCK_SECONDS = 10;
 const STUCK_STUDS = 1;
-export const BOUNDS_MARGIN_STUDS = 20;
+const BOUNDS_MARGIN_STUDS = 20;
 /** Roblox's first-play bounce windows: under 60 s, and 61 to 180 s. */
-export const BOUNCE_WINDOWS = [60, 180] as const;
-export const MIN_BALANCE_ROUNDS = 10;
+const BOUNCE_WINDOWS = [60, 180] as const;
+const MIN_BALANCE_ROUNDS = 10;
 
 const KINDS = ["player_joined", "round_start", "round_end", "pos", "event"] as const;
 type MarkerKind = (typeof KINDS)[number];
