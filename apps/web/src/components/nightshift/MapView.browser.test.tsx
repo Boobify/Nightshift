@@ -52,6 +52,41 @@ function sampleState(): NightshiftEnabledState {
 }
 
 describe("MapView", () => {
+  it("marks roles guessed from a name on the plan and in the legend", async () => {
+    const state = sampleState();
+    const guessed = {
+      ...state,
+      scene: state.scene && {
+        ...state.scene,
+        objects: state.scene.objects.map((o) =>
+          o.role === "vent" ? { ...o, roleInferred: true } : o,
+        ),
+      },
+    };
+    await using screen = await render(
+      <MapView
+        state={guessed}
+        projectId={ProjectId.make("project")}
+        projectKey="environment:project"
+        threadRef={scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("map-guess"))}
+        visible
+        composerDraftTarget={scopeThreadRef(
+          EnvironmentId.make("environment"),
+          ThreadId.make("map-guess"),
+        )}
+        commands={{
+          canWrite: true,
+          canStartStudio: true,
+          pending: null,
+          run: async () => null,
+          refresh: () => {},
+        }}
+        openTab={() => {}}
+      />,
+    );
+    await expect.element(screen.getByText("Role guessed from the name")).toBeVisible();
+  });
+
   it("draws the sample as a sample, keeps its gaps visible and selects by keyboard", async () => {
     await using screen = await render(
       <MapView
@@ -64,7 +99,13 @@ describe("MapView", () => {
           EnvironmentId.make("environment"),
           ThreadId.make("map-thread"),
         )}
-        commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
+        commands={{
+          canWrite: true,
+          canStartStudio: true,
+          pending: null,
+          run: async () => null,
+          refresh: () => {},
+        }}
         openTab={() => {}}
       />,
     );

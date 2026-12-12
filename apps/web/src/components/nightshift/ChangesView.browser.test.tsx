@@ -69,6 +69,7 @@ const renderView = (
   state: ReturnType<typeof stateWith>,
   commands: NightshiftCommands = {
     canWrite: true,
+    canStartStudio: true,
     pending: null,
     run: async () => null,
     refresh: () => {},
@@ -116,6 +117,7 @@ describe("ChangesView", () => {
       const state = stateWith(scene, [{ change, status: "proposed" }], before);
       await using screen = await renderView(state, {
         canWrite: true,
+        canStartStudio: true,
         pending: null,
         run,
         refresh,

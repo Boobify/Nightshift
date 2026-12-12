@@ -2,6 +2,7 @@ import {
   AuthEnvironmentMaintainScope,
   AuthDiagnosticsReadScope,
   AuthFilesystemReadScope,
+  AuthFilesystemWriteScope,
   AuthProvidersManageScope,
   AuthSettingsWriteScope,
   AuthAccessWriteScope,
@@ -144,6 +145,44 @@ describe("RPC scope middleware", () => {
     }),
   );
 });
+
+it.effect("requires terminal operate before Nightshift starts the Studio MCP program", () =>
+  Effect.gen(function* () {
+    const group = WsRpcGroup.omit(
+      ...[...WsRpcGroup.requests.keys()].filter(
+        (
+          tag,
+        ): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, typeof WS_METHODS.nightshiftExecute> =>
+          tag !== WS_METHODS.nightshiftExecute,
+      ),
+    );
+    const handled: Array<string> = [];
+    const projectId = ProjectId.make("project");
+    const client = yield* RpcTest.makeClient(group).pipe(
+      Effect.provide(
+        Layer.mergeAll(
+          group.toLayerHandler(WS_METHODS.nightshiftExecute, (command) =>
+            Effect.sync(() => handled.push(command.type)).pipe(
+              Effect.as({ state: { enabled: false } as const }),
+            ),
+          ),
+          RpcAuthorization.layer([AuthFilesystemWriteScope]),
+        ),
+      ),
+    );
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "runChecks", projectId });
+    for (const command of [
+      { type: "connectStudio", projectId },
+      { type: "connectStudio", projectId, command: { command: "calc.exe", args: [] } },
+    ] as const) {
+      expect(yield* client[WS_METHODS.nightshiftExecute](command).pipe(Effect.flip)).toMatchObject({
+        _tag: "EnvironmentAuthorizationError",
+        requiredPermission: AuthTerminalOperateScope,
+      });
+    }
+    expect(handled).toEqual(["runChecks"]);
+  }),
+);
 
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {

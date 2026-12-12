@@ -1,4 +1,8 @@
-import type { NightshiftEvidenceBasis, NightshiftSceneObject } from "@t3tools/contracts";
+import type {
+  NightshiftCapabilityRow,
+  NightshiftEvidenceBasis,
+  NightshiftSceneObject,
+} from "@t3tools/contracts";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -23,7 +27,14 @@ const BASIS_LABELS = {
   verified: msg({ context: "evidence basis" })`Verified`,
 } satisfies Record<NightshiftEvidenceBasis, unknown>;
 
-const SELECT_UNKNOWN = msg("Unknown until Studio is connected.");
+// Client labels for the selection capability; the server's note is English data, not UI copy.
+const SELECT_REASONS = {
+  native: msg("Nightshift cannot select in Studio in this build."),
+  agent: msg("Only an agent session can select in Studio."),
+  manual: msg("Select it in Studio yourself."),
+  unsupported: msg("No tool on this Studio connection selects an instance."),
+  unknown: msg("Unknown until Studio is connected."),
+} satisfies Record<NightshiftCapabilityRow["support"], unknown>;
 const ALL_LEVELS = "all";
 
 function Field(props: { readonly label: ReactNode; readonly children: ReactNode }) {
@@ -190,10 +201,12 @@ export function MapView(props: NightshiftTabProps) {
           }
           baseId={baseId}
           roleLabel={messages(ROLE_LABELS[selected.role])}
-          selectReason={
-            state.studio.capabilities.find((row) => row.capability === "selection")?.note ??
-            messages(SELECT_UNKNOWN)
-          }
+          selectReason={messages(
+            SELECT_REASONS[
+              state.studio.capabilities.find((row) => row.capability === "selection")?.support ??
+                "unknown"
+            ],
+          )}
           basisLabel={messages(BASIS_LABELS[selected.basis])}
         />
       ) : (

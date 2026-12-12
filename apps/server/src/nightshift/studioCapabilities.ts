@@ -10,6 +10,8 @@ export const STUDIO_READ_TOOLS = [
   "script_search",
 ];
 
+const MAX_TOOLS_PER_ROW = 20;
+
 const AGENT_NOTE =
   "The Studio MCP server has it; ask an agent session to use it and import the result.";
 
@@ -17,6 +19,8 @@ const AGENT_NOTE =
 const TABLE: ReadonlyArray<{
   readonly capability: NightshiftStudioCapability;
   readonly native?: ReadonlyArray<string>;
+  /** The native calls whose success verifies the row; defaults to any native tool. */
+  readonly verifiedBy?: ReadonlyArray<string>;
   readonly agent?: ReadonlyArray<string> | RegExp;
   readonly otherwise: "manual" | "unsupported";
   readonly note: string;
@@ -24,6 +28,8 @@ const TABLE: ReadonlyArray<{
   {
     capability: "reading",
     native: ["search_game_tree", "inspect_instance", "get_studio_state"],
+    // Reading the mode alone proves nothing about reading the place.
+    verifiedBy: ["search_game_tree", "inspect_instance"],
     otherwise: "unsupported",
     note: "Reads the instance tree and positions of the bound place, without changing it.",
   },
@@ -105,14 +111,16 @@ export function capabilityRows(
         capability: row.capability,
         support: "native",
         tools: native,
-        verified: native.some((tool) => succeeded.has(tool)),
+        verified: (row.verifiedBy ?? native).some((tool) => succeeded.has(tool)),
         note: row.note,
       };
     }
     const { agent } = row;
-    const agentTools = discovered.filter((tool) =>
-      agent instanceof RegExp ? agent.test(tool) : (agent ?? []).includes(tool),
-    );
+    // A long or hostile tool list cannot push a row past the schema's bounds.
+    const agentTools = discovered
+      .filter((tool) => (agent instanceof RegExp ? agent.test(tool) : (agent ?? []).includes(tool)))
+      .slice(0, MAX_TOOLS_PER_ROW)
+      .map((tool) => tool.slice(0, 256));
     return agentTools.length > 0
       ? {
           capability: row.capability,

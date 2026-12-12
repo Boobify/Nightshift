@@ -107,6 +107,7 @@ export function StudioView(props: NightshiftTabProps) {
   const [typed, setTyped] = useState("");
   const parsed = parseCommandLine(typed);
   const view = captureView(studio);
+  const needsRebind = studio.bindingStatus === "stale" || studio.bindingStatus === "mismatch";
   const connected = studio.status === "connected";
   const lastCapture = state.scene?.source === "studio-native" ? state.scene.place : undefined;
 
@@ -228,6 +229,7 @@ export function StudioView(props: NightshiftTabProps) {
           <ul className="flex min-w-0 flex-col divide-y divide-border">
             {studio.studios.map((session) => {
               const isBound = studio.binding?.studioId === session.id;
+              const readable = isBound && studio.bindingStatus === "ok";
               return (
                 <li key={session.id} className="flex min-w-0 flex-col gap-1 py-2 text-xs">
                   <div className="flex min-w-0 items-center gap-2">
@@ -235,9 +237,13 @@ export function StudioView(props: NightshiftTabProps) {
                       {session.name}
                     </span>
                     <Badge variant="outline">{session.mode}</Badge>
-                    {isBound ? (
+                    {readable ? (
                       <Badge variant="info">
                         <T>Bound</T>
+                      </Badge>
+                    ) : isBound ? (
+                      <Badge variant="warning">
+                        <T>Bound, place changed</T>
                       </Badge>
                     ) : null}
                   </div>
@@ -249,7 +255,7 @@ export function StudioView(props: NightshiftTabProps) {
                       Session <Var>{<code className="break-all">{session.id}</code>}</Var>
                     </T>
                   </p>
-                  {isBound ? null : (
+                  {readable ? null : (
                     <div>
                       <NightshiftCommandButton
                         size="xs"
@@ -257,7 +263,7 @@ export function StudioView(props: NightshiftTabProps) {
                         commands={commands}
                         command={{ type: "bindStudio", projectId, studioId: session.id }}
                       >
-                        <T>Bind</T>
+                        {needsRebind ? <T>Rebind</T> : <T>Bind</T>}
                       </NightshiftCommandButton>
                     </div>
                   )}
@@ -282,6 +288,11 @@ export function StudioView(props: NightshiftTabProps) {
             >
               {messages(BINDING_STATUS_LABELS[studio.bindingStatus])}
             </p>
+            {needsRebind ? (
+              <p className="text-muted-foreground">
+                <T>Nothing is read from it until you pick a session above and press Rebind.</T>
+              </p>
+            ) : null}
             <div>
               <NightshiftCommandButton
                 size="xs"
@@ -306,6 +317,8 @@ export function StudioView(props: NightshiftTabProps) {
             <T>Reads the Edit data model under Workspace.</T>
           ) : view === "Server" ? (
             <T>The place is in Play mode, so the capture reads the Server data model.</T>
+          ) : needsRebind ? (
+            messages(BINDING_STATUS_LABELS[studio.bindingStatus])
           ) : (
             <T>Bind a connected Studio session to capture it.</T>
           )}

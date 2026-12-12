@@ -196,6 +196,11 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
     Effect.forkScoped,
   );
 
+  // Runs first on close: the request in flight fails now, not after its timeout.
+  yield* Effect.addFinalizer(() =>
+    close(mcpError("exit", "The Studio MCP connection was closed.")),
+  );
+
   const lock = yield* Semaphore.make(1);
   let nextId = 0;
   const request = <A>(method: string, params: unknown, schema: Schema.Decoder<A>, label: string) =>

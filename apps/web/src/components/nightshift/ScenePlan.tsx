@@ -5,7 +5,14 @@ import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type Re
 
 import { cn } from "../../lib/utils";
 import { Button } from "../ui/button";
-import { EDGE_DASH, edgeStyle, GHOST_CLASS, ROLE_LABELS, RoleGlyph } from "./PlanLegend";
+import {
+  EDGE_DASH,
+  edgeStyle,
+  GHOST_CLASS,
+  InferredMark,
+  ROLE_LABELS,
+  RoleGlyph,
+} from "./PlanLegend";
 import {
   centerOn,
   fitView,
@@ -345,6 +352,7 @@ export function ScenePlan({
                   role={o.role}
                   className={isSelected ? "stroke-nightshift-select" : undefined}
                 />
+                {o.roleInferred ? <InferredMark x={9} y={-8} /> : null}
                 <text
                   y={17}
                   textAnchor="middle"

@@ -5,16 +5,18 @@ import {
   ProjectId,
   ThreadId,
   type NightshiftProjectState,
+  type NightshiftStudioState,
 } from "@t3tools/contracts";
 import { runChecks } from "@t3tools/shared/nightshift/checks";
 import { sceneFromFixture, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as Result from "effect/Result";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import type { NightshiftCommands } from "./NightshiftCommandButton";
 import { NightshiftInspector } from "./NightshiftPanel";
 
 const NOW = "2026-01-01T00:00:00.000Z";
@@ -90,7 +92,10 @@ function sampleState(): NightshiftProjectState {
   };
 }
 
-const renderInspector = (state: NightshiftProjectState) =>
+const renderInspector = (
+  state: NightshiftProjectState,
+  commands: Partial<NightshiftCommands> = {},
+) =>
   render(
     <NightshiftInspector
       threadRef={scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"))}
@@ -104,9 +109,24 @@ const renderInspector = (state: NightshiftProjectState) =>
       )}
       state={state}
       error={null}
-      commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
+      commands={{
+        canWrite: true,
+        canStartStudio: true,
+        pending: null,
+        run: async () => null,
+        refresh: () => {},
+        ...commands,
+      }}
     />,
   );
+
+const withStudio = (patch: Partial<NightshiftStudioState>): NightshiftProjectState => {
+  const state = sampleState();
+  if (!state.enabled) throw new Error("expected an enabled state");
+  return { ...state, studio: { ...state.studio, ...patch } };
+};
+
+const SESSION = { id: "s-1", name: "Heist", file: "Heist.rbxl", mode: "Edit" };
 
 describe("NightshiftInspector", () => {
   it("offers only the opt-in and the disclosure to a project that is not enabled", async () => {
@@ -158,6 +178,35 @@ describe("NightshiftInspector", () => {
     expect(rows).toHaveLength(10);
     for (const row of rows) expect(row.textContent).toContain("Unknown until connected");
     await expect.element(screen.getByRole("button", { name: "Connect" })).toBeVisible();
+  });
+
+  it("keeps Connect unavailable, with the reason, without the host scope", async () => {
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(withStudio({}), { canStartStudio: false, run });
+    await userEvent.click(screen.getByRole("tab", { name: "Studio" }));
+    const connect = screen.getByRole("button", { name: "Connect" });
+    await expect.element(connect).toHaveAttribute("aria-disabled", "true");
+    // The browser driver refuses to click an aria-disabled control, so the click is sent directly.
+    (connect.element() as HTMLElement).click();
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it("does not offer to read a binding whose place changed, and offers Rebind", async () => {
+    await using screen = await renderInspector(
+      withStudio({
+        status: "connected",
+        studios: [{ ...SESSION, name: "Gallery" }],
+        binding: { studioId: "s-1", name: "Heist", file: "Heist.rbxl", boundAt: NOW },
+        bindingStatus: "mismatch",
+      }),
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Studio" }));
+    await expect.element(screen.getByText("Bound, place changed")).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Rebind" })).toBeVisible();
+    await expect
+      .element(screen.getByText("Reads the Edit data model under Workspace."))
+      .not.toBeInTheDocument();
+    expect(screen.container.textContent).not.toMatch(/Bound(?!, place changed)/);
   });
 
   it("moves focus and selection to the next tab with ArrowRight", async () => {

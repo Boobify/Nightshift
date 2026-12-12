@@ -14,6 +14,7 @@ import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Schedule from "effect/Schedule";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
@@ -85,18 +86,51 @@ const enabled = (state: NightshiftProjectState) => {
   return state;
 };
 
+// Replies in the exact shapes the live Studio MCP server returns.
 const instance = (path: string, uniqueId: string, position: string) => ({
+  path,
   name: path.split(".").at(-1),
   className: "Part",
-  path,
   uniqueId,
-  properties: { "CFrame.Position": position },
-  attributes: {},
-  children: {},
+  children: { immediateChildren: [], totalDescendants: 0, childrenCount: 0 },
+  properties: { "CFrame.Position": position, Anchored: true, Transparency: 0 },
 });
+const studioState = (mode: string, available: string, focused: string) =>
+  [
+    `- Current Studio Mode: ${mode}`,
+    `- Available DataModels: ${available}`,
+    `- Focused DataModel in the viewport: ${focused}`,
+  ].join("\n");
+const EDIT_STATE = studioState("Edit", "Edit", "Edit");
+const PLAY_STATE = studioState("Play", "Client, Server", "Client");
 
-const HEIST_FILE = { id: "s-1", name: "Heist", file: "C:/places/Heist.rbxl", mode: "Edit" };
-const HEIST_CLOUD = { id: "s-2", name: "Heist", placeId: 123, mode: "Edit" };
+const S1 = "6f1c2b9e-0d3a-4c55-9a1e-111111111111";
+const S2 = "6f1c2b9e-0d3a-4c55-9a1e-222222222222";
+const HEIST_FILE = {
+  file: "Heist.rbxl",
+  id: S1,
+  mode: "Edit",
+  name: "Heist",
+  persistedToCloud: false,
+  state: EDIT_STATE,
+};
+const HEIST_CLOUD = {
+  id: S2,
+  mode: "Play",
+  name: "Heist",
+  placeId: 123,
+  persistedToCloud: true,
+  state: PLAY_STATE,
+};
+const tree = (rows: ReadonlyArray<readonly [string, string]>) => [
+  { parentName: "Game", fullPath: "Workspace", name: "Workspace", className: "Workspace" },
+  ...rows.map(([name, className]) => ({
+    parentName: "Workspace",
+    fullPath: `Workspace.${name}`,
+    name,
+    className,
+  })),
+];
 const SCENARIO = {
   tools: [
     "list_roblox_studios",
@@ -109,23 +143,29 @@ const SCENARIO = {
     "screen_capture",
   ],
   studios: [HEIST_FILE, HEIST_CLOUD],
-  state: { mode: "Edit", availableDatamodelTypes: ["Edit"] },
+  states: { [S1]: EDIT_STATE, [S2]: PLAY_STATE },
   trees: {
-    "s-1": [
-      { name: "Spawn", className: "SpawnLocation", fullPath: "Workspace.Spawn" },
-      { name: "Jewel", className: "Part", fullPath: "Workspace.Jewel" },
-      { name: "Door", className: "Part", fullPath: "Workspace.Door" },
-      { name: "Baseplate", className: "Part", fullPath: "Workspace.Baseplate" },
+    [S1]: [
+      ...tree([
+        ["Camera", "Camera"],
+        ["Spawn", "SpawnLocation"],
+        ["Jewel", "Part"],
+        ["Door", "Part"],
+        ["Baseplate", "Part"],
+      ]),
       {
+        parentName: "Workspace",
+        fullPath: "Workspace.GuardPost",
         name: "GuardPost",
         className: "Model",
-        fullPath: "Workspace.GuardPost",
+        childSummary: "2 children (2 Part)",
         unexploredChildCount: 2,
       },
     ],
+    [S2]: tree([["Jewel", "Part"]]),
   },
   instances: {
-    "s-1": {
+    [S1]: {
       "Workspace.Spawn": instance("Workspace.Spawn", "RBX-S", "0, 3, 0"),
       "Workspace.Jewel": instance("Workspace.Jewel", "RBX-J", "200, 1, 300"),
       "Workspace.Door": {
@@ -133,11 +173,24 @@ const SCENARIO = {
           instance("Workspace.Door", "RBX-D1", "10, 0, 10"),
           instance("Workspace.Door", "RBX-D2", "20, 0, 20"),
         ],
+        count: 2,
+        totalFound: 2,
+        note: "Multiple instances found with path 'Workspace.Door'. All 2 matches are included below.",
       },
-      "Workspace.GuardPost": instance("Workspace.GuardPost", "RBX-G", "5, 0, 5"),
+      "Workspace.GuardPost": {
+        path: "Workspace.GuardPost",
+        name: "GuardPost",
+        className: "Model",
+        uniqueId: "00000000-0000-0000-0000-000000000000",
+        children: { immediateChildren: [], totalDescendants: 2, childrenCount: 2 },
+        properties: { "WorldPivot.Position": "5, 0, 5" },
+      },
     },
+    [S2]: { "Workspace.Jewel": instance("Workspace.Jewel", "RBX-PLAY", "1, 0, 1") },
   },
 };
+
+type Request = { method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
 
 it.layer(layerTest)("NightshiftStudio", (it) => {
   describe("a read-only Studio connection", () => {
@@ -210,8 +263,8 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         expect(connected.studio.status).toBe("connected");
         expect(connected.studio.liveVerified).toBe(true);
         expect(connected.studio.studios.map((s) => [s.id, s.name, s.file, s.placeId])).toEqual([
-          ["s-1", "Heist", "C:/places/Heist.rbxl", undefined],
-          ["s-2", "Heist", undefined, "123"],
+          [S1, "Heist", "Heist.rbxl", undefined],
+          [S2, "Heist", undefined, "123"],
         ]);
         const rows = Object.fromEntries(
           connected.studio.capabilities.map((row) => [row.capability, row]),
@@ -226,12 +279,12 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         expect(rows.saving).toMatchObject({ support: "agent", tools: ["save_place"] });
         expect(rows.multiplayer?.support).toBe("manual");
 
-        const bound = yield* run({ type: "bindStudio", projectId, studioId: "s-1" });
+        const bound = yield* run({ type: "bindStudio", projectId, studioId: S1 });
         expect(bound.studio.bindingStatus).toBe("ok");
         expect(bound.project.studioBinding).toMatchObject({
-          studioId: "s-1",
+          studioId: S1,
           name: "Heist",
-          file: "C:/places/Heist.rbxl",
+          file: "Heist.rbxl",
         });
 
         const captured = yield* run({ type: "captureScene", projectId, maxObjects: 3 });
@@ -241,7 +294,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           source: "studio-native",
           sample: false,
           edges: [],
-          place: { studioId: "s-1", placeName: "Heist", dataModel: "Edit" },
+          place: { studioId: S1, placeName: "Heist", dataModel: "Edit" },
         });
         expect(scene.objects.map((o) => [o.id, o.role, o.position, o.elevation])).toEqual([
           ["RBX-S", "spawn", [0, 0], 3],
@@ -255,14 +308,23 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         expect(scene.gaps).toContain("1 matching instances were not inspected (capture limit)");
         expect(scene.gaps.filter((gap) => gap.includes("is one of 2 instances"))).toHaveLength(2);
         expect(captured.project.activeSceneId).toBe("studio-Heist");
+        // Reading the mode alone does not verify reading; the tree and instances do.
+        expect(
+          captured.studio.capabilities.find((row) => row.capability === "reading")?.tools,
+        ).toContain("search_game_tree");
         expect(
           captured.studio.capabilities.find((row) => row.capability === "reading")?.verified,
         ).toBe(true);
         expect(yield* fs.exists(file("mapping.json"))).toBe(true);
 
-        // A second capture keeps the first in history.
+        // Later captures keep each earlier one in history, even with the same geometry.
+        const full = yield* run({ type: "captureScene", projectId });
+        expect(full.scene?.objects.map((o) => o.id)).toContain("Workspace.GuardPost");
+        expect(full.scene?.gaps).toContain(
+          "Some instances have no usable unique id; they are tracked by path and will not survive a rename",
+        );
         yield* run({ type: "captureScene", projectId });
-        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(1);
+        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
         const sceneText = yield* fs.readFileString(file("scenes/studio-Heist.json"));
 
         // The bound session ends; the other "Heist" is never used in its place.
@@ -281,6 +343,73 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         });
         expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
 
+        // The place changes while it is being read: the capture is refused and nothing is written.
+        yield* writeScenario({
+          swapStudiosAfter: {
+            tool: "inspect_instance",
+            studios: [{ ...HEIST_FILE, name: "Gallery" }, HEIST_CLOUD],
+          },
+        });
+        yield* run({ type: "connectStudio", projectId });
+        expect(yield* failure({ type: "captureScene", projectId })).toMatchObject({
+          reason: "binding-mismatch",
+        });
+        expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
+        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
+
+        // Disconnect stops a capture that is still running in the same project.
+        yield* writeScenario({ hangOn: "inspect_instance" });
+        yield* run({ type: "connectStudio", projectId });
+        const inspectCalls = fs.readFileString(log).pipe(
+          Effect.map(
+            (text) =>
+              text
+                .trim()
+                .split("\n")
+                .filter((line) => line.includes('"inspect_instance"')).length,
+          ),
+        );
+        const before = yield* inspectCalls;
+        const running = yield* failure({ type: "captureScene", projectId }).pipe(Effect.forkChild);
+        // The fake is another process: its request log is the only sign the capture is under way.
+        yield* inspectCalls.pipe(
+          Effect.repeat({
+            until: (count) => count > before,
+            schedule: Schedule.spaced("20 millis"),
+          }),
+          Effect.timeout("10 seconds"),
+        );
+        const disconnected = yield* run({ type: "disconnectStudio", projectId });
+        expect(disconnected.studio.status).toBe("disconnected");
+        const stopped = yield* Fiber.join(running);
+        expect(stopped.reason).toBe("studio-failed");
+        expect(stopped.detail).toContain(
+          "Capture stopped while inspecting instances, after reading 0 of 4 instances. Nothing was written.",
+        );
+        expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
+
+        // A playing place is read through its Server data model.
+        yield* writeScenario();
+        yield* run({ type: "connectStudio", projectId });
+        yield* run({ type: "bindStudio", projectId, studioId: S2 });
+        const played = yield* run({ type: "captureScene", projectId });
+        expect(played.scene?.place).toMatchObject({
+          studioId: S2,
+          placeId: "123",
+          dataModel: "Server",
+        });
+        expect(played.scene?.objects.map((o) => o.id)).toEqual(["RBX-PLAY"]);
+        const searches = (yield* fs.readFileString(log))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line) as Request)
+          .filter((request) => request.params?.name === "search_game_tree");
+        expect(searches.at(-1)?.params?.arguments).toMatchObject({
+          studio_id: S2,
+          datamodel_type: "Server",
+        });
+        yield* run({ type: "bindStudio", projectId, studioId: S1 });
+
         // The process exits mid-capture: nothing is written and the connection says why.
         yield* writeScenario({ exitOn: { tool: "inspect_instance", after: 1 } });
         yield* run({ type: "connectStudio", projectId });
@@ -292,7 +421,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           "Capture stopped while inspecting instances, after reading 1 of 4 instances. Nothing was written.",
         );
         expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
-        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(1);
+        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
         const after = yield* snapshot();
         expect(after.studio.status).toBe("disconnected");
         expect(after.studio.lastError).toMatch(/exited|closed/);
@@ -301,7 +430,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         const calls = (yield* fs.readFileString(log))
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line) as { method: string; params?: { name?: string } })
+          .map((line) => JSON.parse(line) as Request)
           .filter((request) => request.method === "tools/call")
           .map((request) => request.params?.name);
         expect(new Set(calls)).toEqual(

@@ -23510,5 +23510,14 @@
   "446fc0e1621b7ae8": "Support",
   "87b8fbdbdea64174": "Verified",
   "6488a89429ce671f": "Yes",
-  "3e1c961b12afae84": "No"
+  "3e1c961b12afae84": "No",
+  "8cdb0bf5d0627319": "Nightshift cannot select in Studio in this build.",
+  "0f4e4387e3e61dea": "Only an agent session can select in Studio.",
+  "abc36a5b4a930091": "Select it in Studio yourself.",
+  "12b57990cddc80aa": "No tool on this Studio connection selects an instance.",
+  "fa807be9a733ada6": "This connection cannot start programs on the host, which connecting to Studio does.",
+  "37e01d88e0faad61": "Role guessed from the name",
+  "e0a86c883628d547": "Bound, place changed",
+  "e51c694f84e0b921": "Rebind",
+  "a2a389af4d58af33": "Nothing is read from it until you pick a session above and press Rebind."
 }

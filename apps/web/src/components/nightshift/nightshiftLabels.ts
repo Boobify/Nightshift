@@ -20,6 +20,10 @@ export const WRITE_SCOPE_REASON = msg(
   "This connection can read the project but cannot change its files.",
 );
 
+export const HOST_SCOPE_REASON = msg(
+  "This connection cannot start programs on the host, which connecting to Studio does.",
+);
+
 export const CHECK_STATE_LABELS = {
   pass: msg({ context: "check state" })`Pass`,
   fail: msg({ context: "check state" })`Fail`,

@@ -27,6 +27,8 @@ export function studioIdentity(
 
 /** The data model a capture of the bound session reads: a playing place is read on the server. */
 export function captureView(state: NightshiftStudioState): "Edit" | "Server" | null {
+  // A stale or changed binding cannot be read at all.
+  if (state.bindingStatus !== "ok") return null;
   const bound = state.binding
     ? state.studios.find((studio) => studio.id === state.binding?.studioId)
     : undefined;

@@ -10,13 +10,7 @@ import { DEFAULT_MAPPING, NightshiftRoleMapping } from "./studioScene.ts";
 type StudioCommand = Extract<
   NightshiftCommand,
   {
-    type:
-      | "connectStudio"
-      | "disconnectStudio"
-      | "refreshStudios"
-      | "bindStudio"
-      | "unbindStudio"
-      | "captureScene";
+    type: "connectStudio" | "refreshStudios" | "bindStudio" | "unbindStudio" | "captureScene";
   }
 >;
 
@@ -34,8 +28,6 @@ export const runStudioCommand = Effect.fn("NightshiftService.runStudioCommand")(
   switch (command.type) {
     case "connectStudio":
       return yield* studio.connect(command.command);
-    case "disconnectStudio":
-      return yield* studio.disconnect;
     case "refreshStudios":
       return yield* studio.refresh;
     case "bindStudio": {
@@ -79,9 +71,11 @@ export const runStudioCommand = Effect.fn("NightshiftService.runStudioCommand")(
         );
       }
       if (previous.value) {
+        // The capture time keeps two captures of the same geometry apart.
+        const capturedAt = previous.value.capturedAt.replace(/[^0-9A-Za-z]/g, "");
         yield* store.writeJson(
           root,
-          `scenes/history/${scene.id}-${sceneRevision(previous.value)}.json`,
+          `scenes/history/${scene.id}-${capturedAt}-${sceneRevision(previous.value)}.json`,
           previous.value,
         );
       }

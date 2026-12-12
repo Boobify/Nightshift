@@ -124,6 +124,12 @@ export function NightshiftPanel(props: {
   }
   const lastState = last?.projectId === projectId ? last.state : null;
   const canWrite = useAtomValue(serverEnvironment.executeNightshift.permissionAtom(environmentId));
+  const canStartStudio = useAtomValue(
+    serverEnvironment.executeNightshift.permissionAtom(
+      environmentId,
+      projectId === null ? undefined : { type: "connectStudio", projectId },
+    ),
+  );
   const execute = useAtomCommand(serverEnvironment.executeNightshift, {
     label: "nightshift execute",
     reportFailure: false,
@@ -162,7 +168,7 @@ export function NightshiftPanel(props: {
       composerDraftTarget={props.composerDraftTarget}
       state={query.data ?? lastState}
       error={query.error}
-      commands={{ canWrite, pending, run, refresh: query.refresh }}
+      commands={{ canWrite, canStartStudio, pending, run, refresh: query.refresh }}
     />
   );
 }

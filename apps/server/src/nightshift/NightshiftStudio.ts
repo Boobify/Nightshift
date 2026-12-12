@@ -23,27 +23,9 @@ import { ChildProcessSpawner } from "effect/process";
 import * as ServerConfig from "../config.ts";
 import { fail, orStorage } from "./NightshiftStore.ts";
 import { STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabilities.ts";
+import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
-import {
-  StudioInspectResult,
-  StudioTreeRow,
-  matchRole,
-  sceneFromStudio,
-  type NightshiftRoleMapping,
-  type StudioCaptureResult,
-} from "./studioScene.ts";
-
-/** Every Studio limit in one place. */
-const STUDIO_LIMITS = {
-  requestTimeout: "10 seconds",
-  captureTimeout: "60 seconds",
-  maxInspected: 300,
-  treeMaxDepth: 10,
-  treeHeadLimit: 5000,
-  maxStudios: 100,
-  // Roblox's default WalkSpeed, used for straight-line bounds.
-  walkSpeed: 16,
-} as const;
+import type { NightshiftRoleMapping } from "./studioScene.ts";
 
 const StudioCommand = Schema.Struct({
   command: Schema.String.check(Schema.isNonEmpty()),
@@ -53,19 +35,11 @@ type StudioCommand = typeof StudioCommand.Type;
 const decodeStoredCommand = Schema.decodeEffect(Schema.fromJsonString(StudioCommand));
 const encodeStoredCommand = Schema.encodeEffect(Schema.fromJsonString(StudioCommand));
 
-// Every key and string inside a reply whose exact shape is not documented.
-const stringsIn = (value: unknown): string[] =>
-  typeof value === "string"
-    ? [value]
-    : typeof value === "object" && value !== null
-      ? Object.entries(value).flatMap(([key, item]) => [key, ...stringsIn(item)])
-      : [];
-
 const Loose = Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])));
 const StudiosReply = Schema.Struct({
   studios: Schema.Array(
     Schema.Struct({
-      id: Schema.Union([Schema.String, Schema.Finite]),
+      id: Schema.Union([Schema.String.check(Schema.isNonEmpty()), Schema.Finite]),
       name: Schema.String,
       file: Loose,
       placeId: Loose,
@@ -97,26 +71,6 @@ const toSession = (studio: (typeof StudiosReply.Type)["studios"][number]) => {
   if (studio.persistedToCloud !== undefined) session.persistedToCloud = studio.persistedToCloud;
   return session;
 };
-
-/** Checks a binding against the open sessions; never falls back to another session. */
-const checkBinding = (
-  binding: NightshiftStudioBinding,
-  studios: ReadonlyArray<NightshiftStudioSession>,
-) => {
-  const session = studios.find((studio) => studio.id === binding.studioId);
-  if (!session) return { status: "stale" as const };
-  const same =
-    session.name === binding.name &&
-    session.file === binding.file &&
-    session.placeId === binding.placeId;
-  return same ? { status: "ok" as const, session } : { status: "mismatch" as const };
-};
-
-const BINDING_STALE = "The bound Studio session ended. Rebind to continue.";
-const BINDING_MISMATCH = "The Studio session now has a different place open.";
-
-const sceneIdFor = (session: NightshiftStudioSession) =>
-  `studio-${(session.placeId ?? session.name).replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 100) || "place"}`;
 
 interface Live {
   readonly generation: number;
@@ -206,11 +160,17 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       : fail("studio-not-connected", "Studio is not connected. Connect it in the Studio tab."),
   );
 
-  // Calls an allowlisted tool and decodes its JSON text; a lost connection is dropped with its reason.
-  const call = Effect.fn("NightshiftStudio.call")(function* <A>(
+  const verified = Effect.fnUntraced(function* (tool: string) {
+    if (succeeded.has(tool)) return;
+    succeeded = new Set([...succeeded, tool]);
+    verifiedAt ??= DateTime.formatIso(yield* DateTime.now);
+    yield* changed;
+  });
+
+  // Calls an allowlisted tool for its text; a lost connection is dropped with its reason.
+  const callText = Effect.fn("NightshiftStudio.callText")(function* (
     tool: string,
     args: Record<string, unknown>,
-    schema: Schema.Decoder<A>,
   ) {
     const current = yield* requireLive;
     const reply = yield* current.connection.callTool(tool, args).pipe(
@@ -226,7 +186,17 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         }),
       ),
     );
-    // Studio replies are untrusted data: anything that does not decode fails this call.
+    if (tool === "get_studio_state") yield* verified(tool);
+    return reply;
+  });
+
+  // Studio replies are untrusted data: anything that does not decode fails this call.
+  const callJson = Effect.fn("NightshiftStudio.callJson")(function* <A>(
+    tool: string,
+    args: Record<string, unknown>,
+    schema: Schema.Decoder<A>,
+  ) {
+    const reply = yield* callText(tool, args);
     const value = yield* Schema.decodeEffect(Schema.fromJsonString(schema))(reply).pipe(
       Effect.catch((cause) =>
         Effect.logDebug("Nightshift could not decode a Studio reply", cause).pipe(
@@ -239,16 +209,12 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         ),
       ),
     );
-    if (!succeeded.has(tool)) {
-      succeeded = new Set([...succeeded, tool]);
-      verifiedAt ??= DateTime.formatIso(yield* DateTime.now);
-      yield* changed;
-    }
+    yield* verified(tool);
     return value;
   });
 
   const listStudios = Effect.gen(function* () {
-    const reply = yield* call("list_roblox_studios", {}, StudiosReply);
+    const reply = yield* callJson("list_roblox_studios", {}, StudiosReply);
     studios = reply.studios.slice(0, STUDIO_LIMITS.maxStudios).map(toSession);
     yield* changed;
     return studios;
@@ -343,111 +309,19 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     (effect) => lock.withPermits(1)(effect),
   );
 
-  const capture: NightshiftStudio["Service"]["capture"] = Effect.fn("NightshiftStudio.capture")(
-    function* (binding, options) {
-      let step = "listing the open Studio sessions";
-      let read = 0;
-      let total = 0;
-      const body = Effect.gen(function* () {
-        const checked = checkBinding(binding, yield* listStudios);
-        if (checked.status === "stale") return yield* fail("binding-stale", BINDING_STALE);
-        if (checked.status === "mismatch") return yield* fail("binding-mismatch", BINDING_MISMATCH);
-        const bound = checked.session;
-        const studio_id = bound.id;
-        // A playing place has no Edit data model; the server's view is the authoritative one.
-        const dataModel = bound.mode === "Edit" ? "Edit" : "Server";
-        step = "reading the Studio state";
-        const state = yield* call("get_studio_state", { studio_id }, Schema.Unknown);
-        if (!new RegExp(`\\b${dataModel}\\b`).test(stringsIn(state).join("\n"))) {
-          return yield* fail(
-            "studio-failed",
-            `Studio did not report the ${dataModel} data model as available.`,
-          );
-        }
-        step = "listing instances";
-        const rows = yield* call(
-          "search_game_tree",
-          {
-            studio_id,
-            datamodel_type: dataModel,
-            path: options.rootPath,
-            max_depth: STUDIO_LIMITS.treeMaxDepth,
-            head_limit: STUDIO_LIMITS.treeHeadLimit,
-          },
-          Schema.Array(StudioTreeRow),
-        );
-        const matched = rows.flatMap((row) => {
-          const role = matchRole(row, options.mapping);
-          return role ? [{ row, role }] : [];
-        });
-        const limit = Math.min(options.maxObjects, STUDIO_LIMITS.maxInspected);
-        const chosen = matched.slice(0, limit);
-        total = chosen.length;
-        step = "inspecting instances";
-        const results: StudioCaptureResult[] = [];
-        const notInspected: string[] = [];
-        for (const { row, role } of chosen) {
-          const inspected = yield* call(
-            "inspect_instance",
-            { studio_id, path: row.fullPath },
-            StudioInspectResult,
-          ).pipe(
-            // One instance that cannot be read is a gap; a lost connection still stops the capture.
-            Effect.catchIf(
-              (error) => error.reason === "studio-failed" && live !== undefined,
-              (error) =>
-                Effect.sync(
-                  () => void notInspected.push(`${row.fullPath}: not inspected (${error.detail})`),
-                ),
-            ),
-          );
-          read++;
-          if (!inspected) continue;
-          const instances = "matches" in inspected ? inspected.matches : [inspected];
-          results.push({ row, role, instances, ambiguous: "matches" in inspected });
-        }
-        return sceneFromStudio({
-          sceneId: sceneIdFor(bound),
-          venue: bound.name,
-          capturedAt: DateTime.formatIso(yield* DateTime.now),
-          place: {
-            studioId: bound.id.slice(0, 128),
-            ...(bound.placeId === undefined ? {} : { placeId: bound.placeId.slice(0, 128) }),
-            placeName: bound.name,
-          },
-          dataModel,
-          speed: STUDIO_LIMITS.walkSpeed,
-          mapping: options.mapping,
-          results,
-          skippedByCap: matched.length - chosen.length,
-          unexplored: rows.reduce((sum, row) => sum + (row.unexploredChildCount ?? 0), 0),
-          notInspected,
-        });
-      });
-      return yield* body.pipe(
-        Effect.timeoutOrElse({
-          duration: STUDIO_LIMITS.captureTimeout,
-          orElse: () =>
-            drop("The capture took longer than 60 seconds.").pipe(
-              Effect.andThen(fail("studio-failed", "The capture took longer than 60 seconds.")),
-            ),
-        }),
-        Effect.mapError((error) =>
-          error.reason === "binding-stale" || error.reason === "binding-mismatch"
-            ? error
-            : new NightshiftError({
-                reason: error.reason,
-                detail:
-                  `Capture stopped while ${step}, after reading ${read} of ${total} instances. Nothing was written. ${error.detail}`.slice(
-                    0,
-                    500,
-                  ),
-              }),
-        ),
-      );
-    },
-    (effect) => lock.withPermits(1)(effect),
-  );
+  const capture: NightshiftStudio["Service"]["capture"] = (binding, options) =>
+    lock.withPermits(1)(
+      captureStudioScene(
+        {
+          callText,
+          callJson,
+          checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
+          isConnected: () => live !== undefined,
+          onTimeout: drop,
+        },
+        options,
+      ),
+    );
 
   return NightshiftStudio.of({
     describe,

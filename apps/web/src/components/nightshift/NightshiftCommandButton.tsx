@@ -5,11 +5,13 @@ import type { ComponentProps } from "react";
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
-import { WRITE_SCOPE_REASON } from "./nightshiftLabels";
+import { HOST_SCOPE_REASON, WRITE_SCOPE_REASON } from "./nightshiftLabels";
 
 export interface NightshiftCommands {
   /** False when this client lacks the scope to change project files. */
   readonly canWrite: boolean;
+  /** False when this client may not start programs on the host, which connecting Studio does. */
+  readonly canStartStudio: boolean;
   /** The command in flight; every command control waits for it. */
   readonly pending: NightshiftCommand | null;
   /** Resolves to the server's error when the command failed, after it has been shown as a toast. */
@@ -44,15 +46,20 @@ export function NightshiftCommandButton({
 }) {
   const messages = useMessages();
   const running = isPendingCommand(commands, command);
+  const denied = !commands.canWrite
+    ? WRITE_SCOPE_REASON
+    : command.type === "connectStudio" && !commands.canStartStudio
+      ? HOST_SCOPE_REASON
+      : null;
   const button = (
     <Button
       {...props}
       // Stays focusable without the scope, so the reason can be read from the keyboard.
-      aria-disabled={!commands.canWrite || undefined}
+      aria-disabled={denied !== null || undefined}
       aria-busy={running || undefined}
       disabled={commands.pending !== null}
       onClick={() => {
-        if (!commands.canWrite) return;
+        if (denied !== null) return;
         onRun?.();
         void commands.run(prepare ? prepare(command) : command).then((error) => {
           if (error) onFailure?.(error);
@@ -63,10 +70,8 @@ export function NightshiftCommandButton({
       {children}
     </Button>
   );
-  if (commands.canWrite) return button;
-  return (
-    <SharedTooltipTrigger render={button} disabled={false} label={messages(WRITE_SCOPE_REASON)} />
-  );
+  if (denied === null) return button;
+  return <SharedTooltipTrigger render={button} disabled={false} label={messages(denied)} />;
 }
 
 /** A menu's first line when its commands are unavailable: menu items cannot show a tooltip. */

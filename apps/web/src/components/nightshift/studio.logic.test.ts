@@ -38,5 +38,8 @@ describe("studio logic", () => {
     expect(captureView({ ...base, binding: binding("s-2") })).toBe("Server");
     expect(captureView({ ...base, binding: binding("gone") })).toBeNull();
     expect(captureView(base)).toBeNull();
+    for (const bindingStatus of ["stale", "mismatch", "unknown"] as const) {
+      expect(captureView({ ...base, bindingStatus, binding: binding("s-1") })).toBeNull();
+    }
   });
 });

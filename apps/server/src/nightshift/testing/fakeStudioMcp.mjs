@@ -1,29 +1,33 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
-// Keys: tools, studios, state, trees[studioId], instances[studioId][path], log (request log file),
-// exitOn { tool, after }, and hangOn, oversizeOn, errorOn (a tool name each).
+// Keys: tools, studios, states[studioId] (plain text), trees[studioId], instances[studioId][path], log,
+// exitOn { tool, after }, swapStudiosAfter { tool, studios }, and hangOn, oversizeOn, errorOn (tool names).
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 
 const scenarioPath = process.argv[2];
 const scenario = () => JSON.parse(NodeFS.readFileSync(scenarioPath, "utf8"));
 const counts = new Map();
+// Set by swapStudiosAfter: what list_roblox_studios answers from then on, in this process.
+let swappedStudios = null;
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
-const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+const text = (value) => ({ content: [{ type: "text", text: value }] });
+const json = (value) => text(JSON.stringify(value));
 
 function toolResult(current, name, args) {
   const studio = args?.studio_id;
   switch (name) {
     case "list_roblox_studios":
-      return text({ studios: current.studios ?? [] });
+      return json({ studios: swappedStudios ?? current.studios ?? [] });
     case "get_studio_state":
-      return text(current.state ?? {});
+      // The real server answers in plain text, not JSON.
+      return text(current.states?.[studio] ?? "");
     case "search_game_tree":
-      return text(current.trees?.[studio] ?? []);
+      return json(current.trees?.[studio] ?? []);
     case "inspect_instance": {
       const found = current.instances?.[studio]?.[args?.path];
       return found
-        ? text(found)
+        ? json(found)
         : { content: [{ type: "text", text: "Instance not found" }], isError: true };
     }
     default:
@@ -62,5 +66,7 @@ NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
   if (current.errorOn === name) {
     return reply({ content: [{ type: "text", text: "Studio said no" }], isError: true });
   }
-  reply(toolResult(current, name, args));
+  const result = toolResult(current, name, args);
+  if (current.swapStudiosAfter?.tool === name) swappedStudios = current.swapStudiosAfter.studios;
+  reply(result);
 });

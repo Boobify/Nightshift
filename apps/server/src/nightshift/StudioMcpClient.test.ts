@@ -1,8 +1,11 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
+import * as Scope from "effect/Scope";
 
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 
@@ -87,7 +90,7 @@ describe("StudioMcpClient", () => {
         yield* big.connection.callTool("list_roblox_studios", {}).pipe(Effect.flip),
       ).toMatchObject({ kind: "protocol", detail: "The reply was larger than 2 MiB." });
       // The connection still works after a discarded reply.
-      expect(yield* big.connection.callTool("get_studio_state", {})).toBe("{}");
+      expect(yield* big.connection.callTool("get_studio_state", {})).toBe("");
 
       const exiting = yield* start({ exitOn: { tool: "get_studio_state" } });
       expect(
@@ -95,6 +98,21 @@ describe("StudioMcpClient", () => {
       ).toBe("exit");
       expect((yield* exiting.connection.closed).kind).toBe("exit");
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("fails the request in flight at once when its connection is closed", () =>
+    Effect.gen(function* () {
+      const scope = yield* Scope.make();
+      const { connection } = yield* start({ hangOn: "list_roblox_studios" }, "30 seconds").pipe(
+        Scope.provide(scope),
+      );
+      const call = yield* connection
+        .callTool("list_roblox_studios", {})
+        .pipe(Effect.flip, Effect.forkChild);
+      yield* Scope.close(scope, Exit.void);
+      expect(yield* Fiber.join(call)).toMatchObject({ kind: "exit" });
+      expect((yield* connection.closed).detail).toBe("The Studio MCP connection was closed.");
+    }).pipe(Effect.provide(NodeServices.layer)),
   );
 
   it.live("reports a command that cannot start", () =>

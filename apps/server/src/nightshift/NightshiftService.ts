@@ -339,7 +339,6 @@ const make = Effect.gen(function* () {
         });
       }
       case "connectStudio":
-      case "disconnectStudio":
       case "refreshStudios":
       case "bindStudio":
       case "unbindStudio":
@@ -377,6 +376,12 @@ const make = Effect.gen(function* () {
       yield* Effect.annotateCurrentSpan({ "nightshift.command": command.type });
       if (command.type === "applyChange" || command.type === "revertChange") {
         yield* requireFileId(command.changeId);
+      }
+      // Outside the project lock, so it can stop a capture running under that lock.
+      if (command.type === "disconnectStudio") {
+        yield* rootOf(command.projectId);
+        yield* studio.disconnect;
+        return { state: yield* lock.withLock(command.projectId, readState(command.projectId)) };
       }
       return yield* lock.withLock(
         command.projectId,

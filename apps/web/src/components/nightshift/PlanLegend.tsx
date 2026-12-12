@@ -99,6 +99,22 @@ function LegendItem(props: { readonly swatch: ReactNode; readonly children: Reac
   );
 }
 
+/** Marks an object whose role a name matcher guessed. */
+export function InferredMark(props: { readonly x: number; readonly y: number }) {
+  return (
+    <text
+      x={props.x}
+      y={props.y}
+      textAnchor="middle"
+      dominantBaseline="central"
+      className="fill-warning-foreground text-3xs font-semibold"
+      aria-hidden
+    >
+      ?
+    </text>
+  );
+}
+
 /** Lists only what the plan draws. */
 export function PlanLegend(props: {
   readonly scene: Pick<NightshiftScene, "objects" | "edges">;
@@ -141,6 +157,11 @@ export function PlanLegend(props: {
             {messages(EDGE_LABELS[style])}
           </LegendItem>
         ))}
+      {props.scene.objects.some((o) => o.roleInferred) ? (
+        <LegendItem swatch={<InferredMark x={0} y={0} />}>
+          <T>Role guessed from the name</T>
+        </LegendItem>
+      ) : null}
       {props.hasRoute ? (
         <LegendItem swatch={<line x1={-11} x2={11} className="stroke-info stroke-3" />}>
           <T>Estimated route (simulated)</T>

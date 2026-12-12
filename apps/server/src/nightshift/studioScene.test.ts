@@ -1,7 +1,13 @@
 import { runChecks } from "@t3tools/shared/nightshift/checks";
 import { describe, expect, it } from "vite-plus/test";
 
-import { DEFAULT_MAPPING, matchRole, sceneFromStudio, type StudioInstance } from "./studioScene.ts";
+import {
+  DEFAULT_MAPPING,
+  dataModelFromState,
+  matchRole,
+  sceneFromStudio,
+  type StudioInstance,
+} from "./studioScene.ts";
 
 const row = (fullPath: string, className = "Part") => ({
   name: fullPath.split(".").at(-1)!,
@@ -99,6 +105,7 @@ describe("sceneFromStudio", () => {
     expect(scene.gaps).toEqual([
       "No walkable graph captured: route times are straight-line lower bounds",
       "Read from the Edit data model",
+      "Some instances have no usable unique id; they are tracked by path and will not survive a rename",
       "Workspace.Door (RBX2) is one of 2 instances at this path; check it is the right one",
       "Workspace.Door (RBX3) is one of 2 instances at this path; check it is the right one",
       "Workspace.Van: no position could be read, so it is left out",
@@ -160,5 +167,124 @@ describe("sceneFromStudio", () => {
       unexplored: 0,
     });
     expect(scene.objects[0]).toMatchObject({ role: "door", roleInferred: false });
+  });
+});
+
+// The exact text the live Studio MCP server returns.
+const EDIT_STATE = [
+  "- Current Studio Mode: Edit",
+  "- Available DataModels: Edit",
+  "- Focused DataModel in the viewport: Edit",
+].join("\n");
+const PLAY_STATE = [
+  "- Current Studio Mode: Play",
+  "- Available DataModels: Client, Server",
+  "- Focused DataModel in the viewport: Client",
+].join("\n");
+
+describe("dataModelFromState", () => {
+  it("reads Edit when it is available, else Server, else refuses", () => {
+    expect(dataModelFromState(EDIT_STATE)).toEqual({ dataModel: "Edit", mode: "Edit" });
+    expect(dataModelFromState(PLAY_STATE)).toEqual({ dataModel: "Server", mode: "Play" });
+    expect(
+      dataModelFromState(
+        ["- Current Studio Mode: Play", "- Available DataModels: Client"].join("\n"),
+      ),
+    ).toEqual({
+      error:
+        "Studio reported no Edit or Server data model to read (mode: Play, available: Client).",
+    });
+    expect(dataModelFromState("garbage")).toMatchObject({ error: expect.stringContaining("none") });
+  });
+});
+
+describe("unique ids", () => {
+  it("tracks by path when Studio's id is a placeholder or repeats, and says so", () => {
+    const zero = "00000000-0000-0000-0000-000000000000";
+    const scene = sceneFromStudio({
+      ...base,
+      mapping: DEFAULT_MAPPING,
+      results: [
+        {
+          row: row("Workspace.A"),
+          role: "jewel",
+          instances: [inspected("Workspace.A", "0, 0, 0", { uniqueId: zero })],
+        },
+        {
+          row: row("Workspace.B"),
+          role: "jewel",
+          instances: [inspected("Workspace.B", "0, 0, 0", { uniqueId: zero })],
+        },
+        {
+          row: row("Workspace.C"),
+          role: "door",
+          instances: [inspected("Workspace.C", "0, 0, 0", { uniqueId: "" })],
+        },
+        {
+          row: row("Workspace.D"),
+          role: "door",
+          instances: [inspected("Workspace.D", "0, 0, 0", { uniqueId: "RBX-D" })],
+        },
+        {
+          row: row("Workspace.E"),
+          role: "van",
+          instances: [inspected("Workspace.E", "0, 0, 0", { uniqueId: "RBX-DUP" })],
+        },
+        {
+          row: row("Workspace.F"),
+          role: "van",
+          instances: [inspected("Workspace.F", "0, 0, 0", { uniqueId: "RBX-DUP" })],
+        },
+      ],
+      skippedByCap: 0,
+      unexplored: 0,
+    });
+    expect(scene.objects.map((o) => o.id)).toEqual([
+      "Workspace.A",
+      "Workspace.B",
+      "Workspace.C",
+      "RBX-D",
+      "Workspace.E",
+      "Workspace.F",
+    ]);
+    expect(scene.gaps).toContain(
+      "Some instances have no usable unique id; they are tracked by path and will not survive a rename",
+    );
+  });
+
+  it("reads a Part's Position and a Model's pivot, and needs no gap when every id is usable", () => {
+    const scene = sceneFromStudio({
+      ...base,
+      mapping: DEFAULT_MAPPING,
+      results: [
+        {
+          row: row("Workspace.Van", "Model"),
+          role: "van",
+          instances: [
+            {
+              ...inspected("Workspace.Van", undefined, { uniqueId: "RBX-V" }),
+              properties: { "WorldPivot.Position": "4, 1, 2", Anchored: true },
+            },
+          ],
+        },
+        {
+          row: row("Workspace.Spawn"),
+          role: "spawn",
+          instances: [
+            {
+              ...inspected("Workspace.Spawn", undefined, { uniqueId: "RBX-S" }),
+              properties: { Position: "1, 2, 3" },
+            },
+          ],
+        },
+      ],
+      skippedByCap: 0,
+      unexplored: 0,
+    });
+    expect(scene.objects.map((o) => [o.id, o.position, o.elevation])).toEqual([
+      ["RBX-V", [4, 2], 1],
+      ["RBX-S", [1, 3], 2],
+    ]);
+    expect(scene.gaps.some((gap) => gap.startsWith("Some instances"))).toBe(false);
   });
 });

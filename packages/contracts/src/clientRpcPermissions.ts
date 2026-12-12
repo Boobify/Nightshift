@@ -148,6 +148,16 @@ export function clientRpcRequiredScopes(
   if (method === WS_METHODS.guestShareCreate) {
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
   }
+  // Connecting Studio starts a program on the host (a typed command, or the one saved before).
+  if (
+    method === WS_METHODS.nightshiftExecute &&
+    typeof input === "object" &&
+    input !== null &&
+    "type" in input &&
+    input.type === "connectStudio"
+  ) {
+    return [AuthFilesystemWriteScope, AuthTerminalOperateScope];
+  }
   // Checking a secret source resolves a caller-named reference and applies it to providers.
   if (method === WS_METHODS.serverCheckSecretSource) {
     return [AuthSettingsWriteScope, AuthProvidersManageScope];

@@ -80,7 +80,7 @@ const isRole = Schema.is(NightshiftObjectRole);
 
 // Studio writes vectors as "x, y, z"; a Model has a pivot instead of a CFrame.
 const positionOf = (instance: StudioInstance) => {
-  for (const key of ["CFrame.Position", "WorldPivot.Position"]) {
+  for (const key of ["CFrame.Position", "Position", "WorldPivot.Position"]) {
     const value = instance.properties[key];
     if (typeof value !== "string") continue;
     const parts = value.split(",").map((part) => Number(part.trim()));
@@ -100,6 +100,43 @@ const fnv1a = (text: string) => {
 };
 
 const boundedId = (id: string) => (id.length <= 128 ? id : `${id.slice(0, 110)}#${fnv1a(id)}`);
+
+const NO_UNIQUE_ID_GAP =
+  "Some instances have no usable unique id; they are tracked by path and will not survive a rename";
+
+/** Studio reports a placeholder all-zero id for some instances, so ids are trusted only when unique. */
+const usableUniqueIds = (results: ReadonlyArray<StudioCaptureResult>) => {
+  const counts = new Map<string, number>();
+  for (const result of results) {
+    for (const { uniqueId } of result.instances) {
+      if (uniqueId && !/^[0-]*$/.test(uniqueId))
+        counts.set(uniqueId, (counts.get(uniqueId) ?? 0) + 1);
+    }
+  }
+  return new Set([...counts].filter(([, count]) => count === 1).map(([id]) => id));
+};
+
+/** Reads `get_studio_state`'s text: the Edit data model when available, else the Server one. */
+export function dataModelFromState(
+  text: string,
+): { readonly dataModel: "Edit" | "Server"; readonly mode: string } | { readonly error: string } {
+  const lines = text.split("\n").map((entry) => entry.replace(/^\s*-?\s*/, ""));
+  const line = (label: string) =>
+    lines
+      .find((entry) => entry.startsWith(`${label}:`))
+      ?.slice(label.length + 1)
+      .trim();
+  const mode = line("Current Studio Mode") ?? "unknown";
+  const available = (line("Available DataModels") ?? "")
+    .split(",")
+    .map((model) => model.trim())
+    .filter(Boolean);
+  if (available.includes("Edit")) return { dataModel: "Edit", mode };
+  if (available.includes("Server")) return { dataModel: "Server", mode };
+  return {
+    error: `Studio reported no Edit or Server data model to read (mode: ${mode.slice(0, 40)}, available: ${available.join(", ").slice(0, 80) || "none"}).`,
+  };
+}
 
 export interface StudioCaptureResult {
   readonly row: StudioTreeRow;
@@ -127,6 +164,8 @@ export function sceneFromStudio(input: {
   const unplaced: string[] = [];
   const objects: NightshiftSceneObject[] = [];
   const used = new Set<string>();
+  const usable = usableUniqueIds(input.results);
+  let trackedByPath = false;
   for (const result of input.results) {
     for (const instance of result.instances) {
       const path = instance.path || result.row.fullPath;
@@ -142,8 +181,12 @@ export function sceneFromStudio(input: {
       }
       const explicit = instance.attributes?.[input.mapping.attribute];
       const role = isRole(explicit) ? explicit : result.role;
-      let id = boundedId(instance.uniqueId || path);
-      for (let n = 2; used.has(id); n++) id = boundedId(`${instance.uniqueId || path}#${n}`);
+      const uniqueId =
+        instance.uniqueId !== undefined && usable.has(instance.uniqueId) ? instance.uniqueId : null;
+      if (uniqueId === null) trackedByPath = true;
+      const stable = uniqueId ?? path;
+      let id = boundedId(stable);
+      for (let n = 2; used.has(id); n++) id = boundedId(`${stable}#${n}`);
       used.add(id);
       objects.push({
         id,
@@ -160,6 +203,7 @@ export function sceneFromStudio(input: {
   const gaps = [
     "No walkable graph captured: route times are straight-line lower bounds",
     `Read from the ${input.dataModel} data model`,
+    ...(trackedByPath ? [NO_UNIQUE_ID_GAP] : []),
     ...ambiguous,
     ...unplaced,
     ...(input.notInspected ?? []),
