@@ -77,6 +77,22 @@ describe("recommend", () => {
     expect(recommendations.map((r) => r.tier)).not.toContain("regression");
   });
 
+  it("asks to rerun when every result is from another layout and no change is applied", () => {
+    const moved = Result.getOrThrow(applySceneChange(scene, change)).scene;
+    const { recommendations } = recommend({
+      ...base,
+      scene: moved,
+      sceneRevision: sceneRevision(moved),
+    });
+    expect(recommendations.length).toBeGreaterThan(0);
+    expect(recommendations.find((r) => r.key === `check:${rules[0]!.id}:stale`)).toMatchObject({
+      tier: "untested-change",
+      title: `Rerun or re-record ${rules[0]!.title}: geometry changed since it was measured`,
+      reason: expect.stringContaining("the geometry is at revision"),
+      action: { kind: "run-checks" },
+    });
+  });
+
   it("puts data loss first and orders the tiers", () => {
     const moved = Result.getOrThrow(applySceneChange(scene, change)).scene;
     const passed = checksAt(1, moved);

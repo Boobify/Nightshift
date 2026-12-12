@@ -247,8 +247,8 @@ export function recommend(input: {
     // One entry per check (rule, subject, variant and environment), keyed as the user sees it; a
     // second environment of the same result gets its own key, in a stable order.
     const pairs = new Map<string, NightshiftCheckRun[]>();
-    const checks = [...runsByCheck(input.runs, scene.id, staleness).values()].sort((a, b) =>
-      environmentKey(a[0]!).localeCompare(environmentKey(b[0]!)),
+    const checks = [...runsByCheck(input.runs, scene.id, sceneRevision, staleness).values()].sort(
+      (a, b) => environmentKey(a[0]!).localeCompare(environmentKey(b[0]!)),
     );
     for (const runs of checks) {
       const run = runs[0]!;
@@ -276,7 +276,11 @@ export function recommend(input: {
       };
       const common = { key, runIds: [newest.id], changeIds: [] };
 
-      const regressed = (state === "fail" || state === "unknown") && previous?.state === "pass";
+      // A pass on another layout, or from before scripts or tunables changed, is not one to lose.
+      const regressed =
+        (state === "fail" || state === "unknown") &&
+        previous !== undefined &&
+        effectiveState(previous, sceneRevision, staleness) === "pass";
       // A failed assertion from a playtest opens that session, where the failure was seen.
       const playtestId = newest.evidence?.find((item) => item.kind === "playtest")?.ref;
       if (state === "fail" && playtestId !== undefined) {
@@ -334,9 +338,10 @@ export function recommend(input: {
       } else if (
         state === "stale" &&
         rule.enabled &&
-        staleCause(newest, sceneRevision, staleness) !== "geometry"
+        (!applied || staleCause(newest, sceneRevision, staleness) !== "geometry")
       ) {
-        // Scripts or tunables changed after it was measured: no applied change is needed.
+        // The check has no current result (the one representing it is stale) and no applied
+        // change asks for a rerun: scripts or tunables changed, or the layout did without one.
         const cause = staleCause(newest, sceneRevision, staleness)!;
         const existing = staleByRule.get(newest.ruleId);
         if (existing) {
@@ -348,7 +353,10 @@ export function recommend(input: {
           key: `check:${newest.ruleId}:stale`.slice(0, 512),
           tier: "untested-change",
           title: `Rerun or re-record ${rule.title}: ${cause} changed since it was measured`,
-          reason: `The newest result was measured at ${newest.finishedAt}, before ${cause} changed. It no longer says how the build behaves.`,
+          reason:
+            cause === "geometry"
+              ? `The newest result was measured at scene revision ${newest.sceneRevision.slice(0, 8)}; the geometry is at revision ${sceneRevision.slice(0, 8)} now. It no longer says how this layout plays.`
+              : `The newest result was measured at ${newest.finishedAt}, before ${cause} changed. It no longer says how the build behaves.`,
           runIds: [newest.id],
           changeIds: [],
           effort: "small",

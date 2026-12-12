@@ -232,7 +232,7 @@ const make = Effect.gen(function* () {
 
     // Which runs the snapshot sends is decided on the index; only those files are read.
     const { entries } = runIndex;
-    const checks = [...runsByCheck(entries, sceneId, staleness).values()];
+    const checks = [...runsByCheck(entries, sceneId, revision, staleness).values()];
     const latestIds = checks.slice(0, MAX_LATEST).map((group) => group[0]!.id);
     // Each check's newest two runs: what a regression is judged on.
     const judgedIds = checks.flatMap((group) => group.slice(0, 2).map((entry) => entry.id));
@@ -244,6 +244,7 @@ const make = Effect.gen(function* () {
           latestPerCheck(
             entries.filter((entry) => entry.sceneRevision === revisionAt),
             record.change.sceneId,
+            revisionAt,
             staleness,
           )
             .slice(0, MAX_LATEST)

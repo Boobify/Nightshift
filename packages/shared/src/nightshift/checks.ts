@@ -136,14 +136,14 @@ export function staleCause(
 }
 
 /**
- * Each check's runs on a scene (rule, subject, variant and environment), newest first, in the order
- * of each check's newest run. A placeholder is left out wherever a recorded result for the same
- * rule, subject and variant is not stale at the placeholder's revision: it never buries an
- * observation. The one definition of "latest per check" for the server, Today, Changes and Demo.
+ * Each check's runs on a scene: those current at `currentRevision` first, then stale ones, each
+ * newest first, so a restored layout's own results represent it again. A placeholder never buries
+ * an observation still current at its revision. The one "latest per check" for every consumer.
  */
 export function runsByCheck<R extends NightshiftRunKey>(
   runs: ReadonlyArray<R>,
   sceneId: string | null,
+  currentRevision: string | null,
   staleness?: NightshiftStaleness,
 ) {
   const groups = new Map<string, R[]>();
@@ -169,15 +169,21 @@ export function runsByCheck<R extends NightshiftRunKey>(
     if (group) group.push(run);
     else groups.set(key, [run]);
   }
-  return groups;
+  if (currentRevision === null) return groups;
+  const stale = (run: R) => (effectiveState(run, currentRevision, staleness) === "stale" ? 1 : 0);
+  // Stable: within each half the runs stay newest first.
+  for (const group of groups.values()) group.sort((a, b) => stale(a) - stale(b));
+  // A check is ordered by the run that now represents it.
+  return new Map([...groups].sort(([, a], [, b]) => newestFirst(a[0]!, b[0]!)));
 }
 
 /** The newest run of each check on a scene, newest first. */
 export const latestPerCheck = <R extends NightshiftRunKey>(
   runs: ReadonlyArray<R>,
   sceneId: string | null,
+  currentRevision: string | null,
   staleness?: NightshiftStaleness,
-) => [...runsByCheck(runs, sceneId, staleness).values()].map((group) => group[0]!);
+) => [...runsByCheck(runs, sceneId, currentRevision, staleness).values()].map((group) => group[0]!);
 
 /**
  * Every run a snapshot carries, each once, newest first: the newest runs, the latest per check and

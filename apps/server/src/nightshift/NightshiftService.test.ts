@@ -154,6 +154,19 @@ it.layer(layerTest)("NightshiftService", (it) => {
         expect(
           originalRuns.map((run) => effectiveState(run, reverted.sceneRevision!, reverted)),
         ).toEqual(originalRuns.map((run) => run.state));
+        // They represent their checks again, ahead of the newer runs of the moved layout: the
+        // east jewel's original miss is the decision again, and Checks shows the original states.
+        const originalPickup = originalRuns.find((run) => run.ruleId === PICKUP_RULE)!;
+        expect(reverted.recommendations[0]).toMatchObject({
+          key: `check:${PICKUP_RULE}:east`,
+          tier: "goal-blocker",
+          runIds: [originalPickup.id],
+        });
+        expect(
+          reverted.latestByCheck
+            .map((run) => [run.id, effectiveState(run, reverted.sceneRevision!, reverted)])
+            .sort(),
+        ).toEqual(originalRuns.map((run) => [run.id, run.state]).sort());
 
         // 6. A restart reads the same state back from disk.
         const restarted = yield* startService;

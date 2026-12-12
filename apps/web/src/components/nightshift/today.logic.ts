@@ -23,7 +23,7 @@ export function checkRows(input: {
   if (sceneId === null || sceneRevision === null) return [];
   const staleness = { rules: input.rules, invalidations: input.invalidations ?? [] };
   const ruleOrder = new Map(input.rules.map((rule, index) => [rule.id, index]));
-  return latestPerCheck(input.runs, sceneId, staleness)
+  return latestPerCheck(input.runs, sceneId, sceneRevision, staleness)
     .map((run) => ({
       key: checkKey(run),
       run,
