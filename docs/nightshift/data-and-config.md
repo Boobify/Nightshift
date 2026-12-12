@@ -54,7 +54,7 @@ The protocol schemes are `nightshift` and `nightshift-dev` (T3 Code uses `t3code
 | `T3CODE_TELEMETRY_ENABLED`                  | Ignored: product analytics are off in this build regardless.                                                                                                                                                                                                           |
 | `T3CODE_OTLP_TRACES_URL` and friends        | Export traces to your own OpenTelemetry endpoint, as upstream. Nothing is exported unless you set one.                                                                                                                                                                 |
 
-Updates, the background service and adding `t3` to PATH are disabled in code; no variable turns them on.
+T3 Code's updates, the background service and adding `t3` to PATH are disabled in code; no variable turns them on. Nightshift's own update check ([updates.md](./updates.md)) stores nothing: its status lives in the server's memory. A check updates the checkout's remote-tracking branch `origin/<branch>`, and the launcher records the lockfile it last installed from in `node_modules/.nightshift-installed-lockfile` (Git-ignored), so it reinstalls only when `pnpm-lock.yaml` changes.
 
 ## A project's `.nightshift/` folder
 

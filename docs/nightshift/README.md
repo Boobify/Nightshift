@@ -13,7 +13,7 @@ What the inspector does, per project, once you turn it on:
 - **Studio** connects to Roblox Studio's MCP server read-only, binds the project to one place and captures its scene.
 - **Playtest**, **Demo** and **Memory** keep playtest sessions and logs, demo footage and a demo checklist, and project notes that agents can read.
 
-Every result says whether it was simulated, measured or reported by a person, and sample data is labelled `SAMPLE` everywhere. Nightshift runs beside an installed T3 Code without sharing its data, ports or protocol, and never updates itself from upstream.
+Every result says whether it was simulated, measured or reported by a person, and sample data is labelled `SAMPLE` everywhere. Nightshift runs beside an installed T3 Code without sharing its data, ports or protocol, and never updates itself from upstream. It updates only from its own checkout's `origin` remote, when you apply it ([updates.md](./updates.md)).
 
 ## Documents
 
@@ -24,6 +24,7 @@ Every result says whether it was simulated, measured or reported by a person, an
 | [data-and-config.md](./data-and-config.md)   | Find every file Nightshift writes, back it up, or remove it                           |
 | [studio.md](./studio.md)                     | Understand what the Studio connection reads, never does, and how agents fill the gaps |
 | [checks.md](./checks.md)                     | Understand each rule kind, the result states, and how to record an observation        |
+| [updates.md](./updates.md)                   | Publish a Nightshift update to GitHub and apply it on another copy                    |
 | [known-limits.md](./known-limits.md)         | See what does not work, is not verified, or is out of scope                           |
 | [test-results.md](./test-results.md)         | See the focused test commands, their latest results, and what was verified by hand    |
 | [upstream-sync.md](./upstream-sync.md)       | Rebase Nightshift on a newer T3 Code commit                                           |

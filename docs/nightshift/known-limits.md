@@ -49,7 +49,7 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 - WSL and SSH remotes use `$HOME/.t3` and port 3773 on the remote side, shared with an official install there.
 - A Nightshift client can ask a connected remote server, possibly an official install, to update itself.
 - The `~/.t3` guard does not resolve junctions, symbolic links or 8.3 short names.
-- The background service, adding `t3` to PATH, self-update and product analytics are disabled in this build.
+- The background service, adding `t3` to PATH, T3 Code's self-update and product analytics are disabled in this build.
 - Organisation policies for T3 Code do not apply to Nightshift (it reads its own policy file and registry key).
 - Linux-only names (desktop entry, agent scopes, screenshot helpers) are not isolated; Linux is not a supported surface.
 
@@ -64,6 +64,15 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 
 - Supported: Windows desktop and the web workspace. Unsupported in this build: the mobile apps (`apps/mobile`, `apps/mobile-nitro`, which have no Nightshift inspector), the marketing site (`apps/marketing`), and macOS and Linux packaging art.
 - A narrow-window (360 px) pass and a performance profile of the inspector open and closed are not recorded in the ledger. Keyboard paths exist for the tabs and dialogs (several browser tests use the keyboard) but no full keyboard audit is recorded.
+
+## Updates from GitHub
+
+- After an update is applied you close Nightshift and start it again by hand; there is no restart button, because restarting the app alone would not rebuild it.
+- The first launch after this feature lands runs `pnpm install --frozen-lockfile` once, since no install has been recorded yet. The launcher uses `..\tools\pnpm` when present, otherwise `pnpm` on PATH; without either, it stops and prints the install command.
+- Only tracked changes block an update; untracked files do not (Git itself refuses a fast-forward that would overwrite one).
+- A failed check is silent in the sidebar; only Settings says "Could not check for updates".
+- The check and the apply were exercised against temporary local repositories in tests; no live check against the GitHub repository has been recorded (it was empty at the time).
+- The check reads the server's checkout. A client connected to another machine's server sees and applies that machine's updates.
 
 ## Build and packaging
 

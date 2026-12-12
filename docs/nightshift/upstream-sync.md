@@ -35,6 +35,7 @@ Generated with `git diff --name-status 50631219..HEAD` (status `M`). Regenerate 
 - `packages/contracts/src/rpc.ts`, `packages/contracts/src/clientRpcPermissions.ts` (payload-aware scopes: `connectStudio`, `bindStudio`, `captureScene`, `refreshStudios` and `importMedia` need `terminal:operate`), `packages/contracts/src/index.ts` (one export line).
 - `apps/server/src/ws.ts` (also tells `execute` whether the caller holds `terminal:operate`), `apps/server/src/server.ts`, `apps/server/src/auth/RpcAuthorization.ts`, `apps/server/src/observability/RpcInstrumentation.ts`, and tests.
 - `packages/client-runtime/src/rpc/client.ts`, `packages/client-runtime/src/state/server.ts`.
+- Source updates from `origin` ([updates.md](./updates.md)): the `nightshift.sourceUpdate.*` entries in the files above (`execute` needs `terminal:operate`), one line each in `sidebar/SidebarChrome.tsx` and `settings/SettingsPanels.tsx` placing the notice and the Settings row, and a `ws.test.ts` mock.
 
 **MCP toolkit** (`nightshift_status`, `nightshift_submit`).
 
