@@ -94,4 +94,25 @@ describe("pair-escape", () => {
       "No walkable graph: the scene has no edges to route on",
     ]);
   });
+
+  it("refuses to enumerate pairs above 12 jewels", () => {
+    const jewel = scene.objects.find((o) => o.role === "jewel")!;
+    const many = {
+      ...scene,
+      objects: [
+        ...scene.objects,
+        ...Array.from({ length: 8 }, (_, i) => ({
+          ...jewel,
+          id: `extra-${i}`,
+          name: `extra ${i}`,
+        })),
+      ],
+    };
+    expect(run({}, many)).toEqual([
+      expect.objectContaining({
+        state: "unknown",
+        missing: ["Too many jewels to enumerate pairs (limit 12)"],
+      }),
+    ]);
+  });
 });

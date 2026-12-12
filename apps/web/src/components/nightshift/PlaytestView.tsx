@@ -1,4 +1,5 @@
 import type {
+  NightshiftCheckRun,
   NightshiftEnvironmentDetail,
   NightshiftPlaytestSummary,
   ProjectId,
@@ -23,6 +24,7 @@ import { VERDICT_LABELS } from "./ChangeComparison";
 import { CHECK_STATE_LABELS } from "./nightshiftLabels";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelStore";
+import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
 import { environmentText, ZOO_CROSSING_SCENARIO } from "@t3tools/shared/nightshift/playtest";
 import {
   compareSessions,
@@ -211,7 +213,7 @@ export function PlaytestView(props: NightshiftTabProps) {
             <SessionComparison
               ids={[compared[0]!.id, compared[1]!.id]}
               projectRef={projectRef}
-              runs={state.runs}
+              runs={snapshotRuns(state)}
             />
           ) : (
             <p className="text-sm text-muted-foreground">
@@ -316,7 +318,7 @@ function SessionList(props: {
 function SessionComparison(props: {
   readonly ids: readonly [string, string];
   readonly projectRef: ScopedProjectRef;
-  readonly runs: NightshiftTabProps["state"]["runs"];
+  readonly runs: ReadonlyArray<NightshiftCheckRun>;
 }) {
   const messages = useMessages();
   const read = (playtestId: string) =>

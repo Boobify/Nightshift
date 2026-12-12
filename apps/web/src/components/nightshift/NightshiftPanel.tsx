@@ -60,7 +60,7 @@ import { MediaLibraryContext } from "./MediaLibrary";
 import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
 import { MemoryView } from "./MemoryView";
-import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
+import { NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
   nightshiftProjectKey,
   type NightshiftTab,
@@ -70,6 +70,7 @@ import {
 } from "./nightshiftPanelStore";
 import { subscriptionInput } from "./panel.logic";
 import { PlaytestView } from "./PlaytestView";
+import { ScenePicker } from "./ScenePicker";
 import { useNightshiftSelectionStore } from "./selection";
 import { StudioView } from "./StudioView";
 import { seenMarker } from "./today.logic";
@@ -170,6 +171,11 @@ export function NightshiftPanel(props: {
       setPending(null);
     });
     if (result._tag === "Success") onSuccess?.(result.value);
+    if (result._tag === "Success" && result.value.alreadyMeasured) {
+      toastManager.add(
+        stackedThreadToast({ type: "info", title: m(msg("Already measured at this revision")) }),
+      );
+    }
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
     const error = squashAtomCommandFailure(result);
     toastManager.add(
@@ -357,11 +363,7 @@ function EnabledInspector(
           <MoonStarIcon className="size-4 shrink-0 text-muted-foreground" aria-hidden />
           <div className="flex min-w-0 flex-1 flex-col">
             <h2 className="truncate text-sm font-medium text-foreground">{state.project.name}</h2>
-            {state.scene ? (
-              <p className="truncate text-xs text-muted-foreground">
-                {state.scene.venue} · {messages(DATA_SOURCE_LABELS[state.scene.source])}
-              </p>
-            ) : null}
+            <ScenePicker state={state} commands={commands} projectId={props.projectId} />
           </div>
           {state.scene?.sample ? (
             <Badge variant="warning" size="lg">

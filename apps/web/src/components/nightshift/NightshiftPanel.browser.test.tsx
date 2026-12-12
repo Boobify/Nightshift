@@ -106,6 +106,9 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     memory: [],
     memoryOmitted: 0,
     contextLog: [],
+    changeEvidence: [],
+    evidenceRuns: [],
+    scenes: [],
   };
 }
 
@@ -168,6 +171,25 @@ describe("NightshiftInspector", () => {
         }),
       )
       .toBeVisible();
+  });
+
+  it("picks the active scene from the scenes on record", async () => {
+    const state = sampleState();
+    if (!state.enabled) throw new Error("expected an enabled state");
+    const run = vi.fn<NightshiftCommands["run"]>(async () => null);
+    await using screen = await renderInspector(
+      {
+        ...state,
+        scenes: [
+          { id: "capture-1", venue: "Museum", source: "studio-native", sample: false },
+          { id: "zoo-sample", venue: state.scene!.venue, source: "fixture", sample: true },
+        ],
+      },
+      { run },
+    );
+    await userEvent.click(screen.getByRole("button", { name: /^Active scene: / }));
+    await userEvent.click(screen.getByRole("menuitemradio", { name: /Museum/ }));
+    expect(run).toHaveBeenCalledWith({ type: "setActiveScene", projectId, sceneId: "capture-1" });
   });
 
   it("shows what is missing for an unknown check and never calls it a pass", async () => {

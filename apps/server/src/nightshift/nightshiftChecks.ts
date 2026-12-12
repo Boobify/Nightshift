@@ -21,6 +21,7 @@ import {
   ruleTarget,
   ruleUnits,
   targetText,
+  values,
 } from "@t3tools/shared/nightshift/checks";
 import {
   designSections,
@@ -39,26 +40,23 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import type * as NightshiftStore from "./NightshiftStore.ts";
-import { fail, FILE_ID, orStorage, type Read } from "./NightshiftStore.ts";
+import { fail, FILE_ID, orStorage } from "./NightshiftStore.ts";
 import { activeScene, readRules, staleRevision } from "./nightshiftRecords.ts";
+import { writeRuns } from "./nightshiftRuns.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 
 const BRIEF_FILE = "After-Hours-Full-Revamp.md";
 const DESIGN_INDEX = "design/index.json";
 const MAX_DESIGN_BYTES = 512 * 1024;
-const MAX_LATEST = 400;
 const MAX_BASELINES = 5;
 // Entry variant, then intro variant, such as `garage+without-intro`.
 const FIRST_SESSION_VARIANT = /^(immediate-play|play-screen|garage)\+(with-intro|without-intro)$/;
 
-const values = <A>(reads: ReadonlyArray<Read<A>>) =>
-  reads.flatMap((read) => (read.value ? [read.value] : []));
-
 const readDesignReferences = (store: Store, root: string) =>
   store.readJson(root, DESIGN_INDEX, Schema.Array(NightshiftDesignReference));
 
-const readInvalidations = Effect.fn("NightshiftChecks.readInvalidations")(function* (
+export const readInvalidations = Effect.fn("NightshiftChecks.readInvalidations")(function* (
   store: Store,
   root: string,
 ) {
@@ -93,33 +91,6 @@ const briefAvailable = Effect.fn("NightshiftChecks.briefAvailable")(function* (
   const info = yield* fs.stat(path.join(root, BRIEF_FILE)).pipe(Effect.option);
   return info._tag === "Some" && info.value.type === "File";
 });
-
-/** Two results compare only on the same device, network and emulator flag. */
-const environmentKey = (run: NightshiftCheckRun) =>
-  JSON.stringify([
-    run.environment,
-    run.environmentDetail?.device ?? null,
-    run.environmentDetail?.network ?? null,
-    run.environmentDetail?.emulator ?? false,
-  ]);
-
-/** The newest run per rule, subject, variant and environment; `runs` is newest first. */
-export function latestByCheck(runs: ReadonlyArray<NightshiftCheckRun>, sceneId: string | null) {
-  if (sceneId === null) return [];
-  const seen = new Set<string>();
-  const latest: NightshiftCheckRun[] = [];
-  for (const run of runs) {
-    if (run.sceneId !== sceneId) continue;
-    const key =
-      JSON.stringify([run.ruleId, run.subjectId ?? null, run.variant ?? null]) +
-      environmentKey(run);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    latest.push(run);
-    if (latest.length === MAX_LATEST) break;
-  }
-  return latest;
-}
 
 export const recordInvalidation = Effect.fn("NightshiftChecks.recordInvalidation")(function* (
   store: Store,
@@ -262,7 +233,7 @@ export const storeObservation = Effect.fn("NightshiftChecks.storeObservation")(f
     missing: observation.missing ?? [],
     recordedBy: "agent",
   };
-  yield* store.writeJson(root, `runs/${run.id}.json`, run);
+  yield* writeRuns(store, root, [run]);
   return run;
 });
 
@@ -312,7 +283,7 @@ export const recordObservation = Effect.fn("NightshiftChecks.recordObservation")
     missing: [],
     recordedBy: "user",
   };
-  yield* store.writeJson(root, `runs/${run.id}.json`, run);
+  yield* writeRuns(store, root, [run]);
   return run;
 });
 

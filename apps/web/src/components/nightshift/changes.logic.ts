@@ -1,28 +1,14 @@
 import type {
   NightshiftChangeRecord,
-  NightshiftCheckRun,
+  NightshiftProjectState,
   NightshiftScene,
 } from "@t3tools/contracts";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { describeSceneChange } from "@t3tools/shared/nightshift/changeDiff";
+import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
 import { compareRuns, unrelatedRegressions } from "@t3tools/shared/nightshift/compare";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import * as Result from "effect/Result";
-
-const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
-  b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
-
-/** The newest run per rule and subject recorded at one scene revision. */
-function latestRunsAt(runs: ReadonlyArray<NightshiftCheckRun>, sceneId: string, revision: string) {
-  const newest = new Map<string, NightshiftCheckRun>();
-  for (const run of [...runs].sort(newestFirst)) {
-    if (run.sceneId !== sceneId || run.sceneRevision !== revision) continue;
-    const key = `${run.ruleId}\u0000${run.subjectId ?? ""}`;
-    if (!newest.has(key)) newest.set(key, run);
-  }
-  const chosen = new Set(newest.values());
-  return runs.filter((run) => chosen.has(run));
-}
 
 /** Earliest pickup (route plus pickup time) to the moved jewel, or to the first jewel. */
 function pickupSeconds(scene: NightshiftScene, movedIds: ReadonlySet<string>) {
@@ -60,18 +46,24 @@ export function changeConsequence(scene: NightshiftScene, record: NightshiftChan
 }
 
 /**
- * Runs at the change's base revision against runs at its applied revision, once both exist.
+ * The runs the server chose at the change's base revision against those at its applied revision,
+ * once both exist; `not-loaded` when the change is older than the evidence the snapshot carries.
  * The before runs stay as recorded; nothing is re-measured here.
  */
 export function changeComparison(
   record: NightshiftChangeRecord,
-  runs: ReadonlyArray<NightshiftCheckRun>,
+  state: Pick<
+    Extract<NightshiftProjectState, { enabled: true }>,
+    "runs" | "latestByCheck" | "evidenceRuns" | "changeEvidence"
+  >,
 ) {
-  const appliedRevision = record.inverse?.baseRevision;
-  if (appliedRevision === undefined) return null;
-  const { sceneId, baseRevision } = record.change;
-  const before = latestRunsAt(runs, sceneId, baseRevision);
-  const after = latestRunsAt(runs, sceneId, appliedRevision);
+  if (record.inverse === undefined) return null;
+  const evidence = state.changeEvidence.find((entry) => entry.changeId === record.change.id);
+  if (!evidence) return "not-loaded" as const;
+  const byId = new Map(snapshotRuns(state).map((run) => [run.id, run]));
+  const side = (ids: ReadonlyArray<string>) => ids.flatMap((id) => byId.get(id) ?? []);
+  const before = side(evidence.before);
+  const after = side(evidence.after);
   if (before.length === 0 || after.length === 0) return null;
   const rows = compareRuns(before, after);
   return {

@@ -1,7 +1,7 @@
 import {
+  canonicalJsonDigest,
   NIGHTSHIFT_SCHEMA_VERSION,
   NightshiftChangeRecord,
-  NightshiftCheckRun,
   NightshiftError,
   NightshiftProjectConfig,
   NightshiftScene,
@@ -18,7 +18,14 @@ import {
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
-import { canonicalRuleId, effectiveState, runChecks } from "@t3tools/shared/nightshift/checks";
+import {
+  effectiveState,
+  latestPerCheck,
+  newestFirst,
+  runChecks,
+  runsByCheck,
+  values,
+} from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "@t3tools/shared/nightshift/fixture";
 import { fiveJewelSampleScene } from "@t3tools/shared/nightshift/fiveJewel";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
@@ -47,6 +54,7 @@ import {
   readLease,
   readOverrides,
   readRules,
+  readSceneSummaries,
   samePlace,
   storeProposal,
   storeScene,
@@ -55,7 +63,7 @@ import {
   changeRules,
   importDesignReference,
   installSampleRules,
-  latestByCheck,
+  readInvalidations,
   readProjectExtras,
   recordInvalidation,
   recordObservation,
@@ -70,6 +78,7 @@ import {
   runPlaytestCommand,
 } from "./nightshiftPlaytests.ts";
 import { lineEvent, logLines } from "./playtestLog.ts";
+import { lastRuleBatch, readRunIndex, readRuns, writeRuns } from "./nightshiftRuns.ts";
 import * as PlaytestLive from "./playtestLive.ts";
 import {
   commitImport,
@@ -85,13 +94,13 @@ import { readContextLog, readMemory, runMemoryCommand, submitMemory } from "./ni
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
 const MAX_RUNS = 100;
+const MAX_LATEST = 400;
+const MAX_COMPARISONS = 10;
 const MAX_CHANGES = 50;
 const MAX_PROBLEMS = 100;
 const FIXTURE_RESTORE_BOUNDARY =
   "Restores use the inverse change stored in .nightshift/changes/. Git does not track this folder's media, and a Roblox place file is not restored by Git.";
 
-const newestRunFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
-  b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 const newestChangeFirst = (a: NightshiftChangeRecord, b: NightshiftChangeRecord) =>
   b.change.createdAt.localeCompare(a.change.createdAt) || b.change.id.localeCompare(a.change.id);
 
@@ -173,7 +182,7 @@ const make = Effect.gen(function* () {
       overrides,
       mapping,
       scene,
-      runs,
+      runIndex,
       changes,
       lease,
       extras,
@@ -181,6 +190,7 @@ const make = Effect.gen(function* () {
       media,
       memory,
       contextLog,
+      scenes,
     ] = yield* Effect.all(
       [
         readRules(store, root),
@@ -189,7 +199,7 @@ const make = Effect.gen(function* () {
         activeSceneId !== undefined && FILE_ID.test(activeSceneId)
           ? readScene(root, activeSceneId)
           : Effect.succeed({} as Read<NightshiftScene>),
-        readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
+        readRunIndex(store, root),
         readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
         readLease(store, root),
         readProjectExtras(store, root),
@@ -197,35 +207,62 @@ const make = Effect.gen(function* () {
         readMediaIndex(store, root),
         readMemory(store, root),
         readContextLog(store, root),
+        readSceneSummaries(store, root),
       ],
       { concurrency: "unbounded" },
     );
 
-    const values = <A>(reads: ReadonlyArray<Read<A>>) =>
-      reads.flatMap((read) => (read.value ? [read.value] : []));
-    // Runs recorded under a `<sceneId>:` rule id still belong to that rule.
-    const allRuns = values(runs)
-      .map((run) => ({ ...run, ruleId: canonicalRuleId(run.ruleId) }))
-      .sort(newestRunFirst);
     const allChanges = values(changes).sort(newestChangeFirst);
     const revision = scene.value ? sceneRevision(scene.value) : null;
+    const sceneId = scene.value?.id ?? null;
     const mediaItems = [...(media.value ?? [])].sort(
       (a, b) => b.importedAt.localeCompare(a.importedAt) || b.id.localeCompare(a.id),
     );
-    const runsById = new Map(allRuns.map((run) => [run.id, run]));
+    const staleness = { rules: rules.value ?? [], invalidations: extras.invalidations };
+
+    // Which runs the snapshot sends is decided on the index; only those files are read.
+    const { entries } = runIndex;
+    const checks = [...runsByCheck(entries, sceneId, staleness).values()];
+    const latestIds = checks.slice(0, MAX_LATEST).map((group) => group[0]!.id);
+    // Each check's newest two runs: what a regression is judged on.
+    const judgedIds = checks.flatMap((group) => group.slice(0, 2).map((entry) => entry.id));
+    const evidenceIds = allChanges
+      .filter((record) => record.inverse !== undefined)
+      .slice(0, MAX_COMPARISONS)
+      .map((record) => {
+        const at = (revisionAt: string) =>
+          latestPerCheck(
+            entries.filter((entry) => entry.sceneRevision === revisionAt),
+            record.change.sceneId,
+            staleness,
+          )
+            .slice(0, MAX_LATEST)
+            .map((entry) => entry.id);
+        return {
+          changeId: record.change.id,
+          before: at(record.change.baseRevision),
+          after: at(record.inverse!.baseRevision),
+        };
+      });
+    const newestIds = entries.slice(0, MAX_RUNS).map((entry) => entry.id);
+    const loaded = yield* readRuns(store, root, [
+      ...newestIds,
+      ...latestIds,
+      ...judgedIds,
+      ...evidenceIds.flatMap((evidence) => [...evidence.before, ...evidence.after]),
+    ]);
+    const runsById = new Map(values(loaded).map((run) => [run.id, run]));
+    const runsOf = (ids: ReadonlyArray<string>) => ids.flatMap((id) => runsById.get(id) ?? []);
+
+    const entriesById = new Map(entries.map((entry) => [entry.id, entry]));
     const demo = yield* readDemo(
       store,
       root,
       {
         runState: (id) => {
-          const run = runsById.get(id);
-          if (!run) return undefined;
-          return revision === null
-            ? "stale"
-            : effectiveState(run, revision, {
-                rules: rules.value ?? [],
-                invalidations: extras.invalidations,
-              });
+          const entry = entriesById.get(id);
+          if (!entry) return undefined;
+          return revision === null ? "stale" : effectiveState(entry, revision, staleness);
         },
         playtest: (id) => playtests.statuses.get(id),
         currentRevision: revision,
@@ -237,7 +274,8 @@ const make = Effect.gen(function* () {
       overrides,
       mapping,
       scene,
-      ...runs,
+      ...runIndex.problems.map((problem) => ({ problem })),
+      ...loaded,
       ...changes,
       ...extras.reads,
       ...playtests.reads,
@@ -245,15 +283,18 @@ const make = Effect.gen(function* () {
       ...demo.reads,
       ...memory.reads,
       contextLog.read,
+      ...scenes.reads,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
+      // The active scene is also read for the picker; one problem per file.
+      .filter((problem, i, all) => all.findIndex((p) => p.path === problem.path) === i)
       .slice(0, MAX_PROBLEMS);
     const { recommendations, hidden, hiddenCount } = recommend({
       focus: project.focus,
       scene: scene.value ?? null,
       sceneRevision: revision,
       rules: rules.value ?? [],
-      runs: allRuns,
+      runs: runsOf(judgedIds),
       changes: allChanges,
       overrides: overrides.value ?? {},
       problems,
@@ -261,13 +302,17 @@ const make = Effect.gen(function* () {
       invalidations: extras.invalidations,
       demo: demo.demo.checklist,
     });
+    // The newest runs, and every run a recommendation cites, so its evidence can be shown.
+    const cited = new Set([...recommendations, ...hidden].flatMap((r) => r.runIds));
+    const sentRunIds = [...new Set([...newestIds, ...cited])];
+    const carried = new Set([...sentRunIds, ...latestIds]);
     return {
       enabled: true,
       project,
       scene: scene.value ?? null,
       sceneRevision: revision,
       rules: rules.value ?? [],
-      runs: allRuns.slice(0, MAX_RUNS),
+      runs: runsOf(sentRunIds).sort(newestFirst),
       changes: allChanges.slice(0, MAX_CHANGES),
       recommendations,
       hiddenRecommendationCount: hiddenCount,
@@ -281,7 +326,7 @@ const make = Effect.gen(function* () {
       problems,
       studio: yield* studio.describe(project.studioBinding),
       lease,
-      latestByCheck: latestByCheck(allRuns, scene.value?.id ?? null),
+      latestByCheck: runsOf(latestIds),
       designReferences: extras.designReferences,
       invalidations: extras.invalidations,
       baselines: extras.baselines,
@@ -294,6 +339,11 @@ const make = Effect.gen(function* () {
       memory: memory.entries,
       memoryOmitted: memory.omitted,
       contextLog: contextLog.entries,
+      changeEvidence: evidenceIds,
+      evidenceRuns: runsOf([
+        ...new Set(evidenceIds.flatMap((evidence) => [...evidence.before, ...evidence.after])),
+      ]).filter((run) => !carried.has(run.id)),
+      scenes: scenes.scenes,
     } satisfies NightshiftProjectState;
   });
 
@@ -309,15 +359,23 @@ const make = Effect.gen(function* () {
     if (!scene.value) return yield* fail("no-scene", "The active scene no longer exists.");
     const rules = yield* readRules(store, root);
     if (rules.problem) return yield* fail("storage", "The check rules could not be read.");
+    // Nothing a computed result depends on changed: the last batch still stands, so none is added.
+    const revision = sceneRevision(scene.value);
+    const rulesDigest = canonicalJsonDigest((rules.value ?? []).filter((rule) => rule.enabled));
+    const last = lastRuleBatch(yield* readRunIndex(store, root), sceneId);
+    if (last && last.sceneRevision === revision && last.rulesDigest === rulesDigest) {
+      const { invalidations } = yield* readInvalidations(store, root);
+      if (!invalidations.some((entry) => Date.parse(entry.at) > Date.parse(last.at))) {
+        return { alreadyMeasured: true as const };
+      }
+    }
     const batch = yield* random.uuidV4();
     let count = 0;
     const runs = runChecks(scene.value, rules.value ?? [], {
       now,
       newId: () => `${batch}-${++count}`,
     });
-    yield* Effect.forEach(runs, (run) => writeJson(root, `runs/${run.id}.json`, run), {
-      discard: true,
-    });
+    yield* writeRuns(store, root, runs, { sceneId, sceneRevision: revision, rulesDigest, at: now });
   });
 
   const readChange = Effect.fn("NightshiftService.readChange")(function* (
@@ -478,7 +536,21 @@ const make = Effect.gen(function* () {
           return yield* measure(root, FIVE_JEWEL_SCENE_ID, now);
         }
         const existing = yield* readScene(root, SAMPLE_SCENE_ID);
-        if ((existing.value || existing.problem) && !command.reset) return;
+        if (existing.problem && !command.reset) {
+          return yield* fail(
+            "storage",
+            `${existing.problem.path} could not be read. Fix it first.`,
+          );
+        }
+        // Loading the sample again only makes it the active scene; its records stay as they are.
+        if (existing.value && !command.reset) {
+          yield* writeJson(root, "project.json", {
+            ...project,
+            activeSceneId: SAMPLE_SCENE_ID,
+            updatedAt: now,
+          });
+          return yield* measure(root, SAMPLE_SCENE_ID, now);
+        }
         const sample = Result.getOrThrow(
           sceneFromFixture(ZOO_SAMPLE_FIXTURE, {
             sceneId: SAMPLE_SCENE_ID,
@@ -503,6 +575,18 @@ const make = Effect.gen(function* () {
       }
       case "runChecks":
         return yield* measure(root, project.activeSceneId, now);
+      case "setActiveScene": {
+        const scene = yield* readScene(root, command.sceneId);
+        if (scene.problem) {
+          return yield* fail("storage", `${scene.problem.path} could not be read. Fix it first.`);
+        }
+        if (!scene.value) return yield* fail("no-scene", `There is no scene "${command.sceneId}".`);
+        return yield* writeJson(root, "project.json", {
+          ...project,
+          activeSceneId: command.sceneId,
+          updatedAt: now,
+        });
+      }
       case "applyChange": {
         const { record, scene } = yield* readChange(root, command.changeId);
         if (command.expectedRevision !== sceneRevision(scene)) {

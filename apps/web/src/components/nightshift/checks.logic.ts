@@ -10,14 +10,12 @@ import {
   CHECK_AREAS,
   CHECK_KINDS,
   effectiveState,
+  snapshotRuns,
   type NightshiftCheckArea,
 } from "@t3tools/shared/nightshift/checks";
 import { compareRuns } from "@t3tools/shared/nightshift/compare";
 
 type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
-
-const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
-  b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
 /**
  * The rules by area, each with its newest results per subject, variant and environment (with the
@@ -35,11 +33,7 @@ const RELEVANCE: Record<NightshiftCheckState, number> = {
 export function checksByArea(state: EnabledState) {
   const sceneId = state.scene?.id ?? null;
   const revision = state.sceneRevision;
-  const known = new Map<string, NightshiftCheckRun>();
-  for (const run of [...state.latestByCheck, ...state.runs]) {
-    if (run.sceneId === sceneId) known.set(run.id, run);
-  }
-  const history = [...known.values()].sort(newestFirst);
+  const history = snapshotRuns(state).filter((run) => run.sceneId === sceneId);
   const ruleEntry = (rule: NightshiftCheckRule) => ({
     rule,
     latest: state.latestByCheck

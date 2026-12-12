@@ -2,18 +2,18 @@ import {
   NIGHTSHIFT_SCHEMA_VERSION,
   NightshiftChangeRecord,
   NightshiftCheckRule,
-  NightshiftCheckRun,
   NightshiftOverrides,
+  NightshiftScene,
   NightshiftStudioLease,
   type NightshiftProjectConfig,
-  type NightshiftScene,
   type NightshiftSceneChange,
+  type NightshiftSceneSummary,
   type NightshiftStudioBinding,
   type NightshiftScenePlace,
   type ThreadId,
 } from "@t3tools/contracts";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
-import { canonicalRuleId } from "@t3tools/shared/nightshift/checks";
+import { canonicalRuleId, values } from "@t3tools/shared/nightshift/checks";
 import { defaultRules, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as DateTime from "effect/DateTime";
@@ -24,6 +24,7 @@ import * as Schema from "effect/Schema";
 
 import type * as NightshiftStore from "./NightshiftStore.ts";
 import { fail, FILE_ID, type Read } from "./NightshiftStore.ts";
+import { readAllRuns } from "./nightshiftRuns.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 
@@ -31,6 +32,7 @@ const LEASE_FILE = "lease.json";
 const LEASE_DURATION = Duration.minutes(30);
 
 const SAMPLE_RULE_PREFIX = "zoo-sample:";
+const MAX_SCENES = 20;
 
 // Rules the sample wrote before goals carried a source still say whose goal they are.
 const canonicalRule = (rule: NightshiftCheckRule): NightshiftCheckRule => ({
@@ -263,8 +265,6 @@ export const exportProject = Effect.fn("NightshiftRecords.exportProject")(functi
   project: NightshiftProjectConfig,
   now: string,
 ) {
-  const values = <A>(reads: ReadonlyArray<Read<A>>) =>
-    reads.flatMap((read) => (read.value ? [read.value] : []));
   const scene =
     project.activeSceneId !== undefined && FILE_ID.test(project.activeSceneId)
       ? (yield* store.readScene(root, project.activeSceneId)).value
@@ -276,10 +276,32 @@ export const exportProject = Effect.fn("NightshiftRecords.exportProject")(functi
     config: project,
     rules: (yield* readRules(store, root)).value ?? [],
     scene: scene ?? null,
-    runs: values(yield* store.readAll(root, "runs", NightshiftCheckRun, (run) => run.id)),
+    runs: values(yield* readAllRuns(store, root)),
     changes: values(
       yield* store.readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
     ),
   });
   return `.nightshift/${relative}`;
+});
+
+/**
+ * The scenes on record, newest capture first, for the scene picker.
+ * shortcut: each scene file is read whole per snapshot; keep a summary index once a project holds
+ * many large scenes.
+ */
+export const readSceneSummaries = Effect.fn("NightshiftRecords.readSceneSummaries")(function* (
+  store: Store,
+  root: string,
+) {
+  const reads = yield* store.readAll(root, "scenes", NightshiftScene, (scene) => scene.id);
+  const scenes = values(reads)
+    .sort((a, b) => b.capturedAt.localeCompare(a.capturedAt) || a.id.localeCompare(b.id))
+    .slice(0, MAX_SCENES)
+    .map((scene): NightshiftSceneSummary => ({
+      id: scene.id,
+      venue: scene.venue,
+      source: scene.source,
+      sample: scene.sample,
+    }));
+  return { scenes, reads };
 });

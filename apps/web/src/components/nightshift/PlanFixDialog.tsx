@@ -1,4 +1,5 @@
 import type { NightshiftRecommendation } from "@t3tools/contracts";
+import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
 import { composeFixRequest } from "@t3tools/shared/nightshift/fixRequest";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { T, Var } from "gt-react";
@@ -25,7 +26,7 @@ import type { NightshiftEnabledState } from "./NightshiftPanel";
 
 function initialRequest(state: NightshiftEnabledState, recommendation: NightshiftRecommendation) {
   const { scene, sceneRevision } = state;
-  const run = state.runs.find((candidate) => candidate.id === recommendation.runIds[0]);
+  const run = snapshotRuns(state).find((candidate) => candidate.id === recommendation.runIds[0]);
   const rule = run && state.rules.find((candidate) => candidate.id === run.ruleId);
   if (!scene || sceneRevision === null || !run || !rule) return null;
   const spawn = scene.objects.find((o) => o.role === "spawn");

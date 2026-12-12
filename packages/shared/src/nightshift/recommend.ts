@@ -18,8 +18,10 @@ import {
   AGENT_REPORTED,
   designGoalLabel,
   effectiveState,
+  environmentKey,
   isAgentReported,
   isOnAgentScene,
+  runsByCheck,
   TARGET_MISSING,
 } from "./checks.ts";
 
@@ -39,9 +41,6 @@ interface Candidate {
 // A rule with more failing results than this is one recommendation, not one per result.
 const GROUP_ABOVE = 3;
 const GROUP_RUN_IDS = 20;
-
-const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
-  b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
 /** How the newest run was obtained, in words, then the goal it is held against. */
 function evidenceReason(
@@ -243,11 +242,17 @@ export function recommend(input: {
     }
 
     const rulesById = new Map(input.rules.map((rule) => [rule.id, rule]));
+    // One entry per check (rule, subject, variant and environment), keyed as the user sees it; a
+    // second environment of the same result gets its own key, in a stable order.
     const pairs = new Map<string, NightshiftCheckRun[]>();
-    for (const run of input.runs) {
-      if (run.sceneId !== scene.id || !rulesById.has(run.ruleId)) continue;
-      const key = `check:${run.ruleId}${run.subjectId === undefined ? "" : `:${run.subjectId}`}${run.variant === undefined ? "" : `:${run.variant}`}`;
-      pairs.set(key, [...(pairs.get(key) ?? []), run]);
+    const checks = [...runsByCheck(input.runs, scene.id, staleness).values()].sort((a, b) =>
+      environmentKey(a[0]!).localeCompare(environmentKey(b[0]!)),
+    );
+    for (const runs of checks) {
+      const run = runs[0]!;
+      if (!rulesById.has(run.ruleId)) continue;
+      const base = `check:${run.ruleId}${run.subjectId === undefined ? "" : `:${run.subjectId}`}${run.variant === undefined ? "" : `:${run.variant}`}`;
+      pairs.set((pairs.has(base) ? `${base}@${run.environment}` : base).slice(0, 512), runs);
     }
 
     const applied = input.changes
@@ -258,7 +263,7 @@ export function recommend(input: {
     const failing = new Map<string, Array<Candidate & { readonly run: NightshiftCheckRun }>>();
 
     for (const [key, runs] of [...pairs].sort(([a], [b]) => a.localeCompare(b))) {
-      const [newest, previous] = [...runs].sort(newestFirst);
+      const [newest, previous] = runs;
       if (!newest) continue;
       const rule = rulesById.get(newest.ruleId)!;
       const state = effectiveState(newest, sceneRevision, staleness);
@@ -361,7 +366,7 @@ export function recommend(input: {
         continue;
       }
       const rule = rulesById.get(ruleId)!;
-      const results = [...pairs.keys()].filter((key) => key.startsWith(`check:${ruleId}:`)).length;
+      const results = [...pairs.values()].filter((runs) => runs[0]!.ruleId === ruleId).length;
       const ranked = [...group].sort(
         (a, b) => (b.shortfall ?? -Infinity) - (a.shortfall ?? -Infinity),
       );

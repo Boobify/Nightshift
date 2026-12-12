@@ -1,6 +1,6 @@
 import type { NightshiftPlaytestEvent, NightshiftProjectState } from "@t3tools/contracts";
 
-import { effectiveState } from "./checks.ts";
+import { effectiveState, snapshotRuns } from "./checks.ts";
 import type { NightshiftContextItem } from "./contextBlock.ts";
 import { inlineData, quote } from "./fixRequest.ts";
 import { fastestRoute } from "./route.ts";
@@ -143,7 +143,7 @@ export function resolveRef(
       };
     }
     case "run": {
-      const run = [...state.runs, ...state.latestByCheck].find((r) => r.id === first);
+      const run = snapshotRuns(state).find((r) => r.id === first);
       if (!run) {
         return { ref, status: "not-loaded", label: first, item: null, open: { tab: "checks" } };
       }

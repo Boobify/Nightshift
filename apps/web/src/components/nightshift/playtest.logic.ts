@@ -1,9 +1,9 @@
 import type {
-  NightshiftEnvironmentDetail,
   NightshiftPlaytest,
   NightshiftPlaytestEvent,
   NightshiftScenario,
 } from "@t3tools/contracts";
+import { environmentKey } from "@t3tools/shared/nightshift/checks";
 
 type Side = NightshiftPlaytestEvent["side"];
 
@@ -117,12 +117,11 @@ export function compareSessions(before: NightshiftPlaytest, after: NightshiftPla
       };
     }),
   ];
-  const same = (a: NightshiftEnvironmentDetail, b: NightshiftEnvironmentDetail) =>
-    (a.device ?? "") === (b.device ?? "") &&
-    (a.network ?? "") === (b.network ?? "") &&
-    (a.emulator ?? false) === (b.emulator ?? false);
+  // A session's runs are named from its detail, so the detail alone decides the shared key.
+  const key = (playtest: NightshiftPlaytest) =>
+    environmentKey({ environment: "", environmentDetail: playtest.environmentDetail });
   return {
-    comparable: same(before.environmentDetail, after.environmentDetail),
+    comparable: key(before) === key(after),
     durations: [durationOf(before), durationOf(after)] as const,
     rows,
   };

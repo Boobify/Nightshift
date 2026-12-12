@@ -126,7 +126,6 @@ export const make = Effect.gen(function* () {
       const names = (yield* fs.readDirectory(directoryPath)).filter(
         (name) => name.endsWith(".json") && FILE_ID.test(name.slice(0, -5)),
       );
-      // shortcut: every run file is read per snapshot; page or index runs once projects keep thousands.
       return yield* Effect.forEach(
         names,
         (name) => readJson(root, `${directory}/${name}`, schema, idOf),

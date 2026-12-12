@@ -1,4 +1,5 @@
 import type {
+  NightshiftProjectState,
   NightshiftCheckRule,
   NightshiftCheckRun,
   NightshiftCheckState,
@@ -8,6 +9,13 @@ import type {
 
 import { ruleTarget } from "./checks/common.ts";
 import { CHECK_KINDS, unobserved } from "./checks/kinds.ts";
+import {
+  checkKey,
+  isPlaceholder,
+  newestFirst,
+  subjectKey,
+  type NightshiftRunKey,
+} from "./checks/latest.ts";
 import { sceneRevision } from "./revision.ts";
 
 export { meetsTarget, ruleTarget, TARGET_MISSING, targetText } from "./checks/common.ts";
@@ -19,6 +27,7 @@ export {
   ruleUnits,
   type NightshiftCheckArea,
 } from "./checks/kinds.ts";
+export { checkKey, environmentKey, newestFirst, values } from "./checks/latest.ts";
 
 export const AGENT_REPORTED = "Reported by an agent with Studio access";
 export const AGENT_CAPTURED = "Simulated on a scene an agent captured";
@@ -98,7 +107,7 @@ export interface NightshiftStaleness {
  * finished. The run itself never changes.
  */
 export function effectiveState(
-  run: NightshiftCheckRun,
+  run: Pick<NightshiftCheckRun, "ruleId" | "sceneRevision" | "finishedAt" | "state">,
   currentRevision: string,
   staleness?: NightshiftStaleness,
 ): NightshiftCheckState {
@@ -114,4 +123,61 @@ export function effectiveState(
       Date.parse(entry.at) > finished,
   );
   return invalidated ? "stale" : run.state;
+}
+
+/**
+ * Each check's runs on a scene (rule, subject, variant and environment), newest first, in the order
+ * of each check's newest run. A placeholder is left out wherever a recorded result for the same
+ * rule, subject and variant is not stale at the placeholder's revision: it never buries an
+ * observation. The one definition of "latest per check" for the server, Today, Changes and Demo.
+ */
+export function runsByCheck<R extends NightshiftRunKey>(
+  runs: ReadonlyArray<R>,
+  sceneId: string | null,
+  staleness?: NightshiftStaleness,
+) {
+  const groups = new Map<string, R[]>();
+  if (sceneId === null) return groups;
+  const onScene = runs.filter((run) => run.sceneId === sceneId).sort(newestFirst);
+  const observed = new Map<string, R[]>();
+  for (const run of onScene) {
+    if (isPlaceholder(run)) continue;
+    const key = subjectKey(run);
+    observed.set(key, [...(observed.get(key) ?? []), run]);
+  }
+  for (const run of onScene) {
+    const buried = observed
+      .get(subjectKey(run))
+      ?.some((other) => effectiveState(other, run.sceneRevision, staleness) !== "stale");
+    if (isPlaceholder(run) && buried) continue;
+    const key = checkKey(run);
+    const group = groups.get(key);
+    if (group) group.push(run);
+    else groups.set(key, [run]);
+  }
+  return groups;
+}
+
+/** The newest run of each check on a scene, newest first. */
+export const latestPerCheck = <R extends NightshiftRunKey>(
+  runs: ReadonlyArray<R>,
+  sceneId: string | null,
+  staleness?: NightshiftStaleness,
+) => [...runsByCheck(runs, sceneId, staleness).values()].map((group) => group[0]!);
+
+/**
+ * Every run a snapshot carries, each once, newest first: the newest runs, the latest per check and
+ * the runs each change's comparison names. Resolve a run id through this, never `runs` alone.
+ */
+export function snapshotRuns(
+  state: Pick<
+    Extract<NightshiftProjectState, { enabled: true }>,
+    "runs" | "latestByCheck" | "evidenceRuns"
+  >,
+) {
+  const byId = new Map<string, NightshiftCheckRun>();
+  for (const run of [...state.runs, ...state.latestByCheck, ...state.evidenceRuns]) {
+    byId.set(run.id, run);
+  }
+  return [...byId.values()].sort(newestFirst);
 }

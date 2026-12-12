@@ -52,7 +52,7 @@ function SubHeading(props: { readonly id: string; readonly children: ReactNode }
 export function ChangeComparison(props: {
   readonly record: NightshiftChangeRecord;
   readonly state: NightshiftEnabledState;
-  readonly comparison: NonNullable<ReturnType<typeof changeComparison>>;
+  readonly comparison: Exclude<NonNullable<ReturnType<typeof changeComparison>>, "not-loaded">;
 }) {
   const gt = useGT();
   const messages = useMessages();

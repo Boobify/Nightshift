@@ -38,6 +38,10 @@ function stateWith(
   current: NightshiftScene,
   changes: NightshiftChangeRecord[],
   runs: NightshiftCheckRun[],
+  evidence?: {
+    readonly before: NightshiftCheckRun[];
+    readonly after: NightshiftCheckRun[];
+  },
 ) {
   const state = decodeState({
     enabled: true,
@@ -60,6 +64,19 @@ function stateWith(
     overrides: {},
     restoreBoundary: "Restores cover the sample scene only.",
     problems: [],
+    // The server sends a change's before runs apart from the newest runs once they fall out.
+    ...(evidence
+      ? {
+          changeEvidence: [
+            {
+              changeId: change.id,
+              before: evidence.before.map((run) => run.id),
+              after: evidence.after.map((run) => run.id),
+            },
+          ],
+          evidenceRuns: evidence.before,
+        }
+      : {}),
   });
   if (!state.enabled) throw new Error("expected an enabled state");
   return state;
@@ -151,7 +168,8 @@ describe("ChangesView", () => {
         stateWith(
           moved,
           [{ change, status: "applied", inverse, appliedAt: "2026-01-01T00:01:30.000Z" }],
-          [...after, ...before],
+          after,
+          { before, after },
         ),
       );
       const table = screen.getByRole("table");
@@ -160,6 +178,19 @@ describe("ChangesView", () => {
       const missing = screen.getByRole("list", { name: "Still missing" });
       await expect.element(missing.getByText("Vent continuity")).toBeVisible();
       await expect.element(missing.getByText("Guard sightlines")).toBeVisible();
+    }
+    {
+      // A change older than the evidence the snapshot carries says so instead of a wrong table.
+      await using screen = await renderView(
+        stateWith(
+          moved,
+          [{ change, status: "applied", inverse, appliedAt: "2026-01-01T00:01:30.000Z" }],
+          [],
+        ),
+      );
+      await expect
+        .element(screen.getByText("Evidence for this comparison is older than what is loaded"))
+        .toBeVisible();
     }
     {
       await using screen = await renderView(

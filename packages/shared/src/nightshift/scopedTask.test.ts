@@ -68,6 +68,9 @@ const state = {
   memory: [],
   memoryOmitted: 0,
   contextLog: [],
+  changeEvidence: [],
+  evidenceRuns: [],
+  scenes: [],
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

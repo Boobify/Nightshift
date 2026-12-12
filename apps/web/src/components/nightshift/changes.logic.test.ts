@@ -1,4 +1,4 @@
-import type { NightshiftChangeRecord } from "@t3tools/contracts";
+import type { NightshiftChangeRecord, NightshiftCheckRun } from "@t3tools/contracts";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { runChecks } from "@t3tools/shared/nightshift/checks";
 import { sceneFromFixture, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
@@ -34,14 +34,35 @@ describe("changeConsequence", () => {
   });
 });
 
+const evidenceState = (
+  runs: ReadonlyArray<NightshiftCheckRun>,
+  sides: { before: ReadonlyArray<NightshiftCheckRun>; after: ReadonlyArray<NightshiftCheckRun> },
+  evidenceRuns: ReadonlyArray<NightshiftCheckRun> = [],
+) => ({
+  runs,
+  latestByCheck: [],
+  evidenceRuns,
+  changeEvidence: [
+    {
+      changeId: change.id,
+      before: sides.before.map((run) => run.id),
+      after: sides.after.map((run) => run.id),
+    },
+  ],
+});
+
 describe("changeComparison", () => {
-  it("compares the newest runs at the base and applied revisions and lists what is still unknown", () => {
+  it("compares the runs the server chose at the base and applied revisions", () => {
     const old = runChecks(scene, rules, at("2026-12-12T00:00:01Z"));
     const before = runChecks(scene, rules, at("2026-12-12T00:00:02Z"));
     const after = runChecks(moved, rules, at("2026-12-12T00:00:03Z"));
-    expect(changeComparison(applied, before)).toBeNull();
+    expect(changeComparison(applied, evidenceState(before, { before, after: [] }))).toBeNull();
 
-    const result = changeComparison(applied, [...after, ...before, ...old])!;
+    const result = changeComparison(
+      applied,
+      evidenceState([...after, ...before, ...old], { before, after }),
+    );
+    if (result === null || result === "not-loaded") throw new Error("expected a comparison");
     const jewel = result.rows.find((row) => row.subjectId === "east")!;
     expect(jewel.before?.id).toBe(before[0]!.id);
     expect(jewel.verdict).toBe("improved");
@@ -50,5 +71,18 @@ describe("changeComparison", () => {
       "vent-continuity",
       "guard-sightline",
     ]);
+  });
+
+  it("finds before runs that fell out of the newest runs, and says when evidence is not loaded", () => {
+    const before = runChecks(scene, rules, at("2026-12-12T00:00:04Z"));
+    const after = runChecks(moved, rules, at("2026-12-12T00:00:05Z"));
+    const result = changeComparison(applied, evidenceState(after, { before, after }, before));
+    if (result === null || result === "not-loaded") throw new Error("expected a comparison");
+    expect(result.rows.every((row) => row.before !== undefined && row.after !== undefined)).toBe(
+      true,
+    );
+    expect(
+      changeComparison(applied, { ...evidenceState(after, { before, after }), changeEvidence: [] }),
+    ).toBe("not-loaded");
   });
 });

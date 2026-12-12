@@ -63,7 +63,7 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
   const moves = consequence?.kind === "moves" ? consequence.moves : null;
   const diff =
     consequence?.kind === "moves" ? sceneSourceDiff(consequence.before, consequence.after) : [];
-  const comparison = changeComparison(record, state.runs);
+  const comparison = changeComparison(record, state);
   const clearError = () => setError(null);
   const onFailure = (failure: { readonly reason: string; readonly detail: string }) => {
     if (failure.reason === "stale-change") setError(failure.detail);
@@ -263,7 +263,11 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
         />
       </div>
 
-      {comparison ? (
+      {comparison === "not-loaded" ? (
+        <p className="text-xs text-muted-foreground">
+          <T>Evidence for this comparison is older than what is loaded</T>
+        </p>
+      ) : comparison ? (
         <ChangeComparison record={record} state={state} comparison={comparison} />
       ) : status !== "proposed" ? (
         <p className="text-xs text-muted-foreground">

@@ -814,6 +814,31 @@ export type NightshiftContextLogEntry = typeof NightshiftContextLogEntry.Type;
 const emptyList = <S extends Schema.Top>(schema: S) =>
   Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
 
+const MAX_COMPARISONS = 10;
+
+/**
+ * The runs a change's before/after table compares, by id: the latest per check at its base
+ * revision and at the revision it produced. The runs travel once, in `runs`, `latestByCheck` or
+ * `evidenceRuns`.
+ */
+export const NightshiftChangeEvidence = Schema.Struct({
+  changeId: Id,
+  before: Schema.Array(Id).check(Schema.isMaxLength(MAX_LATEST)),
+  after: Schema.Array(Id).check(Schema.isMaxLength(MAX_LATEST)),
+});
+export type NightshiftChangeEvidence = typeof NightshiftChangeEvidence.Type;
+
+const MAX_SCENES = 20;
+
+/** A scene on record, as the scene picker lists it. */
+export const NightshiftSceneSummary = Schema.Struct({
+  id: Id,
+  venue: Name,
+  source: NightshiftDataSource,
+  sample: Schema.Boolean,
+});
+export type NightshiftSceneSummary = typeof NightshiftSceneSummary.Type;
+
 export const NightshiftProjectState = Schema.Union([
   Schema.Struct({ enabled: Schema.Literal(false) }),
   Schema.Struct({
@@ -878,6 +903,18 @@ export const NightshiftProjectState = Schema.Union([
     memoryOmitted: Count.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
     // Newest first, at most 50 of the 200 kept.
     contextLog: emptyList(NightshiftContextLogEntry),
+    // Per applied or reverted change among the newest 10: the runs its comparison needs.
+    changeEvidence: Schema.Array(NightshiftChangeEvidence)
+      .check(Schema.isMaxLength(MAX_COMPARISONS))
+      .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    // The runs `changeEvidence` names that `runs` and `latestByCheck` do not already carry.
+    evidenceRuns: Schema.Array(NightshiftCheckRun)
+      .check(Schema.isMaxLength(MAX_COMPARISONS * 2 * MAX_LATEST))
+      .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    // The scenes that can be made active, at most 20; older servers sent none.
+    scenes: Schema.Array(NightshiftSceneSummary)
+      .check(Schema.isMaxLength(MAX_SCENES))
+      .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -943,6 +980,7 @@ export const NightshiftCommand = Schema.Union([
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(300)),
     ),
   }),
+  command("setActiveScene", { sceneId: Id }),
   command("importScene", { json: Schema.String.check(Schema.isMaxLength(MAX_IMPORT_CHARS)) }),
   command("exportProject", {}),
   // From a client, `release` clears any holder: the person outranks an agent's claim.
@@ -1064,6 +1102,8 @@ export const NightshiftCommandResult = Schema.Struct({
   exportPath: Schema.optionalKey(Text),
   // `importMedia` and `saveMediaBytes`: the new item's id.
   mediaId: Schema.optionalKey(Id),
+  // Checks were not run again: nothing they depend on changed since the last measure.
+  alreadyMeasured: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftCommandResult = typeof NightshiftCommandResult.Type;
 

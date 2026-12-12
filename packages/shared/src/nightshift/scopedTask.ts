@@ -1,6 +1,6 @@
 import type { NightshiftProjectState, NightshiftRecommendation } from "@t3tools/contracts";
 
-import { designGoalLabel, effectiveState, obtainedText } from "./checks.ts";
+import { designGoalLabel, effectiveState, obtainedText, snapshotRuns } from "./checks.ts";
 import { ruleTarget } from "./checks/common.ts";
 import { ruleUnits } from "./checks/kinds.ts";
 import { inlineData, quote, shortRevision, targetText, unitsOf } from "./fixRequest.ts";
@@ -29,7 +29,7 @@ export function scopedTaskDefaults(
 ): ScopedTaskScope {
   const objects = new Set<string>();
   if (recommendation.action.subjectId) objects.add(recommendation.action.subjectId);
-  for (const run of state.runs) {
+  for (const run of snapshotRuns(state)) {
     if (!recommendation.runIds.includes(run.id)) continue;
     if (run.subjectId) objects.add(run.subjectId);
     for (const id of run.route ?? []) objects.add(id);
@@ -58,7 +58,8 @@ export function composeScopedTask(input: {
   const { recommendation, state, allowed } = input;
   const revision = state.sceneRevision;
   const rule = state.rules.find((r) => r.id === recommendation.action.ruleId);
-  const cited = state.runs.filter((run) => recommendation.runIds.includes(run.id));
+  const runs = snapshotRuns(state);
+  const cited = runs.filter((run) => recommendation.runIds.includes(run.id));
   const objectsById = new Map((state.scene?.objects ?? []).map((o) => [o.id, o]));
 
   const evidence = [
@@ -87,7 +88,7 @@ export function composeScopedTask(input: {
   });
   const fileLines = allowed.files.map((file) => `- File ${quote(file, 400)}`);
 
-  const missing = state.runs
+  const missing = runs
     .filter((run) => revision !== null && run.sceneRevision === revision && run.state === "unknown")
     .flatMap((run) => run.missing)
     .slice(0, 20);

@@ -1,5 +1,6 @@
 import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
+import { snapshotRuns } from "@t3tools/shared/nightshift/checks";
 import { latestMemory } from "@t3tools/shared/nightshift/memory";
 import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
@@ -51,7 +52,7 @@ export function TodayView(props: NightshiftTabProps) {
   const hidden = showHidden ? state.hiddenRecommendations : [];
   const rows = checkRows({
     rules: state.rules,
-    runs: state.latestByCheck.length > 0 ? state.latestByCheck : state.runs,
+    runs: snapshotRuns(state),
     invalidations: state.invalidations,
     sceneId: state.scene?.id ?? null,
     sceneRevision: state.sceneRevision,
@@ -137,7 +138,7 @@ export function TodayView(props: NightshiftTabProps) {
       {decision ? (
         <DecisionCard
           recommendation={decision}
-          runs={state.runs}
+          runs={snapshotRuns(state)}
           projectId={projectId}
           openTab={props.openTab}
           onPlanFix={setPlanFor}

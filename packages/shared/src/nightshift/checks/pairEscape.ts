@@ -3,6 +3,9 @@ import type { NightshiftCheckRun } from "@t3tools/contracts";
 import { fastestRoute } from "../route.ts";
 import { type KindInput, meetsTarget, TARGET_MISSING, targetText } from "./common.ts";
 
+// n jewels give n × (n − 1) ordered pairs; above this the batch would swamp the run history.
+const MAX_JEWELS = 12;
+
 /**
  * Every ordered pair of jewels: spawn → first → second → van, both pickups included. Five jewels
  * give 20 runs; each run's subject is the first jewel and its variant names the order.
@@ -16,6 +19,9 @@ export function pairEscape({ scene, target, base }: KindInput): NightshiftCheckR
     ...(van ? [] : ["No van in this scene: mark the escape point with the role van"]),
     ...(jewels.length >= 2 ? [] : ["Fewer than two jewels in this scene"]),
     ...(scene.edges.length > 0 ? [] : ["No walkable graph: the scene has no edges to route on"]),
+    ...(jewels.length > MAX_JEWELS
+      ? [`Too many jewels to enumerate pairs (limit ${MAX_JEWELS})`]
+      : []),
   ];
   if (!spawn || !van || missing.length > 0) {
     return [

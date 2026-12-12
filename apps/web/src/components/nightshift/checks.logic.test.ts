@@ -74,6 +74,9 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     memory: [],
     memoryOmitted: 0,
     contextLog: [],
+    changeEvidence: [],
+    evidenceRuns: [],
+    scenes: [],
     ...overrides,
   };
 }

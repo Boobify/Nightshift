@@ -61,6 +61,22 @@ describe("recommend", () => {
     });
   });
 
+  it("keeps a recorded pass when the rule's placeholder is newer, and raises no regression", () => {
+    const pass: NightshiftCheckRun = {
+      ...base.runs[1]!,
+      id: "user-pass",
+      state: "pass",
+      environment: "Studio Play solo",
+      source: "manual-import",
+      recordedBy: "user",
+      finishedAt: "2026-12-12T00:02:00.000Z",
+      noEvidenceAcknowledged: true,
+    };
+    const { recommendations } = recommend({ ...base, runs: [...base.runs, pass, ...checksAt(3)] });
+    expect(recommendations.map((r) => r.key)).not.toContain(ventKey);
+    expect(recommendations.map((r) => r.tier)).not.toContain("regression");
+  });
+
   it("puts data loss first and orders the tiers", () => {
     const moved = Result.getOrThrow(applySceneChange(scene, change)).scene;
     const passed = checksAt(1, moved);
