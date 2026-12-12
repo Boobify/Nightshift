@@ -371,6 +371,7 @@ function EnabledInspector(
               tabIndex={selected ? 0 : -1}
               onClick={() => openTab(tab.id)}
               onKeyDown={onTabKeyDown}
+        data-segmented-tabs
               className={
                 selected
                   ? "-mb-px border-b-2 border-nightshift-select px-2 py-1.5 text-sm font-medium text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"

@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { getThemeColorsForAppearance, type ThemeColorRole } from "../themePalettes.ts";
+import {
+  BUILT_IN_THEMES,
+  getThemeColorsForAppearance,
+  type ThemeColorRole,
+} from "../themePalettes.ts";
 import { NIGHTSHIFT_THEME } from "./theme.ts";
 
 const luminance = (hex: string) => {
@@ -34,6 +38,13 @@ const TEXT_PAIRS: ReadonlyArray<readonly [ThemeColorRole, ThemeColorRole]> = [
 ];
 
 describe("Nightshift theme", () => {
+  it("is the only built-in theme with its own styles, so its Mac feel never reaches another", () => {
+    expect(BUILT_IN_THEMES.filter((theme) => theme.css).map((theme) => theme.id)).toEqual([
+      NIGHTSHIFT_THEME.id,
+    ]);
+    expect(NIGHTSHIFT_THEME.css).not.toMatch(/url\(|@import/);
+  });
+
   it.each(["dark", "light"] as const)("keeps text at 4.5:1 or more in %s", (appearance) => {
     const colors = getThemeColorsForAppearance(NIGHTSHIFT_THEME, appearance)!;
     for (const [text, surface] of TEXT_PAIRS) {

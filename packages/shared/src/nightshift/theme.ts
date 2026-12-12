@@ -130,10 +130,143 @@ const LIGHT: ThemeColors = {
   terminalScrollbarHover: "#b8c0c8",
 };
 
+/*
+ * A calm, macOS-like feel on top of the palette: system type, 13px UI text, rounder corners,
+ * hairlines, translucent chrome, segmented controls and a soft focus halo. The web app adopts this
+ * sheet only while this theme is applied, so every other theme renders exactly as before.
+ * `:root[data-theme-id]` outranks the stock `:root` dark variant, and the sheet orders after it.
+ */
+const MAC_CSS = String.raw`
+:root[data-theme-id] {
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", Inter, system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: calc(1.25 / 0.8125);
+  /* Chips 6px, inputs 8px, cards and popovers 10px; buttons keep --control-radius (8px). */
+  --radius: 10px;
+  --glass-blur: 24px;
+  --glass-saturation: 1.6;
+  --app-scrollbar-thumb: color-mix(in srgb, var(--foreground) 36%, transparent);
+  --app-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 52%, transparent);
+  --ns-segment: var(--card);
+
+  font-variant-numeric: tabular-nums;
+}
+:root.dark[data-theme-id] {
+  --ns-segment: color-mix(in srgb, var(--foreground) 14%, var(--card));
+}
+/* Hairline separators: 1px at low alpha, so they soften over raised surfaces too. */
+:root[data-theme-id]:not([data-theme-id=""]) {
+  --border: color-mix(in srgb, var(--app-theme-text) 11%, transparent);
+}
+:is(h1, h2, h3, [data-slot="empty-title"], [data-slot="dialog-title"]) {
+  letter-spacing: -0.01em;
+}
+
+/* Floating surfaces get a soft layered shadow; flat content keeps none. */
+:is(.dropdown-glass, .dialog-glass):not([data-slot="tooltip-popup"]) {
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 0.12),
+    0 2px 6px -1px rgb(0 0 0 / 0.08),
+    0 16px 36px -12px rgb(0 0 0 / 0.22);
+}
+:root.dark :is(.dropdown-glass, .dialog-glass):not([data-slot="tooltip-popup"]) {
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.08),
+    0 0 0 0.5px rgb(0 0 0 / 0.6),
+    0 2px 6px -1px rgb(0 0 0 / 0.3),
+    0 18px 40px -12px rgb(0 0 0 / 0.6);
+}
+@media (min-width: 640px) {
+  .dialog-glass {
+    border-radius: 12px;
+  }
+}
+
+/* Translucent chrome. The sidebar holds a scrolling list and the panel strip a window-controls
+   region, so neither takes a backdrop blur: over the window background a tint looks the same. */
+[data-app-sidebar] [data-slot="sidebar-inner"] {
+  background-color: color-mix(in srgb, var(--sidebar) 86%, transparent);
+}
+[data-right-panel-tabbar] {
+  background-color: color-mix(in srgb, var(--toolbar-background) 86%, transparent);
+}
+@media (prefers-reduced-transparency: reduce) {
+  [data-app-sidebar] [data-slot="sidebar-inner"] {
+    background-color: var(--sidebar);
+  }
+  [data-right-panel-tabbar] {
+    background-color: var(--toolbar-background);
+  }
+  .dropdown-glass,
+  .dialog-glass {
+    background: var(--popover) !important;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+/* Segmented controls: a recessed track with one raised segment. */
+:is([data-slot="toggle-group"][data-variant="segmented"], [data-segmented-tabs]) {
+  gap: 2px;
+  padding: 2px;
+  border: 0;
+  border-radius: var(--control-radius);
+  background-color: color-mix(in srgb, var(--foreground) 7%, transparent);
+  box-shadow:
+    inset 0 1px 2px rgb(0 0 0 / 0.18),
+    inset 0 0 0 0.5px rgb(0 0 0 / 0.14);
+}
+[data-segmented-tabs] {
+  margin: 8px 12px 4px;
+}
+:is(
+    [data-slot="toggle-group"][data-variant="segmented"] > [data-slot="toggle"],
+    [data-segmented-tabs] > [role="tab"]
+  ) {
+  flex: 1 1 0;
+  margin: 0;
+  border: 0;
+  border-radius: calc(var(--control-radius) - 2px);
+  padding-block: 3px;
+}
+:is(
+    [data-slot="toggle-group"][data-variant="segmented"] > [data-slot="toggle"][data-pressed],
+    [data-segmented-tabs] > [role="tab"][aria-selected="true"]
+  ) {
+  background-color: var(--ns-segment);
+  color: var(--foreground);
+  box-shadow:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.1),
+    0 0 0 0.5px rgb(0 0 0 / 0.16),
+    0 1px 2px rgb(0 0 0 / 0.24);
+}
+
+/* A 3px soft accent halo wherever a control draws a focus ring. */
+:focus-visible {
+  --tw-ring-offset-width: 0px;
+  --tw-ring-offset-shadow: 0 0 #0000;
+  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 3px color-mix(in srgb, var(--ring) 45%, transparent);
+}
+
+/* Short ease-out feedback for hover, press and segment changes only. */
+:is([data-slot="button"], [data-slot="toggle"], [data-segmented-tabs] > [role="tab"]) {
+  transition-property: color, background-color, border-color, box-shadow, scale;
+  transition-duration: 150ms;
+  transition-timing-function: ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  :is([data-slot="button"], [data-slot="toggle"], [data-segmented-tabs] > [role="tab"]) {
+    transition: none;
+  }
+}
+`;
+
 export const NIGHTSHIFT_THEME: ThemeDefinition = {
   id: NIGHTSHIFT_THEME_ID,
   label: "Nightshift",
   appearance: "dark",
   colors: DARK,
   variants: { light: LIGHT },
+  css: MAC_CSS,
 };
