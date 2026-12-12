@@ -29,6 +29,7 @@ export function NightshiftCommandButton({
   commands,
   command,
   prepare,
+  onRun,
   onFailure,
   children,
   ...props
@@ -37,6 +38,8 @@ export function NightshiftCommandButton({
   readonly command: NightshiftCommand;
   /** Completes the command at click time, such as a snooze's end. */
   readonly prepare?: ((command: NightshiftCommand) => NightshiftCommand) | undefined;
+  /** Called as the command is sent. */
+  readonly onRun?: (() => void) | undefined;
   readonly onFailure?: ((error: NightshiftError) => void) | undefined;
 }) {
   const messages = useMessages();
@@ -50,6 +53,7 @@ export function NightshiftCommandButton({
       disabled={commands.pending !== null}
       onClick={() => {
         if (!commands.canWrite) return;
+        onRun?.();
         void commands.run(prepare ? prepare(command) : command).then((error) => {
           if (error) onFailure?.(error);
         });

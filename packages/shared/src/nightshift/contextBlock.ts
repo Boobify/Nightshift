@@ -5,7 +5,15 @@ import type {
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 
-import { point, quote, targetText } from "./fixRequest.ts";
+import {
+  inlineData,
+  point,
+  quote,
+  shortRevision,
+  staleRunLine,
+  targetText,
+  unitsOf,
+} from "./fixRequest.ts";
 
 export type NightshiftContextItem =
   | { readonly kind: "object"; readonly object: NightshiftSceneObject }
@@ -23,7 +31,7 @@ export interface NightshiftContextMeta {
   readonly sample: boolean;
 }
 
-function itemLines(item: NightshiftContextItem) {
+function itemLines(item: NightshiftContextItem, currentRevision: string) {
   switch (item.kind) {
     case "object": {
       const { object } = item;
@@ -37,7 +45,7 @@ function itemLines(item: NightshiftContextItem) {
     }
     case "run": {
       const { run } = item;
-      const units = run.units ?? "";
+      const units = unitsOf(run);
       const value =
         run.value === undefined
           ? "not measured"
@@ -49,7 +57,11 @@ function itemLines(item: NightshiftContextItem) {
         `  value: ${value}`,
         `  method: ${[run.method, run.estimateKind].filter(Boolean).join(", ")}`,
         `  environment: ${quote(run.environment)}`,
-        ...(run.missing.length > 0 ? [`  missing: ${run.missing.map(quote).join(", ")}`] : []),
+        `  measured at scene revision ${shortRevision(run.sceneRevision)}`,
+        ...(run.sceneRevision === currentRevision ? [] : [`  ${staleRunLine(currentRevision)}`]),
+        ...(run.missing.length > 0
+          ? [`  missing: ${run.missing.map((line) => quote(line)).join(", ")}`]
+          : []),
       ];
     }
     case "change": {
@@ -76,9 +88,9 @@ export function composeContextBlock(
     `Nightshift context${meta.sample ? " (SAMPLE DATA: synthetic fixture, not a live build)" : ""}`,
     `Project: ${quote(meta.projectName)}`,
     `Place: ${meta.place === null ? "No Studio place bound" : quote(meta.place)}`,
-    `Scene: ${quote(meta.sceneId)} at revision ${meta.sceneRevision}`,
-    `Time: ${meta.timestamp}`,
-    ...items.flatMap((item) => ["", ...itemLines(item)]),
+    `Scene: ${quote(meta.sceneId)} at revision ${inlineData(meta.sceneRevision, 64)}`,
+    `Time: ${inlineData(meta.timestamp, 64)}`,
+    ...items.flatMap((item) => ["", ...itemLines(item, meta.sceneRevision)]),
   ].join("\n");
   // A fence longer than any backtick run inside, so quoted names cannot close it.
   const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));

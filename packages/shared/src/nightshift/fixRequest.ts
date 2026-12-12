@@ -9,13 +9,32 @@ import type {
 
 import { fastestRoute } from "./route.ts";
 
-// Imported names and ids go in as JSON strings, so they read as data and cannot start a line.
-export const quote = (value: string) => JSON.stringify(value);
+/**
+ * A stored or imported value made safe to put inside one line of text: control characters and
+ * line breaks become spaces and it is capped, so it can never start a line of its own.
+ */
+export const inlineData = (value: string, max = 200) => {
+  const flat = value.replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+
+/** Stored names, ids and texts go in as JSON strings of their inline form, so they read as data. */
+export const quote = (value: string, max?: number) => JSON.stringify(inlineData(value, max));
+
+/** The first 8 characters of a revision, as shown everywhere else. */
+export const shortRevision = (revision: string) => inlineData(revision, 64).slice(0, 8);
+
+/** The line that marks a run measured on a different layout than the current one. */
+export const staleRunLine = (currentRevision: string) =>
+  `STALE: measured before the geometry changed (current revision ${shortRevision(currentRevision)}). Rerun the check before relying on this.`;
 
 export const point = ([x, z]: readonly [number, number]) => `(${x}, ${z})`;
 
 export const targetText = (target: NightshiftCheckTarget, units: string) =>
   `${target.op === ">=" ? "at least" : "at most"} ${target.value} ${units}`.trimEnd();
+
+/** A run's units as plain inline text; units are free text in the record. */
+export const unitsOf = (run: Pick<NightshiftCheckRun, "units">) => inlineData(run.units ?? "", 16);
 
 const objectLine = (label: string, object: NightshiftSceneObject) =>
   `- ${label} ${quote(object.name)} (id ${quote(object.id)}) at ${point(object.position)}`;
@@ -31,7 +50,7 @@ export function composeFixRequest(input: {
   readonly generatedAt: string;
 }) {
   const { scene, run, rule, route } = input;
-  const units = run.units ?? "";
+  const units = unitsOf(run);
   const how = [run.method, run.estimateKind].filter(Boolean).join(", ");
   const measured =
     run.value === undefined
@@ -57,7 +76,7 @@ export function composeFixRequest(input: {
     ...(spawn ? [objectLine("Spawn", spawn)] : ["- No spawn point in the scene"]),
     ...(route
       ? [
-          `- Fastest route: ${route.path.map(quote).join(" -> ")}, ${route.distance.toFixed(1)} studs at ${scene.speed} studs/s`,
+          `- Fastest route: ${route.path.map((id) => quote(id)).join(" -> ")}, ${route.distance.toFixed(1)} studs at ${scene.speed} studs/s`,
           ...route.path.slice(1, -1).flatMap((id) => {
             const object = byId.get(id);
             return object ? [objectLine(`On the route: ${object.role}`, object)] : [];
@@ -72,11 +91,15 @@ export function composeFixRequest(input: {
     `Goal: ${quote(rule.designGoal.text)}. Measured: ${measured}${target}.`,
     "",
     "Current evidence",
-    `- Run: ${run.id}`,
+    `- Run: ${quote(run.id)} (rule ${quote(run.ruleId)})`,
     `- Environment: ${quote(run.environment)}`,
-    `- Measured at: ${run.finishedAt}`,
-    `- Scene: ${quote(scene.id)} at revision ${input.sceneRevision}`,
-    `- Project: ${quote(input.project.name)}, request written ${input.generatedAt}`,
+    `- Measured at: ${inlineData(run.finishedAt, 64)}`,
+    `- Measured at scene revision ${shortRevision(run.sceneRevision)}`,
+    ...(run.sceneRevision === input.sceneRevision
+      ? []
+      : [`- ${staleRunLine(input.sceneRevision)}`]),
+    `- Scene: ${quote(scene.id)} (${quote(scene.venue)}), current revision ${shortRevision(input.sceneRevision)}`,
+    `- Project: ${quote(input.project.name)}, request written ${inlineData(input.generatedAt, 64)}`,
     ...(scene.sample || run.sample ? ["- SAMPLE: synthetic fixture data, not a live build."] : []),
     "",
     "Relevant geometry (positions in studs, X then Z)",

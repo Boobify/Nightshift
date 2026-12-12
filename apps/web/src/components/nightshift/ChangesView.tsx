@@ -62,6 +62,7 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
   const diff =
     consequence?.kind === "moves" ? sceneSourceDiff(consequence.before, consequence.after) : [];
   const comparison = changeComparison(record, state.runs);
+  const clearError = () => setError(null);
   const onFailure = (failure: { readonly reason: string; readonly detail: string }) => {
     if (failure.reason === "stale-change") setError(failure.detail);
   };
@@ -185,6 +186,7 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
             <NightshiftCommandButton
               size="sm"
               commands={commands}
+              onRun={clearError}
               onFailure={onFailure}
               command={{
                 type: "applyChange",
@@ -214,6 +216,7 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
             <NightshiftCommandButton
               size="sm"
               commands={commands}
+              onRun={clearError}
               command={{ type: "runChecks", projectId }}
             >
               <T>Rerun checks</T>
@@ -222,6 +225,7 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
               size="sm"
               variant="outline"
               commands={commands}
+              onRun={clearError}
               onFailure={onFailure}
               command={{ type: "revertChange", projectId, changeId: change.id }}
             >

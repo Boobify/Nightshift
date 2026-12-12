@@ -3,6 +3,7 @@ import {
   EnvironmentId,
   NIGHTSHIFT_SCHEMA_VERSION,
   type NightshiftChangeRecord,
+  NightshiftError,
   type NightshiftCheckRun,
   NightshiftProjectState,
   type NightshiftScene,
@@ -15,10 +16,12 @@ import { sceneFromFixture, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as Result from "effect/Result";
 import * as Schema from "effect/Schema";
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { ChangesView } from "./ChangesView";
+import type { NightshiftCommands } from "./NightshiftCommandButton";
 
 const NOW = "2026-01-01T00:00:00.000Z";
 const decodeState = Schema.decodeSync(NightshiftProjectState);
@@ -62,7 +65,15 @@ function stateWith(
   return state;
 }
 
-const renderView = (state: ReturnType<typeof stateWith>) => {
+const renderView = (
+  state: ReturnType<typeof stateWith>,
+  commands: NightshiftCommands = {
+    canWrite: true,
+    pending: null,
+    run: async () => null,
+    refresh: () => {},
+  },
+) => {
   const threadRef = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("changes"));
   return render(
     <ChangesView
@@ -72,7 +83,7 @@ const renderView = (state: ReturnType<typeof stateWith>) => {
       threadRef={threadRef}
       visible
       composerDraftTarget={threadRef}
-      commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
+      commands={commands}
       openTab={() => {}}
     />,
   );
@@ -93,6 +104,42 @@ describe("ChangesView", () => {
         )
         .toBeVisible();
       await expect.element(screen.getByRole("button", { name: "Apply to sample" })).toBeEnabled();
+    }
+    {
+      const stale = new NightshiftError({ reason: "stale-change", detail: "The scene moved on." });
+      const run = vi
+        .fn<NightshiftCommands["run"]>()
+        .mockResolvedValueOnce(stale)
+        .mockResolvedValueOnce(stale)
+        .mockResolvedValue(null);
+      const refresh = vi.fn();
+      const state = stateWith(scene, [{ change, status: "proposed" }], before);
+      await using screen = await renderView(state, {
+        canWrite: true,
+        pending: null,
+        run,
+        refresh,
+      });
+      const apply = screen.getByRole("button", { name: "Apply to sample" });
+      const inline = screen.getByText("The scene moved on.");
+
+      await userEvent.click(apply);
+      expect(run).toHaveBeenLastCalledWith({
+        type: "applyChange",
+        projectId: ProjectId.make("project"),
+        changeId: change.id,
+        expectedRevision: state.sceneRevision,
+      });
+      await expect.element(inline).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: "Refresh" }));
+      expect(refresh).toHaveBeenCalledOnce();
+      await expect.element(inline).not.toBeInTheDocument();
+
+      await userEvent.click(apply);
+      await expect.element(inline).toBeVisible();
+      await userEvent.click(apply);
+      await expect.element(inline).not.toBeInTheDocument();
+      expect(run).toHaveBeenCalledTimes(3);
     }
     {
       const after = measure(moved, "2026-01-01T00:02:00.000Z");

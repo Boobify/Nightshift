@@ -23736,5 +23736,14 @@
   "e01709f98207a09e": "Why not add a long wait? It would reach the number without adding a decision: the timer gets padded, and the thief and the guard both feel it as dead time.",
   "206362f46b8e15a5": "The plan is not on screen.",
   "ff9cfa8ce26ecd09": "This browser cannot draw the plan.",
-  "5c60f8832f8e6f6c": "The plan could not be encoded as a PNG."
+  "5c60f8832f8e6f6c": "The plan could not be encoded as a PNG.",
+  "d06e0d0357323629": "The plan is not on screen. Open the map and try again.",
+  "5108cdb9ea5d1046": [
+    "Stale: this run was measured at scene revision",
+    " ",
+    { "i": 1, "v": "v" },
+    ", before the geometry changed (current revision ",
+    { "i": 2, "v": "v" },
+    "). Rerun the check before relying on it."
+  ]
 }

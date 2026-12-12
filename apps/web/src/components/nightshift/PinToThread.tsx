@@ -158,7 +158,15 @@ export function PinPlanScreenshot(props: {
   const [busy, setBusy] = useState(false);
   const pin = async () => {
     const svg = props.plan.current;
-    if (!svg || busy) return;
+    if (busy) return;
+    if (!svg) {
+      toastManager.add({
+        type: "error",
+        title: m(msg("The plan could not be attached")),
+        description: m(msg("The plan is not on screen. Open the map and try again.")),
+      });
+      return;
+    }
     setBusy(true);
     const failure = await rasterisePlan(svg)
       .then((file) => attachImageToComposer(props.composerDraftTarget, file))

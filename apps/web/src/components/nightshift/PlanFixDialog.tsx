@@ -1,11 +1,12 @@
 import type { NightshiftRecommendation } from "@t3tools/contracts";
 import { composeFixRequest } from "@t3tools/shared/nightshift/fixRequest";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
-import { T } from "gt-react";
+import { T, Var } from "gt-react";
 import { useId, useRef, useState } from "react";
 
 import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { dispatchSnapShotComposerFocus } from "../../lib/desktopSnapShot";
+import { Alert, AlertDescription } from "../ui/alert";
 import { Button } from "../ui/button";
 import {
   Dialog,
@@ -28,7 +29,7 @@ function initialRequest(state: NightshiftEnabledState, recommendation: Nightshif
   const rule = run && state.rules.find((candidate) => candidate.id === run.ruleId);
   if (!scene || sceneRevision === null || !run || !rule) return null;
   const spawn = scene.objects.find((o) => o.role === "spawn");
-  return composeFixRequest({
+  const text = composeFixRequest({
     project: state.project,
     scene,
     sceneRevision,
@@ -37,6 +38,12 @@ function initialRequest(state: NightshiftEnabledState, recommendation: Nightshif
     route: spawn && run.subjectId ? fastestRoute(scene, spawn.id, run.subjectId) : null,
     generatedAt: new Date().toISOString(),
   });
+  // A run from an older layout is not a measurement of the current one.
+  const stale =
+    run.sceneRevision === sceneRevision
+      ? null
+      : { measured: run.sceneRevision.slice(0, 8), current: sceneRevision.slice(0, 8) };
+  return { text, stale };
 }
 
 /** Turns a finding into an editable request in the composer. It never sends anything. */
@@ -84,7 +91,7 @@ function PlanFixBody(props: {
 }) {
   const id = useId();
   const [initial] = useState(() => initialRequest(props.state, props.recommendation));
-  const [text, setText] = useState(initial ?? "");
+  const [text, setText] = useState(initial?.text ?? "");
   return (
     <>
       <DialogHeader>
@@ -105,6 +112,18 @@ function PlanFixBody(props: {
           </p>
         ) : (
           <div className="flex flex-col gap-2">
+            {initial.stale ? (
+              <Alert variant="warning" size="compact">
+                <AlertDescription>
+                  <T>
+                    Stale: this run was measured at scene revision{" "}
+                    <Var>{initial.stale.measured}</Var>, before the geometry changed (current
+                    revision <Var>{initial.stale.current}</Var>). Rerun the check before relying on
+                    it.
+                  </T>
+                </AlertDescription>
+              </Alert>
+            ) : null}
             <Label htmlFor={`${id}-request`}>
               <T>Request</T>
             </Label>
