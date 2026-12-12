@@ -47,6 +47,7 @@ import {
   WriteScopeMenuNote,
 } from "./NightshiftCommandButton";
 import { ChangesView } from "./ChangesView";
+import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
@@ -138,7 +139,7 @@ export function NightshiftPanel(props: {
   // Two clicks can land before a render.
   const inFlight = useRef(false);
 
-  const run = async (command: NightshiftCommand) => {
+  const run: NightshiftCommands["run"] = async (command, onSuccess) => {
     if (inFlight.current) return null;
     inFlight.current = true;
     setPending(command);
@@ -146,6 +147,7 @@ export function NightshiftPanel(props: {
       inFlight.current = false;
       setPending(null);
     });
+    if (result._tag === "Success") onSuccess?.(result.value);
     if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
     const error = squashAtomCommandFailure(result);
     toastManager.add(
@@ -262,6 +264,7 @@ function EnabledInspector(
     (store) => selectThreadRightPanelState(store.byThreadKey, threadRef).maximized === true,
   );
   const baseId = useId();
+  const [importing, setImporting] = useState(false);
   const tabRefs = useRef(new Map<NightshiftTab, HTMLButtonElement>());
   const active = TABS.find((tab) => tab.id === view.tab) ?? TABS[0]!;
   const openTab: NightshiftTabProps["openTab"] = (tab, selection) =>
@@ -342,6 +345,11 @@ function EnabledInspector(
           </MenuTrigger>
           <MenuPopup align="end">
             <WriteScopeMenuNote commands={commands} />
+            <ImportExportMenuItems
+              commands={commands}
+              projectId={props.projectId}
+              onImport={() => setImporting(true)}
+            />
             <MenuItem
               variant="destructive"
               disabled={!commands.canWrite || commands.pending !== null}
@@ -352,6 +360,13 @@ function EnabledInspector(
           </MenuPopup>
         </Menu>
       </header>
+      <StudioLeaseBanner state={state} commands={commands} projectId={props.projectId} />
+      <ImportSceneDialog
+        open={importing}
+        commands={commands}
+        projectId={props.projectId}
+        onClose={() => setImporting(false)}
+      />
       <StaleStateBanner error={props.error} />
       <div
         role="tablist"

@@ -1,4 +1,8 @@
-import type { NightshiftCommand, NightshiftError } from "@t3tools/contracts";
+import type {
+  NightshiftCommand,
+  NightshiftCommandResult,
+  NightshiftError,
+} from "@t3tools/contracts";
 import { useMessages } from "gt-react";
 import type { ComponentProps } from "react";
 
@@ -14,8 +18,14 @@ export interface NightshiftCommands {
   readonly canStartStudio: boolean;
   /** The command in flight; every command control waits for it. */
   readonly pending: NightshiftCommand | null;
-  /** Resolves to the server's error when the command failed, after it has been shown as a toast. */
-  readonly run: (command: NightshiftCommand) => Promise<NightshiftError | null>;
+  /**
+   * Resolves to the server's error when the command failed, after it has been shown as a toast.
+   * `onSuccess` gets the server's result, such as an export's path.
+   */
+  readonly run: (
+    command: NightshiftCommand,
+    onSuccess?: (result: NightshiftCommandResult) => void,
+  ) => Promise<NightshiftError | null>;
   /** Reads the project state again. */
   readonly refresh: () => void;
 }
@@ -33,6 +43,7 @@ export function NightshiftCommandButton({
   prepare,
   onRun,
   onFailure,
+  onSuccess,
   children,
   ...props
 }: Omit<ComponentProps<typeof Button>, "onClick" | "disabled"> & {
@@ -43,6 +54,7 @@ export function NightshiftCommandButton({
   /** Called as the command is sent. */
   readonly onRun?: (() => void) | undefined;
   readonly onFailure?: ((error: NightshiftError) => void) | undefined;
+  readonly onSuccess?: ((result: NightshiftCommandResult) => void) | undefined;
 }) {
   const messages = useMessages();
   const running = isPendingCommand(commands, command);
@@ -61,7 +73,8 @@ export function NightshiftCommandButton({
       onClick={() => {
         if (denied !== null) return;
         onRun?.();
-        void commands.run(prepare ? prepare(command) : command).then((error) => {
+        const sent = prepare ? prepare(command) : command;
+        void (onSuccess ? commands.run(sent, onSuccess) : commands.run(sent)).then((error) => {
           if (error) onFailure?.(error);
         });
       }}

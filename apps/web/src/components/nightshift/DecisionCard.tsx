@@ -35,6 +35,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 type ActionContext = Pick<NightshiftTabProps, "projectId" | "openTab"> & {
   /** Opens the editable fix request for a finding. */
   readonly onPlanFix: (recommendation: NightshiftRecommendation) => void;
+  /** Opens the editable scoped-task draft for a recommendation. */
+  readonly onTurnIntoTask: (recommendation: NightshiftRecommendation) => void;
 };
 
 /** Runs a command directly, or opens the view where the user acts on it. */
@@ -46,7 +48,12 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
       : action.kind === "load-sample"
         ? { type: "loadSample", projectId: context.projectId }
         : null;
-  const tab = action.kind === "record-observation" ? "map" : "changes";
+  const tab =
+    action.kind === "record-observation"
+      ? "map"
+      : action.kind === "open-studio"
+        ? "studio"
+        : "changes";
   return {
     command,
     open: () =>
@@ -173,6 +180,9 @@ export function DecisionCard(
         <Button size="sm" variant="outline" onClick={() => showOnMap(recommendation, props)}>
           <T>Show on map</T>
         </Button>
+        <Button size="sm" variant="outline" onClick={() => props.onTurnIntoTask(recommendation)}>
+          <T>Turn into a task</T>
+        </Button>
         <NightshiftCommandButton
           size="sm"
           variant="ghost"
@@ -275,6 +285,9 @@ export function UpNextItem(
           </MenuItem>
           <MenuItem onClick={() => showOnMap(recommendation, props)}>
             <T>Show on map</T>
+          </MenuItem>
+          <MenuItem onClick={() => props.onTurnIntoTask(recommendation)}>
+            <T>Turn into a task</T>
           </MenuItem>
           <MenuItem
             disabled={writeBlocked}

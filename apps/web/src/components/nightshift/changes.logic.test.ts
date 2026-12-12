@@ -47,8 +47,8 @@ describe("changeComparison", () => {
     expect(jewel.verdict).toBe("improved");
     expect(result.unrelated).toEqual([]);
     expect(result.stillMissing.map((run) => run.ruleId)).toEqual([
-      "zoo:vent-continuity",
-      "zoo:guard-sightline",
+      "vent-continuity",
+      "guard-sightline",
     ]);
   });
 });

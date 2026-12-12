@@ -87,6 +87,7 @@ export const ACTION_LABELS = {
   "record-observation": msg("Record this observation"),
   "load-sample": msg("Load the sample"),
   "review-change": msg("Review the change"),
+  "open-studio": msg("Open the Studio tab"),
 } satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
 
 /** How a result was obtained, such as "Simulated · navigable estimate". */

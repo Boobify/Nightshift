@@ -13,6 +13,7 @@ import { NightshiftCommandButton } from "./NightshiftCommandButton";
 import { FOCUS_LABELS, WRITE_SCOPE_REASON } from "./nightshiftLabels";
 import { PinToThread } from "./PinToThread";
 import { PlanFixDialog } from "./PlanFixDialog";
+import { ScopedTaskDialog } from "./ScopedTaskDialog";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { STUDIO_STATUS_LABELS } from "./StudioView";
 import { useNightshiftPanelStore } from "./nightshiftPanelStore";
@@ -38,6 +39,7 @@ export function TodayView(props: NightshiftTabProps) {
   const { state, commands, projectId, projectKey } = props;
   const [showHidden, setShowHidden] = useState(false);
   const [planFor, setPlanFor] = useState<NightshiftRecommendation | null>(null);
+  const [taskFor, setTaskFor] = useState<NightshiftRecommendation | null>(null);
   const lastSeen = useNightshiftPanelStore(
     (store) => store.lastSeenByProjectKey[projectKey] ?? null,
   );
@@ -122,6 +124,7 @@ export function TodayView(props: NightshiftTabProps) {
           projectId={projectId}
           openTab={props.openTab}
           onPlanFix={setPlanFor}
+          onTurnIntoTask={setTaskFor}
           commands={commands}
         />
       ) : (
@@ -148,6 +151,7 @@ export function TodayView(props: NightshiftTabProps) {
                   projectId={projectId}
                   openTab={props.openTab}
                   onPlanFix={setPlanFor}
+                  onTurnIntoTask={setTaskFor}
                   commands={commands}
                 />
               ))}
@@ -262,6 +266,13 @@ export function TodayView(props: NightshiftTabProps) {
         recommendation={planFor}
         composerDraftTarget={props.composerDraftTarget}
         onClose={() => setPlanFor(null)}
+      />
+      <ScopedTaskDialog
+        state={state}
+        recommendation={taskFor}
+        projectRef={{ environmentId: props.threadRef.environmentId, projectId }}
+        composerDraftTarget={props.composerDraftTarget}
+        onClose={() => setTaskFor(null)}
       />
     </div>
   );

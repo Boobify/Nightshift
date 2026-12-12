@@ -89,6 +89,7 @@ function sampleState(): NightshiftProjectState {
       })),
       liveVerified: false,
     },
+    lease: null,
   };
 }
 

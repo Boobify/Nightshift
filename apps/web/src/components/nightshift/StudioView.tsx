@@ -311,6 +311,38 @@ export function StudioView(props: NightshiftTabProps) {
         )}
       </Section>
 
+      <Section title={<T>Studio writes</T>}>
+        <p className="text-xs text-muted-foreground">
+          <T>
+            One thread at a time may change the place. Agents are asked to hold this before changing
+            the place; Nightshift cannot stop a tool call that does not.
+          </T>
+        </p>
+        {state.lease ? (
+          <p className="text-sm text-foreground">
+            <T>
+              Held by <Var>{state.lease.threadTitle}</Var>
+            </T>
+          </p>
+        ) : (
+          <div>
+            <NightshiftCommandButton
+              size="xs"
+              variant="outline"
+              commands={commands}
+              command={{
+                type: "studioLease",
+                projectId,
+                action: "acquire",
+                threadId: props.threadRef.threadId,
+              }}
+            >
+              <T>Hold for this thread</T>
+            </NightshiftCommandButton>
+          </div>
+        )}
+      </Section>
+
       <Section title={<T>Capture</T>}>
         <p className="text-xs text-muted-foreground">
           {view === "Edit" ? (
