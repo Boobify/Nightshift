@@ -188,6 +188,7 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
       // Each drives the running Studio program.
       { type: "bindStudio", projectId, studioId: "s-1" },
       { type: "captureScene", projectId },
+      { type: "captureViews", projectId },
       { type: "refreshStudios", projectId },
       // Reads a file anywhere on the host, not just the project's.
       {

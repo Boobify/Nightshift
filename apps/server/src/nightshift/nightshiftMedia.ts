@@ -57,6 +57,7 @@ const IGNORED_FOLDERS = [
   "context-log.json",
   "playtests/*.log.jsonl",
   "scenes/history/",
+  "scenes/*/views/",
   "runs/index.json",
 ];
 

@@ -27,6 +27,7 @@ import { CONSOLE_TOOL, STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabil
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 import type { NightshiftRoleMapping } from "./studioScene.ts";
+import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
 
 const StudioCommand = Schema.Struct({
   command: Schema.String.check(Schema.isNonEmpty()),
@@ -100,6 +101,11 @@ export class NightshiftStudio extends Context.Service<
         readonly mapping: NightshiftRoleMapping;
       },
     ) => Effect.Effect<NightshiftScene, NightshiftError>;
+    /** Pictures of the bound place in Edit mode, from the cameras `plan` places; nothing is stored. */
+    readonly captureViews: (
+      binding: NightshiftStudioBinding,
+      plan: ViewPlan,
+    ) => Effect.Effect<Effect.Success<ReturnType<typeof captureStudioViews>>, NightshiftError>;
     /**
      * The bound session's console as text, with the side its lines are guessed to be from.
      * `verify` re-lists the sessions first; otherwise the binding is checked against the last list.
@@ -186,13 +192,16 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     yield* changed;
   });
 
-  // Calls an allowlisted tool for its text; a lost connection is dropped with its reason.
+  // Calls an allowlisted tool for its text, or its image's base64 data; a lost connection is
+  // dropped with its reason.
   const callText = Effect.fn("NightshiftStudio.callText")(function* (
     tool: string,
     args: Record<string, unknown>,
+    image = false,
   ) {
     const current = yield* requireLive;
-    const reply = yield* current.connection.callTool(tool, args).pipe(
+    const call = image ? current.connection.callImage : current.connection.callTool;
+    const reply = yield* call(tool, args).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           if (error.kind === "timeout" || error.kind === "exit") {
@@ -349,6 +358,23 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       ),
     );
 
+  const captureViews: NightshiftStudio["Service"]["captureViews"] = (binding, plan) =>
+    lock.withPermits(1)(
+      captureStudioViews(
+        {
+          callText,
+          callJson,
+          callImage: (tool, args) =>
+            callText(tool, args, true).pipe(Effect.tap(() => verified(tool))),
+          hasTool: (tool) => live?.connection.tools.includes(tool) === true,
+          checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
+          isConnected: () => live !== undefined,
+          onTimeout: drop,
+        },
+        plan,
+      ),
+    );
+
   const consoleOutput: NightshiftStudio["Service"]["consoleOutput"] = (binding, options) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
@@ -389,6 +415,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     refresh: lock.withPermits(1)(Effect.asVoid(listStudios)),
     session,
     capture,
+    captureViews,
     consoleOutput,
   });
 });
