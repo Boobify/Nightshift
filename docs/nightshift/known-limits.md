@@ -4,7 +4,7 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 
 ## Studio
 
-- **Real-place writes are not implemented, by design.** Nightshift only reads from Studio. "Apply" in the Changes tab works only on sample (fixture) scenes.
+- **Real-place writes are not implemented, by design.** Nightshift only reads your game place; it generates only in a place you mark as the sandbox. "Apply" in the Changes tab works only on sample (fixture) scenes.
 - **Live verification is partial.** Verified live, read-only, against the real Studio MCP server: connect, list sessions, bind, capture from the Server data model of a place in Play mode, and disconnect ending the whole process tree. That capture matched 0 gameplay objects. Not exercised live: a capture of a populated place in Edit mode, console capture during a playtest (`get_console_output`'s reply format is assumed), and an agent capturing and submitting a scene with `nightshift_submit`.
 - **Capture views is not verified live.** It ran only against the test stand-in. The marks over the pictures are computed from the camera Nightshift asked for (pinhole model, vertical field of view, Roblox camera axes), not read from Studio, and have not been compared with real pictures; they assume Studio's capture camera uses `Workspace.Camera`'s field of view (70° when that cannot be read) and the full picture is the viewport. Pictures are taken only in Edit mode. An object with no captured elevation is marked at height 0. The labels use the scene's positions, so a place changed in Studio since the scene was captured shows marks in the old places. A picture over 1.5 MiB is refused.
 - Captures have no walkable graph: route times are straight-line lower bounds, which can fail a target but never pass it.
@@ -12,6 +12,19 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 - The Studio write lease is advisory; Nightshift cannot enforce it on an agent.
 - Connecting, binding, capturing and refreshing sessions need the connection's terminal permission; a client without it can still disconnect and unbind. A playtest started by such a client does not read Studio's console and says so in its log.
 - The session list is refreshed on connect, refresh, bind and capture only.
+
+## Models and the sandbox
+
+- **Not verified against real Studio generation.** Every generation, poll and picture ran only against the test stand-in; the controller has not yet run one with the real Studio MCP server.
+- **Reply formats are assumed.** Roblox does not document what `generate_procedural_model`, `generate_mesh`, `generate_texture` and `wait_job_finished` answer. Nightshift reads a job id (`jobId` in JSON or `job id: …` in text), a status (`Completed`, `Failed`, `Cancelled`, `Running`, or a `status` field) and exactly one `Workspace.…` instance path. Anything else makes the version `unknown`; two paths in one reply give no path.
+- Pictures need `inspect_instance` to report a position and a `Size` (or `ExtentsSize`); a `Model` that reports only its pivot gets "No pictures". The capture camera's field of view is assumed as for Capture views.
+- A re-texture version has an instance path only if Studio's reply names one; Nightshift does not assume it kept the source's path, so it may have no pictures.
+- No reference images yet: `hintImage` and `attachedImageUri` are never sent.
+- No "send to game": copy a model from the sandbox into your game in Studio yourself. Nightshift never saves the sandbox place.
+- Attribute edits on a procedural model are regenerate-only: a change makes a new version from the composed prompt; tuning a `ProceduralModel`'s attributes is done in Studio.
+- The daily cap counts per project in UTC days; the two-job limit is per server process. A server restart cannot resume a job: it shows as interrupted, and the model may still appear in the sandbox.
+- The library shows the newest 50 models and each model's newest 20 versions.
+- The sandbox-or-game comparison is deliberately broad (same session, place id, file or name, ignoring case), so a scratch place named like your game is refused; rename or save it under another name.
 
 ## Scenes
 

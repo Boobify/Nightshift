@@ -1,6 +1,6 @@
 # Roblox Studio
 
-Nightshift talks to Roblox Studio through Studio's own MCP server, and only to read. It never edits, saves or plays a place. Anything beyond reading is left to a coding agent you ask, or to you, and its result comes back into Nightshift as data.
+Nightshift talks to Roblox Studio through Studio's own MCP server. It only reads your game place: it never edits, saves or plays it. The one exception is generating models in a scratch place you mark as the sandbox (see [Writes, only in the sandbox](#writes-only-in-the-sandbox)). Anything else is left to a coding agent you ask, or to you, and its result comes back into Nightshift as data.
 
 ## Connecting
 
@@ -29,7 +29,20 @@ These are the only Studio tools Nightshift itself will call (`STUDIO_READ_TOOLS`
 
 `screen_capture` sets Studio's temporary capture camera for each picture and returns the image; Nightshift sends no edit, and nothing in the place is changed. It is the one listed tool that moves something in Studio: that temporary camera.
 
-Nightshift will never call a tool that edits, saves, plays, runs Luau, uploads, inserts assets, or generates content, even when the Studio MCP server offers one. Those appear in the capability table as "agent" rows.
+Nightshift will never call a tool that edits, saves, plays, runs Luau, uploads or inserts assets, even when the Studio MCP server offers one, and generates content only through the separate sandbox list below. Those appear in the capability table as "agent" rows.
+
+## Writes, only in the sandbox
+
+A second, separate list (`STUDIO_SANDBOX_WRITE_TOOLS`) holds the only tools that write. They are sent through their own call path, so none of them can be called as a read, and no read tool can be called as a write:
+
+| Tool                        | Used for                                                     |
+| --------------------------- | ------------------------------------------------------------ |
+| `generate_procedural_model` | A new or changed procedural model, always with `async: true` |
+| `generate_mesh`             | A new or changed textured mesh, always with `async: true`    |
+| `generate_texture`          | Re-texturing a mesh version in place                         |
+| `wait_job_finished`         | Asking about a generation job, waiting at most 5 seconds     |
+
+Before each of these calls the server lists the sessions again and refuses unless the target session is the project's designated sandbox, still has the same place open, is in Edit mode, and is not the bound game place (compared by session, place id, file or name, ignoring case). It refuses too when the list cannot be read. Never `execute_luau`, `multi_edit`, `insert_asset`, `generate_scene`, `open_place`, `save_place`, `open_cloud_invoke` or `start_stop_play`. Every attempt, sent or refused, is a line in `.nightshift/sandbox-log.jsonl`. Pictures of generated models use the read tools `inspect_instance` and `screen_capture`, on the sandbox session only. How to mark a sandbox and use it: [models.md](./models.md).
 
 ## Script search for launch checks
 
@@ -132,7 +145,7 @@ The lease is advisory: Nightshift makes no Studio writes, so it cannot enforce i
 
 ## Known gaps
 
-- Real-place writes are not implemented, by design. "Apply" in the Changes tab works only on sample (fixture) scenes; other scenes say why it is unavailable.
+- Writes to the game place are not implemented, by design; generation happens only in a marked sandbox place ([models.md](./models.md)). "Apply" in the Changes tab works only on sample (fixture) scenes; other scenes say why it is unavailable.
 - The live check was read-only against one session in Play mode: connect, list sessions, bind ("Verified: the same place is open"), capture from the Server data model, disconnect. That capture matched 0 gameplay objects because the Play-mode `Workspace` held only `Camera` and `Terrain` at that moment; a capture of a populated Edit place has not been exercised live.
 - The console reply format of `get_console_output` and the server/client side of each line are assumptions; sides are inferred and labelled as such. Not verified live.
 - Capture views has run only against a test stand-in; the live reply shape (a JPEG image) comes from a read-only check by hand, and label positions have not been compared with real pictures.
