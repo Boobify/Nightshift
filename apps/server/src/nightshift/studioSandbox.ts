@@ -28,7 +28,7 @@ export const asBinding = (sandbox: NightshiftSandbox): NightshiftStudioBinding =
   boundAt: sandbox.designatedAt,
 });
 
-export const SAME_AS_GAME =
+const SAME_AS_GAME =
   "The sandbox is the same place as the bound game. Nightshift does not write to your game: mark a scratch place as the sandbox.";
 
 /**
@@ -96,7 +96,7 @@ export const boundsOf = (properties: Record<string, unknown>) => {
 };
 
 /** The four corner cameras around a box, from the map's own camera plan. */
-export const modelViewPlan =
+const modelViewPlan =
   (bounds: { readonly center: Vec3; readonly size: Vec3 }): ViewPlan =>
   (fieldOfView) => {
     const [x, y, z] = bounds.center;
