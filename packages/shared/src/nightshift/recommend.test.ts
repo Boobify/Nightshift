@@ -296,6 +296,32 @@ describe("recommend", () => {
     ).toBeLessThanOrEqual(4000);
   });
 
+  it("opens the playtest a failed assertion came from, as a regression after a pass", () => {
+    const vent = base.runs.find((run) => run.ruleId === rules[1]!.id)!;
+    const manual = (id: string, state: "pass" | "fail", minute: number): NightshiftCheckRun => ({
+      ...vent,
+      id,
+      state,
+      method: "manual",
+      finishedAt: `2026-12-12T00:${minute}:00.000Z`,
+      evidence: [{ kind: "playtest", ref: `playtest-${id}` }],
+    });
+    const failed = recommend({ ...base, runs: [...base.runs, manual("f1", "fail", 30)] });
+    expect(failed.recommendations.find((r) => r.key === ventKey)).toMatchObject({
+      tier: "goal-blocker",
+      action: { kind: "open-playtest", playtestId: "playtest-f1" },
+    });
+    const regressed = recommend({
+      ...base,
+      runs: [...base.runs, manual("p1", "pass", 20), manual("f2", "fail", 30)],
+    });
+    expect(regressed.recommendations.find((r) => r.key === ventKey)).toMatchObject({
+      tier: "regression",
+      runIds: ["f2", "p1"],
+      action: { kind: "open-playtest", playtestId: "playtest-f2" },
+    });
+  });
+
   it("asks for a target when a rule has none, instead of a verdict", () => {
     const untargeted = defaultRules();
     let n = 0;

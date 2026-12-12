@@ -233,7 +233,7 @@ export const NightshiftEnvironmentDetail = Schema.Struct({
 export type NightshiftEnvironmentDetail = typeof NightshiftEnvironmentDetail.Type;
 
 export const NightshiftEvidence = Schema.Struct({
-  kind: Schema.Literals(["media", "note", "run", "thread"]),
+  kind: Schema.Literals(["media", "note", "run", "thread", "playtest"]),
   ref: Text,
 });
 export type NightshiftEvidence = typeof NightshiftEvidence.Type;
@@ -391,6 +391,8 @@ export const NightshiftStudioState = Schema.Struct({
   capabilities: Schema.Array(NightshiftCapabilityRow).check(Schema.isMaxLength(MAX_LINES)),
   liveVerified: Schema.Boolean,
   liveVerifiedAt: Schema.optionalKey(IsoDateTime),
+  // The connected server lists a console-output read tool, so playtests can capture it natively.
+  consoleCapture: Schema.optionalKey(Schema.Boolean),
 });
 export type NightshiftStudioState = typeof NightshiftStudioState.Type;
 
@@ -464,10 +466,12 @@ export const NightshiftRecommendation = Schema.Struct({
       "review-change",
       "open-studio",
       "set-target",
+      "open-playtest",
     ]),
     ruleId: Schema.optionalKey(Id),
     subjectId: Schema.optionalKey(Id),
     changeId: Schema.optionalKey(Id),
+    playtestId: Schema.optionalKey(Id),
   }),
   override: Schema.optionalKey(Schema.Literal("pinned")),
 });
@@ -522,6 +526,151 @@ export const NightshiftBaseline = Schema.Struct({
 });
 export type NightshiftBaseline = typeof NightshiftBaseline.Type;
 
+const MAX_PLAYTEST_LINES = 200;
+const MAX_PLAYTEST_LOG_CHARS = 1_000_000;
+const PlaytestLines = Schema.Array(Text).check(Schema.isMaxLength(MAX_PLAYTEST_LINES));
+
+/** A reusable playtest: what to set up, what to do, and what must hold. */
+export const NightshiftScenario = Schema.Struct({
+  id: Id,
+  name: Name.check(Schema.isNonEmpty()),
+  venue: Name,
+  role: Schema.Literals(["thief", "guard"]),
+  seed: Schema.optionalKey(Name),
+  device: Schema.optionalKey(Name),
+  network: Schema.optionalKey(Name),
+  startConditions: PlaytestLines,
+  steps: Schema.Array(
+    Schema.Struct({
+      id: Id,
+      instruction: Text.check(Schema.isNonEmpty()),
+      expected: Schema.optionalKey(Text),
+    }),
+  ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
+  stopConditions: PlaytestLines,
+  assertions: Schema.Array(
+    Schema.Struct({
+      id: Id,
+      text: Text.check(Schema.isNonEmpty()),
+      ruleId: Schema.optionalKey(Id),
+    }),
+  ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
+});
+export type NightshiftScenario = typeof NightshiftScenario.Type;
+
+export const NightshiftPlaytestStatus = Schema.Literals([
+  "running",
+  "passed",
+  "failed",
+  "cancelled",
+  "incomplete",
+]);
+export type NightshiftPlaytestStatus = typeof NightshiftPlaytestStatus.Type;
+
+const Note = Schema.optionalKey(Text);
+
+/** One session of a scenario. It keeps its own copy of the scenario as it was played. */
+export const NightshiftPlaytest = Schema.Struct({
+  id: Id,
+  scenario: NightshiftScenario,
+  sceneId: Schema.NullOr(Id),
+  sceneRevision: Schema.NullOr(Id),
+  environmentDetail: NightshiftEnvironmentDetail,
+  status: NightshiftPlaytestStatus,
+  startedAt: IsoDateTime,
+  finishedAt: Schema.optionalKey(IsoDateTime),
+  steps: Schema.Array(
+    Schema.Struct({
+      stepId: Id,
+      outcome: Schema.Literals(["done", "failed", "skipped"]),
+      note: Note,
+      at: IsoDateTime,
+    }),
+  ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
+  assertions: Schema.Array(
+    Schema.Struct({
+      assertionId: Id,
+      outcome: Schema.Literals(["pass", "fail"]),
+      note: Note,
+      at: IsoDateTime,
+    }),
+  ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
+  evidence: Schema.Array(NightshiftEvidence).check(Schema.isMaxLength(MAX_LINES)),
+  source: Schema.Literals(["manual", "studio-native", "studio-agent"]),
+  eventCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  logTruncated: Schema.optionalKey(Schema.Literal(true)),
+  // What linking an assertion to its rule wrote when the session ended: a run, or why not.
+  checkRuns: Schema.optionalKey(
+    Schema.Array(
+      Schema.Struct({ assertionId: Id, ruleId: Id, runId: Schema.optionalKey(Id), problem: Note }),
+    ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
+  ),
+});
+export type NightshiftPlaytest = typeof NightshiftPlaytest.Type;
+
+/** One line of a playtest log. Its text is untrusted data, shown as plain text only. */
+export const NightshiftPlaytestEvent = Schema.Struct({
+  // Milliseconds from the session's start.
+  t: NonNegative,
+  at: IsoDateTime,
+  side: Schema.Literals(["server", "client", "manual"]),
+  level: Schema.Literals(["info", "warning", "error"]),
+  text: Text,
+  // The side was guessed from the data model Studio reported, not read from the line.
+  sideInferred: Schema.optionalKey(Schema.Literal(true)),
+});
+export type NightshiftPlaytestEvent = typeof NightshiftPlaytestEvent.Type;
+
+const Count = Schema.Int.check(Schema.isGreaterThanOrEqualTo(0));
+
+export const NightshiftScenarioSummary = Schema.Struct({
+  id: Id,
+  name: Name,
+  venue: Name,
+  role: Schema.Literals(["thief", "guard"]),
+  steps: Count,
+  assertions: Count,
+});
+export type NightshiftScenarioSummary = typeof NightshiftScenarioSummary.Type;
+
+export const NightshiftPlaytestSummary = Schema.Struct({
+  id: Id,
+  scenarioId: Id,
+  name: Name,
+  status: NightshiftPlaytestStatus,
+  startedAt: IsoDateTime,
+  finishedAt: Schema.optionalKey(IsoDateTime),
+  sceneRevision: Schema.NullOr(Id),
+  environmentDetail: NightshiftEnvironmentDetail,
+  source: Schema.Literals(["manual", "studio-native", "studio-agent"]),
+  stepsMarked: Count,
+  stepsFailed: Count,
+  assertionsPassed: Count,
+  assertionsFailed: Count,
+  events: Count,
+});
+export type NightshiftPlaytestSummary = typeof NightshiftPlaytestSummary.Type;
+
+export const NightshiftPlaytestLogInput = Schema.Struct({
+  projectId: ProjectId,
+  playtestId: Id,
+  fromIndex: Count,
+});
+export type NightshiftPlaytestLogInput = typeof NightshiftPlaytestLogInput.Type;
+
+/** At most 200 events from `fromIndex`; the record comes with the first batch and when it changes. */
+export const NightshiftPlaytestLogBatch = Schema.Struct({
+  playtest: Schema.optionalKey(NightshiftPlaytest),
+  fromIndex: Count,
+  events: Schema.Array(NightshiftPlaytestEvent).check(Schema.isMaxLength(200)),
+  // False on the last batch: the session ended and its whole tail was sent.
+  running: Schema.Boolean,
+});
+export type NightshiftPlaytestLogBatch = typeof NightshiftPlaytestLogBatch.Type;
+
+export const NightshiftGetScenarioInput = Schema.Struct({ projectId: ProjectId, scenarioId: Id });
+export type NightshiftGetScenarioInput = typeof NightshiftGetScenarioInput.Type;
+
 const emptyList = <S extends Schema.Top>(schema: S) =>
   Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
 
@@ -567,6 +716,9 @@ export const NightshiftProjectState = Schema.Union([
     baselines: emptyList(NightshiftBaseline),
     // The workspace root holds After-Hours-Full-Revamp.md, which may be imported.
     briefAvailable: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
+    // Newest first, at most 50 each; full records are read on demand.
+    scenarios: emptyList(NightshiftScenarioSummary),
+    playtests: emptyList(NightshiftPlaytestSummary),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -666,6 +818,30 @@ export const NightshiftCommand = Schema.Union([
   }),
   command("removeRule", { id: Id }),
   command("installSuite", { suite: Schema.Literal("after-hours") }),
+  command("saveScenario", { scenario: NightshiftScenario }),
+  command("deleteScenario", { scenarioId: Id }),
+  command("startPlaytest", { scenarioId: Id, environmentDetail: NightshiftEnvironmentDetail }),
+  // Each non-empty line of `text` is one manual event, such as a pasted log.
+  command("recordPlaytestEvent", {
+    playtestId: Id,
+    text: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_PLAYTEST_LOG_CHARS)),
+    level: Schema.optionalKey(Schema.Literals(["info", "warning", "error"])),
+  }),
+  command("setStepOutcome", {
+    playtestId: Id,
+    stepId: Id,
+    outcome: Schema.Literals(["done", "failed", "skipped"]),
+    note: Note,
+  }),
+  command("setAssertionOutcome", {
+    playtestId: Id,
+    assertionId: Id,
+    outcome: Schema.Literals(["pass", "fail"]),
+    note: Note,
+  }),
+  command("attachPlaytestEvidence", { playtestId: Id, evidence: NightshiftEvidence }),
+  command("finishPlaytest", { playtestId: Id }),
+  command("cancelPlaytest", { playtestId: Id }),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
@@ -735,6 +911,11 @@ export const NightshiftSubmission = Schema.Union([
     kind: Schema.Literal("invalidate"),
     dependency: NightshiftDependency,
     reason: Text.check(Schema.isNonEmpty()),
+  }),
+  Schema.Struct({
+    kind: Schema.Literal("playtest-log"),
+    playtestId: Id,
+    log: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_PLAYTEST_LOG_CHARS)),
   }),
 ]);
 export type NightshiftSubmission = typeof NightshiftSubmission.Type;

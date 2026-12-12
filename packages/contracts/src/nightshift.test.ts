@@ -95,7 +95,9 @@ describe("NightshiftProjectState", () => {
       state.invalidations,
       state.baselines,
       state.briefAvailable,
-    ]).toEqual([[], [], [], [], false]);
+      state.scenarios,
+      state.playtests,
+    ]).toEqual([[], [], [], [], false, [], []]);
   });
 });
 

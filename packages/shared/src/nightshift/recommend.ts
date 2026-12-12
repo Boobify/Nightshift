@@ -240,7 +240,30 @@ export function recommend(input: {
       const common = { key, runIds: [newest.id], changeIds: [] };
 
       const regressed = (state === "fail" || state === "unknown") && previous?.state === "pass";
-      if (state === "fail" || regressed) {
+      // A failed assertion from a playtest opens that session, where the failure was seen.
+      const playtestId = newest.evidence?.find((item) => item.kind === "playtest")?.ref;
+      if (state === "fail" && playtestId !== undefined) {
+        const tier = regressed ? "regression" : "goal-blocker";
+        candidates.push({
+          recommendation: {
+            ...common,
+            ...(regressed ? { runIds: [newest.id, previous!.id] } : {}),
+            tier,
+            title: regressed
+              ? `${rule.title} passed before and failed in a playtest.`
+              : newest.summary,
+            reason: evidenceReason(newest, rule, scene),
+            effort: "medium",
+            nextExperiment: "Open the playtest, read the log around the failure and reproduce it.",
+            wouldChange: "A passing playtest of the same scenario at the current revision.",
+            action: {
+              kind: "open-playtest",
+              ruleId: newest.ruleId,
+              playtestId: playtestId.slice(0, 128),
+            },
+          },
+        });
+      } else if (state === "fail" || regressed) {
         const tier =
           state === "fail" && input.focus !== "explore"
             ? "goal-blocker"
