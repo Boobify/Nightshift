@@ -7,6 +7,7 @@ import {
 import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
 import { memoryExcerpt } from "@t3tools/shared/nightshift/memory";
+import { modelViewPaths } from "@t3tools/shared/nightshift/models";
 import { viewFilePaths } from "@t3tools/shared/nightshift/sceneViews";
 import * as Effect from "effect/Effect";
 
@@ -91,6 +92,18 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       role: l.role,
       at: l.position,
     })),
+    models: (state.models?.models ?? []).map(({ model, versions }) => {
+      const current = versions.find((version) => version.version === model.currentVersion);
+      return {
+        id: model.id,
+        name: text(model.name),
+        kind: model.kind,
+        version: model.currentVersion,
+        state: current?.state ?? "unknown",
+        ...(current?.instancePath === undefined ? {} : { path: text(current.instancePath) }),
+        views: current ? modelViewPaths(state.models!.folder, current) : [],
+      };
+    }),
     objects: sceneObjects
       ? (state.scene?.objects ?? []).slice(0, MAX_OBJECTS).map((o) => ({
           id: o.id,
@@ -110,6 +123,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     playtests: lists.playtests.length,
     problems: lists.problems.length,
     labels: lists.labels.length,
+    models: state.models?.models.length ?? 0,
     objects: sceneObjects ? (state.scene?.objects.length ?? 0) : 0,
   };
   const build = () => {
@@ -166,6 +180,9 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
             labels: lists.labels,
           }
         : null,
+      // Built only in the sandbox place, never the game; agents get no write tool for it.
+      sandbox: state.models?.sandbox ? text(state.models.sandbox.name) : null,
+      models: lists.models,
       ...(sceneObjects ? { objects: lists.objects } : {}),
       ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
     };

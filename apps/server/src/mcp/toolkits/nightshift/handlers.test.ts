@@ -216,6 +216,73 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
       }),
     );
 
+    it.effect("lists the sandbox and each model's current version, path and pictures", () =>
+      Effect.gen(function* () {
+        const { call, file } = yield* loadedProject("mcp-models");
+        const fs = yield* FileSystem.FileSystem;
+        const empty = (yield* call("nightshift_status", {})) as {
+          sandbox: string | null;
+          models: unknown[];
+        };
+        expect(empty).toMatchObject({ sandbox: null, models: [] });
+        yield* fs.writeFileString(
+          file("sandbox.json"),
+          JSON.stringify({
+            studioId: "s-2",
+            name: "Scratch",
+            designatedAt: "2026-12-12T00:00:00.000Z",
+          }),
+        );
+        yield* fs.makeDirectory(file("models/m-1/versions/1"), { recursive: true });
+        yield* fs.writeFileString(
+          file("models/m-1/model.json"),
+          JSON.stringify({
+            schemaVersion: 1,
+            id: "m-1",
+            name: "Guard booth",
+            kind: "procedural",
+            createdAt: "2026-12-12T00:00:00.000Z",
+            currentVersion: 1,
+          }),
+        );
+        yield* fs.writeFileString(
+          file("models/m-1/versions/1/version.json"),
+          JSON.stringify({
+            schemaVersion: 1,
+            modelId: "m-1",
+            version: 1,
+            basePrompt: "A guard booth",
+            changes: [],
+            prompt: "A guard booth",
+            parameters: {},
+            tool: "generate_procedural_model",
+            state: "ready",
+            instancePath: "Workspace.Booth",
+            generatedBy: "user",
+            studioId: "s-2",
+            startedAt: "2026-12-12T00:00:00.000Z",
+            views: [{ name: "north-east", file: "north-east.jpg", width: 8, height: 4 }],
+          }),
+        );
+        const status = (yield* call("nightshift_status", {})) as {
+          sandbox: string;
+          models: Array<{ views: string[] }>;
+        };
+        expect(status.sandbox).toBe("Scratch");
+        expect(status.models).toMatchObject([
+          {
+            id: "m-1",
+            name: "Guard booth",
+            kind: "procedural",
+            version: 1,
+            state: "ready",
+            path: "Workspace.Booth",
+          },
+        ]);
+        expect(status.models[0]!.views[0]).toMatch(/m-1.versions.1.views.north-east\.jpg$/);
+      }),
+    );
+
     it.effect("stays under 6000 characters and says what it left out", () =>
       Effect.gen(function* () {
         const { call } = yield* loadedProject("mcp-cap");
