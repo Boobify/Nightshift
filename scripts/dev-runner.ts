@@ -700,6 +700,7 @@ const prepareFirstStart = Effect.fn("dev-runner.prepareFirstStart")(function* (i
             `[dev-runner] ${source} exceeds 500 MiB; skipping automatic database seeding and starting with an empty database. Run \`vp run migrate-dev-db\` manually with dev stopped if needed; it may use substantial disk space before pruning.`,
           );
         } else {
+          yield* Effect.logWarning("Seeding reads the official T3 Code database (read-only).");
           yield* Effect.logInfo(
             `[dev-runner] seeding ${input.worktreeHome} from ${source} (read-only). --no-seed or T3CODE_DEV_SEED=0 skips this.`,
           );

@@ -1,0 +1,91 @@
+import type {
+  NightshiftCheckRun,
+  NightshiftCheckState,
+  NightshiftDataSource,
+  NightshiftEstimateKind,
+  NightshiftFocus,
+  NightshiftRecommendation,
+  NightshiftRecommendationTier,
+  NightshiftResultMethod,
+} from "@t3tools/contracts";
+import { msg } from "gt-react";
+
+import type { MessageResolver } from "../../i18n/messages";
+
+export const NIGHTSHIFT_DISCLOSURE = msg(
+  "Nightshift is an unofficial fork based on the T3 Code source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. or Roblox Corporation.",
+);
+
+export const CHECK_STATE_LABELS = {
+  pass: msg({ context: "check state" })`Pass`,
+  fail: msg({ context: "check state" })`Fail`,
+  unknown: msg({ context: "check state" })`Unknown`,
+  blocked: msg({ context: "check state" })`Blocked`,
+  stale: msg({ context: "check state" })`Stale`,
+} satisfies Record<NightshiftCheckState, unknown>;
+
+const METHOD_LABELS = {
+  simulated: msg({ context: "how a result was obtained" })`Simulated`,
+  measured: msg({ context: "how a result was obtained" })`Measured`,
+  manual: msg({ context: "how a result was obtained" })`Manual`,
+} satisfies Record<NightshiftResultMethod, unknown>;
+
+const ESTIMATE_KIND_LABELS = {
+  "straight-line-lower-bound": msg("straight-line lower bound"),
+  "navigable-estimate": msg("navigable estimate"),
+  "human-recording": msg("human recording"),
+} satisfies Record<NightshiftEstimateKind, unknown>;
+
+export const TIER_LABELS = {
+  "data-loss": msg("Data loss"),
+  "goal-blocker": msg("Goal blocker"),
+  regression: msg("Regression"),
+  "untested-change": msg("Untested change"),
+  polish: msg({ context: "recommendation tier" })`Polish`,
+} satisfies Record<NightshiftRecommendationTier, unknown>;
+
+export const TIER_DESCRIPTIONS = {
+  "data-loss": msg("Records that cannot be read, or a change with no stored undo."),
+  "goal-blocker": msg("A check that fails a design goal."),
+  regression: msg("A check that passed before and no longer does."),
+  "untested-change": msg("An applied change whose checks were not run again."),
+  polish: msg("Everything else, such as observations nobody has recorded yet."),
+} satisfies Record<NightshiftRecommendationTier, unknown>;
+
+export const EFFORT_LABELS = {
+  small: msg({ context: "effort" })`Small effort`,
+  medium: msg({ context: "effort" })`Medium effort`,
+  large: msg({ context: "effort" })`Large effort`,
+  unknown: msg({ context: "effort" })`Effort unknown`,
+} satisfies Record<NightshiftRecommendation["effort"], unknown>;
+
+export const FOCUS_LABELS = {
+  "demo-tonight": msg("Demo tonight"),
+  "full-rebuild": msg("Full rebuild"),
+  "fix-a-bug": msg("Fix a bug"),
+  explore: msg({ context: "focus mode" })`Explore`,
+} satisfies Record<NightshiftFocus, unknown>;
+
+export const DATA_SOURCE_LABELS = {
+  fixture: msg("Fixture"),
+  "studio-native": msg("Studio"),
+  "studio-agent": msg("Studio agent"),
+  "manual-import": msg("Manual import"),
+} satisfies Record<NightshiftDataSource, unknown>;
+
+export const ACTION_LABELS = {
+  "plan-fix": msg("Plan a fix"),
+  "run-checks": msg("Rerun checks"),
+  "record-observation": msg("Record this observation"),
+  "load-sample": msg("Load the sample"),
+  "review-change": msg("Review the change"),
+} satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
+
+/** How a result was obtained, such as "Simulated · navigable estimate". */
+export const howObtained = (
+  run: Pick<NightshiftCheckRun, "method" | "estimateKind">,
+  resolve: MessageResolver,
+) =>
+  run.estimateKind
+    ? `${resolve(METHOD_LABELS[run.method])} · ${resolve(ESTIMATE_KIND_LABELS[run.estimateKind])}`
+    : resolve(METHOD_LABELS[run.method]);

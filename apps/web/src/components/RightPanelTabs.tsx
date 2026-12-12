@@ -60,6 +60,7 @@ import {
   Files,
   Globe2,
   MessagesSquare,
+  MoonStar,
   Plus,
   TerminalSquare,
   Volume2Icon,
@@ -190,6 +191,8 @@ export interface RightPanelTabsProps {
   onAddDevice: () => void;
   /** Absent where subagents are not offered (e.g. non-thread pages). */
   onAddSubagents?: (() => void) | undefined;
+  /** Absent where the Nightshift inspector is not offered (e.g. non-thread pages). */
+  onAddNightshift?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -384,6 +387,7 @@ function RightPanelEmptyState(props: {
   onAddDevice: () => void;
   /** Absent where subagents are not offered. */
   onAddSubagents?: (() => void) | undefined;
+  onAddNightshift?: (() => void) | undefined;
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -471,6 +475,19 @@ function RightPanelEmptyState(props: {
             available: props.subagentsAvailable,
             disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.subagents),
             onClick: props.onAddSubagents,
+          },
+        ]
+      : []),
+    ...(props.onAddNightshift
+      ? [
+          {
+            label: msg("Nightshift"),
+            description: msg("Inspect this project's checks and next decision."),
+            icon: MoonStar,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNightshift,
           },
         ]
       : []),
@@ -684,6 +701,8 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
+    case "nightshift":
+      return resolve(msg("Nightshift"));
     case "issue":
       // A git host numbers its issues; a tracker with keys of its own, such as Linear, names them.
       return /^\d+$/.test(surface.key) ? `#${surface.key}` : surface.key;
@@ -786,6 +805,8 @@ function SurfaceIcon({
       );
     case "pull-requests":
       return <PullRequestGlyph.link className="size-3 shrink-0" />;
+    case "nightshift":
+      return <MoonStar className="size-3 shrink-0" />;
     case "subagents":
       return (
         <>
@@ -1441,6 +1462,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
+    ...(props.onAddNightshift
+      ? [
+          {
+            label: msg("Nightshift"),
+            icon: MoonStar,
+            shortcut: "N",
+            available: true,
+            disabledReason: "",
+            onClick: props.onAddNightshift,
+          },
+        ]
+      : []),
     ...(props.onAddSideChat
       ? [
           {
@@ -1994,6 +2027,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddPullRequests={props.onAddPullRequests}
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
+            onAddNightshift={props.onAddNightshift}
             onAddSideChat={props.onAddSideChat}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}

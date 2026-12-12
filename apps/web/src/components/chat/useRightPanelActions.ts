@@ -195,6 +195,17 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     useRightPanelStore.getState().open(activeThreadRef, "subagents");
   };
   const addSubagentsSurfaceStable = useStableCallback(addSubagentsSurface);
+  const addNightshiftSurface = () => {
+    if (activeThreadRef) useRightPanelStore.getState().open(activeThreadRef, "nightshift");
+  };
+  const addNightshiftSurfaceStable = useStableCallback(addNightshiftSurface);
+  const toggleNightshift = () => {
+    if (!activeThreadRef) return;
+    if (rightPanelOpen && activeRightPanelSurface?.kind === "nightshift") {
+      return useRightPanelStore.getState().close(activeThreadRef);
+    }
+    addNightshiftSurface();
+  };
   const addDeviceSurface = () => {
     if (!activeThreadRef) return;
     if (needsDeviceSetup(readLoadedDeviceState(activeThreadRef.environmentId), serverSettings)) {
@@ -376,6 +387,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     },
     "threadPanel.toggle": () => toggleThreadPanel(),
     "diff.toggle": () => onToggleDiff(),
+    "nightshift.toggle": () => toggleNightshift(),
   } satisfies ChatShortcutCommands;
 
   return {
@@ -387,6 +399,7 @@ export function useRightPanelActions(input: RightPanelActionsInput) {
     addPullRequestSurfaceStable,
     addPullRequestsSurfaceStable,
     addSubagentsSurfaceStable,
+    addNightshiftSurfaceStable,
     closePreviewPanelStable,
     copyRightPanelFilePathStable,
     createBrowserSurface,

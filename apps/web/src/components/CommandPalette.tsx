@@ -81,6 +81,7 @@ import {
   RotateCcwIcon,
   SettingsIcon,
   MonitorIcon,
+  MoonStarIcon,
   PinIcon,
   PinOffIcon,
   PlugIcon,
@@ -1798,6 +1799,26 @@ function OpenCommandPaletteDialog(props: {
       icon: <BotIcon className={ITEM_ICON_CLASS} />,
       run: async () => {
         useRightPanelStore.getState().open(threadRef, "subagents");
+      },
+    });
+  }
+
+  if (activeThread != null) {
+    const threadRef = scopeThreadRef(activeThread.environmentId, activeThread.id);
+    actionItems.push({
+      kind: "action",
+      value: "action:toggle-nightshift",
+      searchTerms: ["nightshift", "inspector", "checks", "today", "panel"],
+      title: gt`Toggle Nightshift inspector`,
+      icon: <MoonStarIcon className={ITEM_ICON_CLASS} />,
+      shortcutCommand: "nightshift.toggle",
+      run: async () => {
+        const store = useRightPanelStore.getState();
+        if (selectActiveRightPanel(store.byThreadKey, threadRef) === "nightshift") {
+          store.close(threadRef);
+        } else {
+          store.open(threadRef, "nightshift");
+        }
       },
     });
   }

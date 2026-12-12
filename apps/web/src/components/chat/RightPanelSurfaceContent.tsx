@@ -50,6 +50,9 @@ const FilePreviewPanel = lazy(() => import("../files/FilePreviewPanel"));
 const PullRequestDetailPanel = lazy(() => trackRequiredChunkLoad(loadPullRequestDetailPanel));
 const IssueDetailPanel = lazy(() => trackRequiredChunkLoad(loadIssueDetailPanel));
 const ThreadPullRequestsPanel = lazy(() => trackRequiredChunkLoad(loadThreadPullRequestsPanel));
+const NightshiftPanel = lazy(() =>
+  import("../nightshift/NightshiftPanel").then((module) => ({ default: module.NightshiftPanel })),
+);
 
 type RightPanelTerminalProps = Omit<
   PersistentThreadTerminalPanelProps,
@@ -265,6 +268,19 @@ export function RightPanelSurfaceContent(props: {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
+    case "nightshift":
+      return (
+        <Suspense fallback={null}>
+          <NightshiftPanel
+            key={scopedThreadKey(threadRef)}
+            threadRef={threadRef}
+            environmentId={props.environmentId}
+            projectId={props.files.projectId ?? null}
+            projectName={props.files.projectName}
+            visible={visible}
+          />
+        </Suspense>
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (
