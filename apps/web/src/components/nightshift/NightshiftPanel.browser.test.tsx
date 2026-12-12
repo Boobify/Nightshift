@@ -24,10 +24,11 @@ const NOW = "2026-01-01T00:00:00.000Z";
 const projectId = ProjectId.make("project");
 
 // The sample scene measured from its geometry, the way the server builds a snapshot.
-function sampleState(): NightshiftProjectState {
-  const { scene, rules } = Result.getOrThrow(
+function sampleState({ targets = true } = {}): NightshiftProjectState {
+  const { scene, rules: sampleRules } = Result.getOrThrow(
     sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo-sample", capturedAt: NOW }),
   );
+  const rules = targets ? sampleRules : sampleRules.map((rule) => ({ ...rule, params: {} }));
   let next = 0;
   const runs = runChecks(scene, rules, { now: NOW, newId: () => `run-${(next += 1)}` });
   const revision = sceneRevision(scene);
@@ -91,6 +92,11 @@ function sampleState(): NightshiftProjectState {
       liveVerified: false,
     },
     lease: null,
+    latestByCheck: [],
+    designReferences: [],
+    invalidations: [],
+    baselines: [],
+    briefAvailable: false,
   };
 }
 
@@ -216,10 +222,61 @@ describe("NightshiftInspector", () => {
     const today = screen.getByRole("tab", { name: "Today" });
     await userEvent.click(today);
     await userEvent.keyboard("{ArrowRight}");
-    const map = screen.getByRole("tab", { name: "Map" });
-    await expect.element(map).toHaveAttribute("aria-selected", "true");
-    await expect.element(map).toHaveFocus();
+    const checks = screen.getByRole("tab", { name: "Checks" });
+    await expect.element(checks).toHaveAttribute("aria-selected", "true");
+    await expect.element(checks).toHaveFocus();
     await expect.element(today).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("shows the Checks tab by area with honest labels, and records an observation as data", async () => {
+    const state = sampleState();
+    if (!state.enabled) throw new Error("expected an enabled state");
+    const vent = state.runs.find((run) => run.ruleId === "vent-continuity")!;
+    const recorded = {
+      ...vent,
+      id: "user-run",
+      state: "pass" as const,
+      recordedBy: "user" as const,
+      source: "manual-import" as const,
+      environment: "Phone test",
+      environmentDetail: { device: "Phone A", emulator: true },
+      noEvidenceAcknowledged: true as const,
+      summary: "Crawled both ways.",
+      missing: [],
+    };
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(
+      { ...state, latestByCheck: [recorded, ...state.runs], briefAvailable: true },
+      { run },
+    );
+    await userEvent.click(screen.getByRole("tab", { name: "Checks" }));
+    await expect.element(screen.getByRole("heading", { name: "Routes and timing" })).toBeVisible();
+    await expect
+      .element(screen.getByRole("heading", { name: "Vents and guard play" }))
+      .toBeVisible();
+    await expect.element(screen.getByText("No evidence attached").first()).toBeVisible();
+    await expect
+      .element(screen.getByText("Emulator: cannot prove phone performance").first())
+      .toBeVisible();
+    await expect.element(screen.getByText("Manual").first()).toBeVisible();
+    await expect
+      .element(screen.getByRole("button", { name: "Import as design reference" }))
+      .toBeVisible();
+
+    await userEvent.click(screen.getByRole("button", { name: "Mark scripts changed" }));
+    expect(run.mock.calls[0]).toEqual([
+      expect.objectContaining({ type: "invalidate", dependency: "scripts" }),
+    ]);
+  });
+
+  it("opens the Checks tab at the target field from a rule with no target", async () => {
+    await using screen = await renderInspector(sampleState({ targets: false }));
+    await userEvent.click(screen.getByRole("tab", { name: "Today" }));
+    await userEvent.click(screen.getByRole("button", { name: "Set a target" }).first());
+    await expect
+      .element(screen.getByRole("tab", { name: "Checks" }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect.element(screen.getByRole("spinbutton", { name: "At least (s)" })).toHaveFocus();
   });
 
   it("shows who holds Studio writes, says it is advisory, and releases it", async () => {

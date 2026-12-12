@@ -22,18 +22,21 @@ const STATE_ICONS = {
   stale: { Icon: HistoryIcon, className: "text-warning" },
 } satisfies Record<NightshiftCheckState, { Icon: LucideIcon; className: string }>;
 
-function ValueAgainstTarget({ run }: { readonly run: NightshiftCheckRun }) {
+export function ValueAgainstTarget({ run }: { readonly run: NightshiftCheckRun }) {
   const gt = useGT();
   if (run.value === undefined) return null;
   const value = run.value.toFixed(1);
   const units = run.units ?? "";
   if (!run.target) return <>{gt`${{ value }} ${{ units }}`}</>;
   const target = run.target.value;
+  const max = run.target.max ?? target;
   return (
     <>
       {run.target.op === ">="
         ? gt`${{ value }} ${{ units }} against a target of at least ${{ target }} ${{ units }}`
-        : gt`${{ value }} ${{ units }} against a target of at most ${{ target }} ${{ units }}`}
+        : run.target.op === "<="
+          ? gt`${{ value }} ${{ units }} against a target of at most ${{ target }} ${{ units }}`
+          : gt`${{ value }} ${{ units }} against a target between ${{ target }} and ${{ max }} ${{ units }}`}
     </>
   );
 }
@@ -68,6 +71,7 @@ export function ChecksList(props: {
                 <span className="text-foreground">
                   {title}
                   {run.subjectId ? ` · ${run.subjectId}` : null}
+                  {run.variant ? ` · ${run.variant}` : null}
                 </span>
               </p>
               {run.value !== undefined ? (
@@ -78,7 +82,7 @@ export function ChecksList(props: {
               <p className="text-xs text-muted-foreground">{howObtained(run, messages)}</p>
               {state === "stale" ? (
                 <p className="text-xs text-warning-foreground">
-                  <T>Stale: geometry changed since this was measured</T>
+                  <T>Stale: something it depends on changed since this was measured</T>
                 </p>
               ) : null}
               {(state === "unknown" || state === "blocked") && run.missing.length > 0 ? (

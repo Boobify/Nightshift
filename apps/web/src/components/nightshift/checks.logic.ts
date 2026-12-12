@@ -1,0 +1,108 @@
+import type {
+  NightshiftBaseline,
+  NightshiftCheckRule,
+  NightshiftCheckRun,
+  NightshiftEvidence,
+  NightshiftProjectState,
+} from "@t3tools/contracts";
+import {
+  CHECK_AREAS,
+  CHECK_KINDS,
+  effectiveState,
+  type NightshiftCheckArea,
+} from "@t3tools/shared/nightshift/checks";
+import { compareRuns } from "@t3tools/shared/nightshift/compare";
+
+type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
+
+const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
+  b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
+
+/**
+ * The rules by area, each with its newest results per subject, variant and environment (with the
+ * state they have now) and its full history on the active scene, newest first.
+ */
+export function checksByArea(state: EnabledState) {
+  const sceneId = state.scene?.id ?? null;
+  const revision = state.sceneRevision;
+  const known = new Map<string, NightshiftCheckRun>();
+  for (const run of [...state.latestByCheck, ...state.runs]) {
+    if (run.sceneId === sceneId) known.set(run.id, run);
+  }
+  const history = [...known.values()].sort(newestFirst);
+  const ruleEntry = (rule: NightshiftCheckRule) => ({
+    rule,
+    latest: state.latestByCheck
+      .filter((run) => run.ruleId === rule.id && run.sceneId === sceneId)
+      .map((run) => ({
+        run,
+        state: revision === null ? run.state : effectiveState(run, revision, state),
+      })),
+    history: history.filter((run) => run.ruleId === rule.id),
+  });
+  const groups = new Map<NightshiftCheckArea, Array<ReturnType<typeof ruleEntry>>>();
+  for (const rule of state.rules) {
+    const area = CHECK_KINDS[rule.kind].area;
+    groups.set(area, [...(groups.get(area) ?? []), ruleEntry(rule)]);
+  }
+  return CHECK_AREAS.flatMap((area) => {
+    const rules = groups.get(area);
+    return rules ? [{ area, rules }] : [];
+  });
+}
+
+/**
+ * A baseline against the current results: one row per rule, subject and variant, with a row for
+ * whatever is missing on either side.
+ */
+export function baselineRows(baseline: NightshiftBaseline, state: EnabledState) {
+  const current = state.latestByCheck.filter((run) => run.sceneId === state.scene?.id);
+  return compareRuns(baseline.runs, current).map((row) => ({
+    ...row,
+    missing:
+      row.before === undefined
+        ? ("baseline" as const)
+        : row.after === undefined
+          ? ("current" as const)
+          : null,
+  }));
+}
+
+/** Evidence as a short label; media ids are shown as they are, not resolved. */
+export const evidenceLabel = (evidence: NightshiftEvidence) =>
+  evidence.kind === "media"
+    ? `Media ${evidence.ref}`
+    : evidence.kind === "run"
+      ? `Run ${evidence.ref.slice(0, 8)}`
+      : evidence.kind === "thread"
+        ? `Thread ${evidence.ref}`
+        : `Note: ${evidence.ref}`;
+
+const EVIDENCE_KINDS = ["media", "note", "run", "thread"] as const;
+
+/** One evidence item per line, as `<kind> <ref>`; the lines that do not parse are returned too. */
+export function parseEvidence(text: string) {
+  const items: NightshiftEvidence[] = [];
+  const invalid: string[] = [];
+  for (const line of text.split("\n").map((l) => l.trim())) {
+    if (line === "") continue;
+    const [kind, ...rest] = line.split(/\s+/);
+    const ref = rest.join(" ");
+    const match = EVIDENCE_KINDS.find((candidate) => candidate === kind?.toLowerCase());
+    if (match && ref !== "") items.push({ kind: match, ref });
+    else invalid.push(line);
+  }
+  return { items, invalid };
+}
+
+/** Where a run was recorded: the environment and whatever detail it carries. */
+export const environmentText = (run: NightshiftCheckRun) =>
+  [
+    run.environment,
+    run.environmentDetail?.device,
+    run.environmentDetail?.network,
+    run.environmentDetail?.build,
+    run.environmentDetail?.view,
+  ]
+    .filter((part) => part !== undefined && part !== "")
+    .join(" · ");

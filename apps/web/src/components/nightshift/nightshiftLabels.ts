@@ -8,7 +8,11 @@ import type {
   NightshiftRecommendationTier,
   NightshiftResultMethod,
 } from "@t3tools/contracts";
-import { isAgentReported } from "@t3tools/shared/nightshift/checks";
+import {
+  isAgentReported,
+  isOnAgentScene,
+  type NightshiftCheckArea,
+} from "@t3tools/shared/nightshift/checks";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -93,6 +97,15 @@ export const ACTION_LABELS = {
 } satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
 
 const AGENT_REPORTED = msg("Reported by an agent with Studio access");
+const AGENT_CAPTURED = msg("Simulated on a scene an agent captured");
+
+export const CHECK_AREA_LABELS = {
+  routes: msg("Routes and timing"),
+  "vents-guard": msg("Vents and guard play"),
+  "first-session": msg("First session"),
+  modes: msg({ context: "game modes" })`Modes`,
+  performance: msg({ context: "check area" })`Performance`,
+} satisfies Record<NightshiftCheckArea, unknown>;
 
 /**
  * How a result was obtained, such as "Simulated · navigable estimate". A result an agent sent
@@ -102,8 +115,14 @@ export const howObtained = (
   run: Pick<NightshiftCheckRun, "method" | "estimateKind" | "recordedBy" | "source">,
   resolve: MessageResolver,
 ) => {
+  // Its geometry came from an agent's capture; Nightshift computed the result itself.
+  const prefix = isAgentReported(run)
+    ? resolve(AGENT_REPORTED)
+    : isOnAgentScene(run)
+      ? resolve(AGENT_CAPTURED)
+      : null;
   const how = run.estimateKind
     ? `${resolve(METHOD_LABELS[run.method])} · ${resolve(ESTIMATE_KIND_LABELS[run.estimateKind])}`
     : resolve(METHOD_LABELS[run.method]);
-  return isAgentReported(run) ? `${resolve(AGENT_REPORTED)} · ${how}` : how;
+  return prefix === null ? how : `${prefix} · ${how}`;
 };

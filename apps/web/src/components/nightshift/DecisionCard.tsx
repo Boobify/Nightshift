@@ -49,8 +49,8 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
         ? { type: "loadSample", projectId: context.projectId }
         : null;
   const tab =
-    action.kind === "record-observation"
-      ? "map"
+    action.kind === "record-observation" || action.kind === "set-target"
+      ? "checks"
       : action.kind === "open-studio"
         ? "studio"
         : "changes";
@@ -62,6 +62,7 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
         : context.openTab(tab, {
             selectedObjectId: action.subjectId ?? null,
             selectedRunId: recommendation.runIds[0] ?? null,
+            selectedRuleId: action.ruleId ?? null,
           }),
   };
 }
@@ -168,13 +169,7 @@ export function DecisionCard(
         </div>
       </dl>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {recommendation.action.kind === "set-target" ? (
-          <p className="text-sm text-foreground">
-            <T>
-              Set the target in <code>.nightshift/rules.json</code>, then rerun the checks.
-            </T>
-          </p>
-        ) : primary.command ? (
+        {primary.command ? (
           <NightshiftCommandButton size="sm" commands={commands} command={primary.command}>
             {primaryLabel}
           </NightshiftCommandButton>
@@ -283,14 +278,12 @@ export function UpNextItem(
         </MenuTrigger>
         <MenuPopup align="end">
           <WriteScopeMenuNote commands={commands} />
-          {recommendation.action.kind === "set-target" ? null : (
-            <MenuItem
-              disabled={primary.command !== null && writeBlocked}
-              onClick={() => (primary.command ? run(primary.command) : primary.open())}
-            >
-              {messages(ACTION_LABELS[recommendation.action.kind])}
-            </MenuItem>
-          )}
+          <MenuItem
+            disabled={primary.command !== null && writeBlocked}
+            onClick={() => (primary.command ? run(primary.command) : primary.open())}
+          >
+            {messages(ACTION_LABELS[recommendation.action.kind])}
+          </MenuItem>
           <MenuItem onClick={() => showOnMap(recommendation, props)}>
             <T>Show on map</T>
           </MenuItem>

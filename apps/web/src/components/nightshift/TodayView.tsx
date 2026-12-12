@@ -48,7 +48,8 @@ export function TodayView(props: NightshiftTabProps) {
   const hidden = showHidden ? state.hiddenRecommendations : [];
   const rows = checkRows({
     rules: state.rules,
-    runs: state.runs,
+    runs: state.latestByCheck.length > 0 ? state.latestByCheck : state.runs,
+    invalidations: state.invalidations,
     sceneId: state.scene?.id ?? null,
     sceneRevision: state.sceneRevision,
   });
@@ -234,6 +235,14 @@ export function TodayView(props: NightshiftTabProps) {
             );
           }}
         />
+        <Button
+          size="xs"
+          variant="link"
+          className="self-start"
+          onClick={() => props.openTab("checks")}
+        >
+          <T>Open the Checks tab</T>
+        </Button>
       </Section>
 
       <Section title={<T>Since you last worked</T>}>

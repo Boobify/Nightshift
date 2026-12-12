@@ -47,6 +47,7 @@ import {
   WriteScopeMenuNote,
 } from "./NightshiftCommandButton";
 import { ChangesView } from "./ChangesView";
+import { ChecksView } from "./ChecksView";
 import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
@@ -78,7 +79,9 @@ export interface NightshiftTabProps {
   /** Switches the inner tab, and the selection with it when given. */
   readonly openTab: (
     tab: NightshiftTab,
-    selection?: Partial<Pick<NightshiftThreadView, "selectedObjectId" | "selectedRunId">>,
+    selection?: Partial<
+      Pick<NightshiftThreadView, "selectedObjectId" | "selectedRunId" | "selectedRuleId">
+    >,
   ) => void;
 }
 
@@ -88,6 +91,7 @@ const TABS: ReadonlyArray<{
   readonly Body: ComponentType<NightshiftTabProps> | null;
 }> = [
   { id: "today", label: msg({ context: "Nightshift tab" })`Today`, Body: TodayView },
+  { id: "checks", label: msg({ context: "Nightshift tab" })`Checks`, Body: ChecksView },
   { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: MapView },
   { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: ChangesView },
   { id: "studio", label: msg({ context: "Nightshift tab" })`Studio`, Body: StudioView },

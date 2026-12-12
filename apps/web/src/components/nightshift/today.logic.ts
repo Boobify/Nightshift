@@ -2,25 +2,27 @@ import type {
   NightshiftChangeRecord,
   NightshiftCheckRule,
   NightshiftCheckRun,
+  NightshiftInvalidation,
 } from "@t3tools/contracts";
 import { effectiveState } from "@t3tools/shared/nightshift/checks";
 
 const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
   b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
-/** One row per rule and subject on the active scene: its newest run and the state it has now. */
+/** One row per rule, subject and variant on the active scene: its newest run and its state now. */
 export function checkRows(input: {
   readonly rules: ReadonlyArray<NightshiftCheckRule>;
   readonly runs: ReadonlyArray<NightshiftCheckRun>;
   readonly sceneId: string | null;
   readonly sceneRevision: string | null;
+  readonly invalidations?: ReadonlyArray<NightshiftInvalidation>;
 }) {
   const { sceneId, sceneRevision } = input;
   if (sceneId === null || sceneRevision === null) return [];
   const newest = new Map<string, NightshiftCheckRun>();
   for (const run of [...input.runs].sort(newestFirst)) {
     if (run.sceneId !== sceneId) continue;
-    const key = `${run.ruleId}\u0000${run.subjectId ?? ""}`;
+    const key = JSON.stringify([run.ruleId, run.subjectId ?? null, run.variant ?? null]);
     if (!newest.has(key)) newest.set(key, run);
   }
   const ruleOrder = new Map(input.rules.map((rule, index) => [rule.id, index]));
@@ -29,7 +31,10 @@ export function checkRows(input: {
       key,
       run,
       title: input.rules.find((rule) => rule.id === run.ruleId)?.title ?? run.ruleId,
-      state: effectiveState(run, sceneRevision),
+      state: effectiveState(run, sceneRevision, {
+        rules: input.rules,
+        invalidations: input.invalidations ?? [],
+      }),
     }))
     .sort(
       (a, b) =>
