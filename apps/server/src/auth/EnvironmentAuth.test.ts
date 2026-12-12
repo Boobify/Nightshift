@@ -875,10 +875,13 @@ it.layer(Layer.mergeAll(NodeServices.layer, NodePlatformCrypto.layer))(
           origin: "https://box.tail1234.ts.net",
           "x-forwarded-host": "box.tail1234.ts.net",
         });
-        yield* upgrade({ origin: "t3code://app" });
+        yield* upgrade({ origin: "nightshift://app" });
         yield* upgrade({ origin: "http://localhost:5733" });
         yield* upgrade({});
 
+        // The official T3 Code desktop is a different app.
+        const official = yield* Effect.flip(upgrade({ origin: "t3code://app" }));
+        expect(official._tag).toBe("ServerAuthInvalidCredentialError");
         const otherPort = yield* Effect.flip(upgrade({ origin: "http://192.168.1.50:8080" }));
         expect(otherPort._tag).toBe("ServerAuthInvalidCredentialError");
         const opaque = yield* Effect.flip(upgrade({ origin: "null" }));

@@ -3,12 +3,14 @@ import { it as effectIt } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import { CommandAvailability, WindowsShellEnvironment } from "@t3tools/shared/shell";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
+import * as Path from "effect/Path";
 // oxlint-disable-next-line effecttsgo/node-builtin-import -- Observe the existing synchronous shell probe without launching the user's login shell.
 import * as NodeChildProcess from "node:child_process";
 import { assert, vi } from "vite-plus/test";
 
-import { fixPath, refreshWindowsPath } from "./os-jank.ts";
+import { fixPath, refreshWindowsPath, resolveBaseDir } from "./os-jank.ts";
 
 vi.mock("node:child_process", { spy: true });
 
@@ -151,4 +153,17 @@ effectIt.effect("adds a directory an installer wrote to the registry after launc
 
     assert.deepEqual(env, { PATH: `C:\\Tools;C:\\Windows;${installed}` });
   }),
+);
+
+effectIt.effect("homes Nightshift in ~/.nightshift and refuses the official ~/.t3", () =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+    const home = path.resolve("/home/owner");
+    const resolve = (raw: string | undefined) =>
+      resolveBaseDir(raw).pipe(Effect.provideService(HostProcess.HomeDirectory, home));
+
+    assert.equal(yield* resolve(undefined), path.join(home, ".nightshift"));
+    assert.equal(yield* resolve("~/.t3/scratch"), path.join(home, ".t3", "scratch"));
+    assert.isTrue(Exit.hasDies(yield* Effect.exit(resolve("~/.t3"))));
+  }).pipe(Effect.provide(NodeServices.layer)),
 );

@@ -1,4 +1,6 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NIGHTSHIFT_UPDATES_DISABLED_REASON } from "@t3tools/shared/nightshift/identity";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import {
   CLI_RELEASE_BASE_URL_ENV,
   CLI_RELEASE_CHANNELS,
@@ -447,6 +449,9 @@ export const runUpdate = Effect.fn("cli.update.run")(function* (input: {
   readonly assumeYes: boolean;
   readonly githubToken?: string | undefined;
 }) {
+  if (yield* NightshiftUpdatesLocked) {
+    return yield* new CliUpdateError({ reason: NIGHTSHIFT_UPDATES_DISABLED_REASON });
+  }
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const runner = yield* ProcessRunner.ProcessRunner;

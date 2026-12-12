@@ -1,5 +1,9 @@
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import {
+  NIGHTSHIFT_HOME_DIR_NAME,
+  assertNotOfficialHome,
+} from "@t3tools/shared/nightshift/identity";
+import {
   buildEnvironmentCaptureCommand,
   extractEnvironmentValues,
   listExistingPosixCliDirs,
@@ -301,8 +305,11 @@ export const expandHomePath = Effect.fn(function* (input: string) {
 
 export const resolveBaseDir = Effect.fn(function* (raw: string | undefined) {
   const { join, resolve } = yield* Path.Path;
+  const home = yield* HostProcess.HomeDirectory;
   if (!raw || raw.trim().length === 0) {
-    return join(yield* HostProcess.HomeDirectory, ".t3");
+    return join(home, NIGHTSHIFT_HOME_DIR_NAME);
   }
-  return resolve(yield* expandHomePath(raw.trim()));
+  const baseDir = resolve(yield* expandHomePath(raw.trim()));
+  assertNotOfficialHome(baseDir, home);
+  return baseDir;
 });

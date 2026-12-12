@@ -53,7 +53,10 @@ function resolveEarlyDesktopSettingsPath(input: {
   readonly homeDirectory: string;
   readonly joinPath: JoinPath;
 }): string {
-  const t3Home = Option.fromUndefinedOr(input.env.T3CODE_HOME);
+  // Mirrors DesktopConfig: only the dev runner's own child reads the upstream name.
+  const t3Home = Option.fromUndefinedOr(
+    isDevelopmentEnvironment(input.env) ? input.env.T3CODE_HOME : input.env.NIGHTSHIFT_HOME,
+  );
   const baseDir = resolveDesktopBaseDir({
     homeDirectory: input.homeDirectory,
     joinPath: input.joinPath,

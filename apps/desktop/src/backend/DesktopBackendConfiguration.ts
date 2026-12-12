@@ -87,6 +87,10 @@ const DESKTOP_BACKEND_ENV_NAMES = [
   "T3CODE_DESKTOP_HTTPS_ENDPOINTS",
   "T3CODE_TAILSCALE_SERVE",
   "T3CODE_TAILSCALE_SERVE_PORT",
+  // The bootstrap names the home and port; an inherited value would outrank it.
+  "T3CODE_HOME",
+  "NIGHTSHIFT_HOME",
+  "NIGHTSHIFT_PORT",
 ] as const;
 
 // Windows forwards these variables into WSL only through WSLENV.

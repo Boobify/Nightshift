@@ -13,7 +13,7 @@ describe("DesktopEarlyElectronStartup", () => {
 
   it("reads the persisted linux password-store preference before Electron is ready", () => {
     const preference = resolveEarlyLinuxPasswordStorePreference({
-      env: { T3CODE_HOME: "/home/user/.t3-test" },
+      env: { NIGHTSHIFT_HOME: "/home/user/.t3-test", T3CODE_HOME: "/home/user/.t3" },
       homeDirectory: "/home/user",
       joinPath,
       readFileString: (path) => {

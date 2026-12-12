@@ -764,6 +764,30 @@ describe("DesktopUpdates under a managed policy", () => {
     ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
   });
 
+  it.effect.each([
+    { feed: "mock updates", policy: DesktopUpdatePolicy.unmanagedUpdatePolicy },
+    { feed: "an administrator's feed", policy: managed({ feedUrl: "https://example.com/feed" }) },
+  ])("keeps Nightshift off upstream updates despite $feed", ({ policy }) => {
+    const harness = makeHarness({ nightshiftLocked: true, policy });
+    const reason = "Nightshift is a local unofficial build and never updates from upstream.";
+
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const updates = yield* DesktopUpdates.DesktopUpdates;
+        yield* updates.configure;
+        yield* TestClock.adjust("10 minutes");
+
+        const state = yield* updates.getState;
+        assert.equal(state.status, "disabled");
+        assert.equal(state.message, reason);
+        assert.isFalse((yield* updates.check("menu")).checked);
+        assert.deepEqual(yield* updates.disabledReason, Option.some(reason));
+        assert.deepEqual(harness.feedUrls(), []);
+        assert.equal(harness.checkCount(), 0);
+      }),
+    ).pipe(Effect.provide(Layer.merge(TestClock.layer(), harness.layer)));
+  });
+
   it.effect("updates from the administrator's feed", () => {
     const harness = makeHarness({
       // Any user can set the mock flag; it must not redirect a managed feed.

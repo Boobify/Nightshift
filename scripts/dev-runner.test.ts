@@ -8,6 +8,7 @@ import * as HostProcess from "@t3tools/shared/HostProcess";
 import { afterAll, assert, describe, it } from "@effect/vitest";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
@@ -88,7 +89,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             devUrl: undefined,
           });
           assert.equal(env.T3CODE_DEV_WEB_HOST, "127.0.0.1");
-          assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:5733");
+          assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:6733");
         }),
     );
 
@@ -138,9 +139,9 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
 
         assert.equal(env.VITE_HTTP_URL, undefined);
         assert.equal(env.VITE_WS_URL, undefined);
-        assert.equal(env.T3CODE_PORT, "13773");
+        assert.equal(env.T3CODE_PORT, "14773");
         // Vite binds 127.0.0.1; a `localhost` pairing link could open another account's ::1.
-        assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:5733");
+        assert.equal(env.VITE_DEV_SERVER_URL, "http://127.0.0.1:6733");
         // Vite binds this even when a HOST from .env would point it elsewhere.
         assert.equal(env.T3CODE_DEV_WEB_HOST, "127.0.0.1");
         assert.equal(env.T3CODE_SINGLE_ORIGIN_DEV, "1");
@@ -163,7 +164,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
           devUrl: undefined,
         });
 
-        assert.equal(env.T3CODE_PORT, "13773");
+        assert.equal(env.T3CODE_PORT, "14773");
         assert.equal(env.T3CODE_HOST, undefined);
         assert.equal(env.T3CODE_LAN, undefined);
       }),
@@ -173,7 +174,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
   describe("resolveModePortOffsets", () => {
     it.effect("uses a shared fallback offset for dev mode", () =>
       Effect.gen(function* () {
-        const taken = new Set([13773, 5733]);
+        const taken = new Set([14773, 6733]);
         const offsets = yield* resolveModePortOffsets({
           mode: "dev",
           startOffset: 0,
@@ -216,9 +217,12 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
         assert.equal(yield* homeFor("~someone/t3-dev"), path.resolve("~someone/t3-dev"));
         assert.equal(yield* homeFor("relative/t3-dev"), path.resolve("relative/t3-dev"));
         assert.equal(yield* homeFor("/tmp/t3-dev"), path.resolve("/tmp/t3-dev"));
-        // An explicit ~/.t3 would put state in the live userdata; leaving it implicit selects ~/.t3/dev.
-        assert.equal(yield* homeFor("~/.t3"), undefined);
-        assert.equal(yield* homeFor("/home/dev/.t3/"), undefined);
+        // An explicit ~/.nightshift would put state in the live userdata; leaving it implicit
+        // selects ~/.nightshift/dev.
+        assert.equal(yield* homeFor("~/.nightshift"), undefined);
+        assert.equal(yield* homeFor("/home/dev/.nightshift/"), undefined);
+        // The official T3 Code's home is refused outright.
+        assert.isTrue(Exit.hasDies(yield* Effect.exit(homeFor("~/.t3"))));
       }),
     );
 
@@ -333,7 +337,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
       const spawnedHome = (input: {
         readonly t3Home: string | undefined;
         readonly cwd: string;
-        readonly ambientHome: string | undefined;
+        readonly ambientEnv: Record<string, string>;
       }) =>
         Effect.gen(function* () {
           let captured: Record<string, string | undefined> | undefined;
@@ -355,25 +359,41 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             Effect.provideService(HostProcess.WorkingDirectory, input.cwd),
             // No ~/.t3 here, so these runs never seed from this machine's install.
             Effect.provideService(HostProcess.HomeDirectory, NodePath.join(input.cwd, "home")),
-            Effect.provideService(
-              HostProcess.Environment,
-              input.ambientHome === undefined ? {} : { T3CODE_HOME: input.ambientHome },
-            ),
+            Effect.provideService(HostProcess.Environment, input.ambientEnv),
           );
 
           return captured?.T3CODE_HOME;
         });
 
-      it.effect("prefers the worktree .t3 over an ambient T3CODE_HOME", () =>
+      it.effect("prefers the worktree .t3 over an ambient NIGHTSHIFT_HOME", () =>
         Effect.gen(function* () {
           const path = yield* Path.Path;
           const root = yield* makeWorktree;
           const home = yield* spawnedHome({
             t3Home: undefined,
             cwd: root,
-            ambientHome: path.join(root, "ambient-home"),
+            ambientEnv: { NIGHTSHIFT_HOME: path.join(root, "ambient-home") },
           });
           assert.equal(home, path.join(path.resolve(root), ".t3"));
+        }).pipe(Effect.scoped),
+      );
+
+      it.effect("reads an ambient NIGHTSHIFT_HOME, never the official T3CODE_HOME", () =>
+        Effect.gen(function* () {
+          const path = yield* Path.Path;
+          const root = yield* Effect.acquireRelease(
+            Effect.sync(() => NodeFS.mkdtempSync(NodePath.join(NodeOS.tmpdir(), "t3-devrunner-"))),
+            (root) => Effect.sync(() => NodeFS.rmSync(root, { recursive: true, force: true })),
+          );
+          const home = yield* spawnedHome({
+            t3Home: undefined,
+            cwd: root,
+            ambientEnv: {
+              NIGHTSHIFT_HOME: path.join(root, "nightshift-home"),
+              T3CODE_HOME: path.join(root, "official-home"),
+            },
+          });
+          assert.equal(home, path.join(root, "nightshift-home"));
         }).pipe(Effect.scoped),
       );
 
@@ -411,8 +431,10 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
               );
             });
 
+          // Nightshift never copies the official database unless asked to.
           assert.deepStrictEqual(yield* spawnedArgs(false), []);
-          const [seedArgs] = yield* spawnedArgs(undefined);
+          assert.deepStrictEqual(yield* spawnedArgs(undefined), []);
+          const [seedArgs] = yield* spawnedArgs(true);
           assert.includeMembers([...(seedArgs ?? [])], ["--base-dir", path.join(root, ".t3")]);
 
           // Either database means the worktree already has data.
@@ -420,7 +442,7 @@ it.layer(NodeServices.layer)("dev-runner", (it) => {
             const file = path.join(root, ".t3", "userdata", name);
             NodeFS.mkdirSync(path.dirname(file), { recursive: true });
             NodeFS.writeFileSync(file, "");
-            assert.deepStrictEqual(yield* spawnedArgs(undefined), []);
+            assert.deepStrictEqual(yield* spawnedArgs(true), []);
             NodeFS.rmSync(file);
           }
         }).pipe(Effect.scoped),

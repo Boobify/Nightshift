@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { ServerNpmReleaseError } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Path from "effect/Path";
@@ -42,6 +43,7 @@ const makeService = Effect.fnUntraced(function* (
     yield* fs.writeFileString(path.join(npmBin, name), "", { mode: 0o755 });
   }
   return yield* NpmRelease.make().pipe(
+    Effect.provideService(NightshiftUpdatesLocked, false),
     Effect.provideService(ProcessRunner.ProcessRunner, { run }),
     Effect.provideService(HttpClient.HttpClient, publicRegistry),
     Effect.provideService(HostProcess.Environment, {
@@ -159,4 +161,22 @@ it.effect.each(["--registry=https://example.com"])(
       const service = yield* makeService(() => Effect.die("invalid specs must not spawn npm"));
       expect(Result.isFailure(yield* service.get({ spec }).pipe(Effect.result))).toBe(true);
     }),
+);
+
+it.effect("never looks up upstream releases in a Nightshift build", () =>
+  Effect.gen(function* () {
+    const service = yield* NpmRelease.make().pipe(
+      Effect.provideService(ProcessRunner.ProcessRunner, {
+        run: () => Effect.die("Nightshift must not spawn npm"),
+      }),
+      Effect.provideService(HttpClient.HttpClient, noPublicRegistry),
+    );
+    const found = yield* service.get({ spec: "latest" }).pipe(Effect.result);
+    expect(Result.isFailure(found)).toBe(true);
+    if (Result.isFailure(found)) {
+      expect(found.failure.reason).toBe(
+        "Nightshift is a local unofficial build and never updates from upstream.",
+      );
+    }
+  }).pipe(Effect.provide(NodeServices.layer)),
 );

@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, it } from "@effect/vitest";
 import type { ManagedUpdatesPolicy } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -126,6 +127,7 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
     updates: ManagedUpdatesPolicy,
     input: { readonly channel?: "stable" | "nightly"; readonly requestedVersion?: string } = {},
     httpClient = HttpClient.make(() => Effect.die("unexpected release lookup")),
+    nightshiftLocked = false,
   ) =>
     runUpdate({
       baseDir: "/unused",
@@ -140,6 +142,7 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
       Effect.flip,
       Effect.provide(
         Layer.mergeAll(
+          Layer.succeed(NightshiftUpdatesLocked, nightshiftLocked),
           ManagedPolicy.layerTest({
             schemaVersion: 1,
             organization: "Example Corp",
@@ -157,6 +160,16 @@ it.layer(NodeServices.layer)("t3 update under a managed policy", (it) => {
     Effect.gen(function* () {
       const error = yield* runWithPolicy({ mode: "off" });
       assert.equal(error.message, "Example Corp manages T3 Code updates.");
+    }),
+  );
+
+  it.effect("refuses to update a Nightshift build before looking up any release", () =>
+    Effect.gen(function* () {
+      const error = yield* runWithPolicy({ mode: "auto" }, {}, undefined, true);
+      assert.equal(
+        error.message,
+        "Nightshift is a local unofficial build and never updates from upstream.",
+      );
     }),
   );
 
@@ -620,6 +633,7 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
         Effect.exit,
         Effect.provide(
           Layer.mergeAll(
+            Layer.succeed(NightshiftUpdatesLocked, false),
             service,
             Layer.succeed(ProcessRunner.ProcessRunner, runner),
             ManagedPolicy.layerTest(),
@@ -678,6 +692,7 @@ it.layer(NodeServices.layer)("t3 update checks the database before switching", (
         Effect.flip,
         Effect.provide(
           Layer.mergeAll(
+            Layer.succeed(NightshiftUpdatesLocked, false),
             service,
             Layer.succeed(ProcessRunner.ProcessRunner, unrelatedLsof),
             ManagedPolicy.layerTest(),
