@@ -2,6 +2,9 @@ import type {
   NightshiftChangeRecord,
   NightshiftCheckRun,
   NightshiftCheckState,
+  NightshiftMediaItem,
+  NightshiftMemoryEntry,
+  NightshiftPlaytestEvent,
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 
@@ -16,23 +19,80 @@ import {
 } from "./fixRequest.ts";
 import { obtainedText } from "./checks.ts";
 
+/** `reference` is the selection's `ns:` reference; `selectedAt`, the scene revision it was picked at. */
+interface Quoted {
+  readonly reference?: string;
+}
+interface SceneBound extends Quoted {
+  readonly selectedAt?: string;
+}
+
 export type NightshiftContextItem =
-  | { readonly kind: "object"; readonly object: NightshiftSceneObject }
+  | ({ readonly kind: "object"; readonly object: NightshiftSceneObject } & SceneBound)
   /** `state` is the run's state now, so a run from an older revision reads as stale. */
-  | { readonly kind: "run"; readonly run: NightshiftCheckRun; readonly state: NightshiftCheckState }
-  | { readonly kind: "change"; readonly record: NightshiftChangeRecord };
+  | ({
+      readonly kind: "run";
+      readonly run: NightshiftCheckRun;
+      readonly state: NightshiftCheckState;
+    } & Quoted)
+  | ({ readonly kind: "change"; readonly record: NightshiftChangeRecord } & SceneBound)
+  /** The fastest route from the spawn to a jewel, recomputed from the current geometry. */
+  | ({
+      readonly kind: "route";
+      readonly jewel: NightshiftSceneObject;
+      readonly route: {
+        readonly path: ReadonlyArray<string>;
+        readonly distance: number;
+        readonly seconds: number;
+      } | null;
+      readonly speed: number;
+    } & SceneBound)
+  /** A playtest log event; `console` marks a console error line rather than a timeline moment. */
+  | ({
+      readonly kind: "event";
+      readonly playtest: { readonly id: string; readonly name: string };
+      readonly index: number;
+      readonly console: boolean;
+      readonly event?: NightshiftPlaytestEvent;
+    } & Quoted)
+  | ({ readonly kind: "media"; readonly media: NightshiftMediaItem } & Quoted)
+  /** `rect` is x, y, width, height as fractions of the image. */
+  | ({
+      readonly kind: "region";
+      readonly media: NightshiftMediaItem;
+      readonly rect: readonly [number, number, number, number];
+    } & Quoted)
+  | ({ readonly kind: "memory"; readonly entry: NightshiftMemoryEntry } & Quoted);
 
 export interface NightshiftContextMeta {
   readonly projectName: string;
   /** The bound Studio place, or null when none is bound. */
   readonly place: string | null;
-  readonly sceneId: string;
-  readonly sceneRevision: string;
+  /** Null when no scene is loaded, as for a memory entry or media in an empty project. */
+  readonly sceneId: string | null;
+  readonly sceneRevision: string | null;
   readonly timestamp: string;
   readonly sample: boolean;
 }
 
-function itemLines(item: NightshiftContextItem, currentRevision: string) {
+const selectedLine = (item: SceneBound, currentRevision: string | null) =>
+  item.selectedAt === undefined || currentRevision === null || item.selectedAt === currentRevision
+    ? []
+    : [
+        `  STALE: selected at scene revision ${shortRevision(item.selectedAt)}; the scene changed since (current revision ${shortRevision(currentRevision)}). Check it again before relying on this.`,
+      ];
+
+const mediaLines = (media: NightshiftMediaItem) => [
+  `  id: ${quote(media.id)}`,
+  `  truth: ${media.truth}`,
+  `  kind: ${media.kind}`,
+  `  captured: ${media.capturedAt === undefined ? "unknown" : inlineData(media.capturedAt, 64)}`,
+  `  file: ${quote(`.nightshift/media/${media.file}`)}`,
+];
+
+const fraction = (value: number) => value.toFixed(3);
+
+function itemLines(item: NightshiftContextItem, currentRevision: string | null) {
   switch (item.kind) {
     case "object": {
       const { object } = item;
@@ -42,6 +102,51 @@ function itemLines(item: NightshiftContextItem, currentRevision: string) {
         `  role: ${object.role}`,
         `  position: ${point(object.position)} studs`,
         `  Studio path: ${object.instancePath === undefined ? "not linked" : quote(object.instancePath)}`,
+        ...selectedLine(item, currentRevision),
+      ];
+    }
+    case "route": {
+      const { jewel, route } = item;
+      return [
+        `Route to ${quote(jewel.name)}`,
+        `  jewel id: ${quote(jewel.id)}`,
+        route === null
+          ? "  fastest route: none: no walkable route from the spawn"
+          : `  fastest route: ${route.path.map((id) => quote(id)).join(" -> ")}, ${route.distance.toFixed(1)} studs, ${route.seconds.toFixed(1)} s at ${item.speed} studs/s (simulated, navigable-estimate, recomputed now)`,
+        ...selectedLine(item, currentRevision),
+      ];
+    }
+    case "event": {
+      const { event } = item;
+      return [
+        `${item.console ? "Console line" : "Playtest moment"} ${item.index + 1} of ${quote(item.playtest.name)}`,
+        `  playtest: ${quote(item.playtest.id)}`,
+        ...(event
+          ? [
+              `  at: +${(event.t / 1000).toFixed(1)} s, ${event.side}${event.sideInferred ? " (side inferred)" : ""}, ${event.level}`,
+              `  text: ${quote(event.text, 1000)}`,
+            ]
+          : ["  text: not loaded; open the session's log to read it"]),
+      ];
+    }
+    case "media":
+      return [`Media ${quote(item.media.name)}`, ...mediaLines(item.media)];
+    case "region": {
+      const [x, y, w, h] = item.rect;
+      return [
+        `Region of media ${quote(item.media.name)}`,
+        ...mediaLines(item.media),
+        `  region: x ${fraction(x)}, y ${fraction(y)}, width ${fraction(w)}, height ${fraction(h)} (fractions of the image); the crop is attached as an image`,
+      ];
+    }
+    case "memory": {
+      const { entry } = item;
+      return [
+        `Project note (${entry.kind})`,
+        `  id: ${quote(entry.id)}`,
+        `  by: ${entry.provenance.by}${entry.status === "proposed" ? ", proposed and not yet accepted" : ""}`,
+        `  updated: ${inlineData(entry.provenance.updatedAt, 64)}`,
+        `  text: ${quote(entry.text, 2000)}`,
       ];
     }
     case "run": {
@@ -59,7 +164,9 @@ function itemLines(item: NightshiftContextItem, currentRevision: string) {
         `  method: ${obtainedText(run)}`,
         `  environment: ${quote(run.environment)}`,
         `  measured at scene revision ${shortRevision(run.sceneRevision)}`,
-        ...(run.sceneRevision === currentRevision ? [] : [`  ${staleRunLine(currentRevision)}`]),
+        ...(currentRevision === null || run.sceneRevision === currentRevision
+          ? []
+          : [`  ${staleRunLine(currentRevision)}`]),
         ...(run.missing.length > 0
           ? [`  missing: ${run.missing.map((line) => quote(line)).join(", ")}`]
           : []),
@@ -75,6 +182,7 @@ function itemLines(item: NightshiftContextItem, currentRevision: string) {
         ...change.ops.map(
           (op) => `    ${op.type} ${quote(op.objectId)} from ${point(op.from)} to ${point(op.to)}`,
         ),
+        ...selectedLine(item, currentRevision),
       ];
     }
   }
@@ -89,9 +197,15 @@ export function composeContextBlock(
     `Nightshift context${meta.sample ? " (SAMPLE DATA: synthetic fixture, not a live build)" : ""}`,
     `Project: ${quote(meta.projectName)}`,
     `Place: ${meta.place === null ? "No Studio place bound" : quote(meta.place)}`,
-    `Scene: ${quote(meta.sceneId)} at revision ${inlineData(meta.sceneRevision, 64)}`,
+    meta.sceneId === null || meta.sceneRevision === null
+      ? "Scene: none loaded"
+      : `Scene: ${quote(meta.sceneId)} at revision ${inlineData(meta.sceneRevision, 64)}`,
     `Time: ${inlineData(meta.timestamp, 64)}`,
-    ...items.flatMap((item) => ["", ...itemLines(item, meta.sceneRevision)]),
+    ...items.flatMap((item) => [
+      "",
+      ...itemLines(item, meta.sceneRevision),
+      ...(item.reference === undefined ? [] : [`  reference: ${inlineData(item.reference, 600)}`]),
+    ]),
   ].join("\n");
   // A fence longer than any backtick run inside, so quoted names cannot close it.
   const longest = Math.max(0, ...(body.match(/`+/g) ?? []).map((run) => run.length));

@@ -97,7 +97,10 @@ describe("NightshiftProjectState", () => {
       state.briefAvailable,
       state.scenarios,
       state.playtests,
-    ]).toEqual([[], [], [], [], false, [], []]);
+      state.memory,
+      state.memoryOmitted,
+      state.contextLog,
+    ]).toEqual([[], [], [], [], false, [], [], [], 0, []]);
   });
 });
 

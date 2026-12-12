@@ -831,6 +831,14 @@
     "./nightshift/demo": {
       "types": "./src/nightshift/demo.ts",
       "import": "./src/nightshift/demo.ts"
+    },
+    "./nightshift/memory": {
+      "types": "./src/nightshift/memory.ts",
+      "import": "./src/nightshift/memory.ts"
+    },
+    "./nightshift/askAbout": {
+      "types": "./src/nightshift/askAbout.ts",
+      "import": "./src/nightshift/askAbout.ts"
     }
   },
   "scripts": {

@@ -1,0 +1,87 @@
+import type { NightshiftMemoryEntry, NightshiftMemoryKind } from "@t3tools/contracts";
+
+import { inlineData } from "./fixRequest.ts";
+
+// Each pattern names what it found; ordinary design text (hex colours, stud coordinates, 16-hex
+// scene revisions, kebab-case ids, instance paths) must not match any of them.
+const SENSITIVE: ReadonlyArray<readonly [RegExp, string]> = [
+  [/-----BEGIN [A-Z0-9 ]+-----/, "a PEM key or certificate block"],
+  [/\bsk-[A-Za-z0-9_-]{16,}/, "an API key"],
+  [/\bgh[pousr]_[A-Za-z0-9]{20,}/, "a GitHub token"],
+  [/\bxox[bap]-[A-Za-z0-9-]{10,}/, "a Slack token"],
+  [/\bAKIA[0-9A-Z]{16}\b/, "an AWS access key"],
+  [/\bAIza[0-9A-Za-z_-]{30,}/, "a Google API key"],
+  [/\bBearer\s+(?=[A-Za-z0-9._~+/-]*[0-9.])[A-Za-z0-9._~+/-]{8,}/i, "a bearer token"],
+  [/\.ROBLOSECURITY|_\|WARNING:-DO-NOT-SHARE-THIS/i, "a Roblox session cookie"],
+  [/[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.[A-Za-z]{2,}/, "an email address"],
+  [/\buser[\s_-]?id\s*[:=]\s*\d+/i, "a Roblox user id"],
+  [/\b[0-9a-fA-F]{32,}\b/, "a long hex secret"],
+];
+
+// A 40+ character run in the base64 alphabet that mixes cases and digits, as keys do.
+const looksLikeBase64Secret = (text: string) =>
+  (text.match(/[A-Za-z0-9+/_=-]{40,}/g) ?? []).some(
+    (run) => /[A-Z]/.test(run) && /[a-z]/.test(run) && (run.match(/[0-9]/g) ?? []).length >= 4,
+  );
+
+/** Why `text` must not be stored in project memory, or null when it looks like ordinary notes. */
+export function sensitiveReason(text: string): string | null {
+  for (const [pattern, reason] of SENSITIVE) if (pattern.test(text)) return reason;
+  return looksLikeBase64Secret(text) ? "a long base64 secret" : null;
+}
+
+const newestFirst = (a: NightshiftMemoryEntry, b: NightshiftMemoryEntry) =>
+  b.provenance.updatedAt.localeCompare(a.provenance.updatedAt) || b.id.localeCompare(a.id);
+
+const active = (entries: ReadonlyArray<NightshiftMemoryEntry>, kind: NightshiftMemoryKind) =>
+  entries.filter((e) => e.kind === kind && e.status === "active").sort(newestFirst);
+
+/** The newest accepted entry of a kind, such as the next action. */
+export const latestMemory = (
+  entries: ReadonlyArray<NightshiftMemoryEntry>,
+  kind: NightshiftMemoryKind,
+) => active(entries, kind)[0];
+
+/**
+ * The most relevant accepted entries for an agent, under `budget` characters of JSON: the next
+ * action, the last good build, open questions, then decisions, newest first.
+ */
+export function memoryExcerpt(entries: ReadonlyArray<NightshiftMemoryEntry>, budget = 1500) {
+  const candidates = [
+    ...active(entries, "next-action").slice(0, 1),
+    ...active(entries, "last-good-build").slice(0, 1),
+    ...active(entries, "open-question"),
+    ...active(entries, "decision"),
+  ];
+  const chosen: Array<{ id: string; kind: NightshiftMemoryKind; text: string; by: string }> = [];
+  for (const entry of candidates) {
+    const item = {
+      id: entry.id,
+      kind: entry.kind,
+      text: inlineData(entry.text, 400),
+      by: entry.provenance.by,
+    };
+    if (JSON.stringify([...chosen, item]).length <= budget) chosen.push(item);
+  }
+  return { entries: chosen, omitted: candidates.length - chosen.length };
+}
+
+/** Client-side search over text and kind, newest first; forgotten entries never match. */
+export function searchMemory(
+  entries: ReadonlyArray<NightshiftMemoryEntry>,
+  query: string,
+  kind: NightshiftMemoryKind | null,
+) {
+  const needle = query.trim().toLowerCase();
+  return entries
+    .filter(
+      (e) =>
+        e.status !== "forgotten" &&
+        (kind === null || e.kind === kind) &&
+        (needle === "" ||
+          e.text.toLowerCase().includes(needle) ||
+          e.kind.replaceAll("-", " ").includes(needle) ||
+          e.kind.includes(needle)),
+    )
+    .sort(newestFirst);
+}

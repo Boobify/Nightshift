@@ -65,6 +65,9 @@ const state = {
   media: [],
   mediaFolder: "",
   demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
+  memory: [],
+  memoryOmitted: 0,
+  contextLog: [],
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

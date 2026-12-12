@@ -766,6 +766,50 @@ export const NightshiftDemoState = Schema.Struct({
 });
 export type NightshiftDemoState = typeof NightshiftDemoState.Type;
 
+const MAX_MEMORY_CHARS = 2000;
+const MemoryText = Schema.String.check(Schema.isMaxLength(MAX_MEMORY_CHARS));
+const MemoryEvidence = Schema.Array(NightshiftEvidence).check(Schema.isMaxLength(20));
+
+export const NightshiftMemoryKind = Schema.Literals([
+  "decision",
+  "rejected-approach",
+  "open-question",
+  "test-recipe",
+  "last-good-build",
+  "next-action",
+  "fact",
+]);
+export type NightshiftMemoryKind = typeof NightshiftMemoryKind.Type;
+
+/** One project note in `.nightshift/memory/<id>.json`. Forgetting blanks the text and keeps the id. */
+export const NightshiftMemoryEntry = Schema.Struct({
+  id: Id,
+  kind: NightshiftMemoryKind,
+  text: MemoryText,
+  provenance: Schema.Struct({
+    by: Schema.Literals(["user", "agent"]),
+    threadId: Schema.optionalKey(ThreadId),
+    evidence: MemoryEvidence,
+    createdAt: IsoDateTime,
+    updatedAt: IsoDateTime,
+  }),
+  // An agent only proposes a next action or a last good build; the user accepts or discards it.
+  status: Schema.Literals(["active", "proposed", "forgotten"]),
+});
+export type NightshiftMemoryEntry = typeof NightshiftMemoryEntry.Type;
+
+/** `ns:<kind>/<id>@<scene revision or time>`, as the inspector quotes a selection. */
+const ContextReference = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(600));
+
+/** What was added to a thread's composer from the inspector, in `.nightshift/context-log.json`. */
+export const NightshiftContextLogEntry = Schema.Struct({
+  reference: ContextReference,
+  label: Name,
+  threadId: ThreadId,
+  at: IsoDateTime,
+});
+export type NightshiftContextLogEntry = typeof NightshiftContextLogEntry.Type;
+
 const emptyList = <S extends Schema.Top>(schema: S) =>
   Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
 
@@ -828,6 +872,11 @@ export const NightshiftProjectState = Schema.Union([
         }),
       ),
     ),
+    // Newest first, at most 300 and about 200 KB; `memoryOmitted` counts the older ones left out.
+    memory: emptyList(NightshiftMemoryEntry),
+    memoryOmitted: Count.pipe(Schema.withDecodingDefault(Effect.succeed(0))),
+    // Newest first, at most 50 of the 200 kept.
+    contextLog: emptyList(NightshiftContextLogEntry),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -986,6 +1035,25 @@ export const NightshiftCommand = Schema.Union([
     include: Schema.optionalKey(Schema.Array(Id).check(Schema.isMaxLength(MAX_DEMO_MEDIA))),
   }),
   command("exportHandoff", {}),
+  command("addMemory", {
+    kind: NightshiftMemoryKind,
+    text: MemoryText.check(Schema.isNonEmpty()),
+    evidence: Schema.optionalKey(MemoryEvidence),
+  }),
+  // `accept` turns an agent's proposed entry into an active one.
+  command("updateMemory", {
+    memoryId: Id,
+    kind: Schema.optionalKey(NightshiftMemoryKind),
+    text: Schema.optionalKey(MemoryText.check(Schema.isNonEmpty())),
+    evidence: Schema.optionalKey(MemoryEvidence),
+    accept: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  command("forgetMemory", { memoryId: Id }),
+  command("recordContext", {
+    entries: Schema.Array(
+      Schema.Struct({ reference: ContextReference, label: Name, threadId: ThreadId }),
+    ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
+  }),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
@@ -1047,6 +1115,15 @@ export const NightshiftObservation = Schema.Struct({
 });
 export type NightshiftObservation = typeof NightshiftObservation.Type;
 
+/** An agent's note; with `memoryId` it updates one of the agent's own entries. */
+export const NightshiftAgentMemory = Schema.Struct({
+  kind: NightshiftMemoryKind,
+  text: MemoryText.check(Schema.isNonEmpty()),
+  evidence: Schema.optionalKey(MemoryEvidence),
+  memoryId: Schema.optionalKey(Id),
+});
+export type NightshiftAgentMemory = typeof NightshiftAgentMemory.Type;
+
 /** What an agent may hand back. Each kind only ever stores its own record. */
 export const NightshiftSubmission = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("scene"), scene: NightshiftScene }),
@@ -1063,5 +1140,6 @@ export const NightshiftSubmission = Schema.Union([
     playtestId: Id,
     log: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_PLAYTEST_LOG_CHARS)),
   }),
+  Schema.Struct({ kind: Schema.Literal("memory"), memory: NightshiftAgentMemory }),
 ]);
 export type NightshiftSubmission = typeof NightshiftSubmission.Type;
