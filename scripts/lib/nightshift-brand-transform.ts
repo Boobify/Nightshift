@@ -3,9 +3,8 @@
 // Only strings, templates, JSX text and comments hold a space, so identifiers, import paths and
 // URLs (which encode the space) never match.
 const PRODUCT_NAME = /\bT3 Code\b/g;
+// Attribution and legal text must keep naming T3 Code: mark those lines.
 const KEEP_MARKER = "nightshift-brand-keep";
-// Attribution and legal text must keep naming T3 Code.
-const ATTRIBUTION = /unofficial|\bfork\b|affiliated|T3 Tools|trademark|licen[cs]e|based on/i;
 const IN_SCOPE =
   /[\\/](?:apps[\\/](?:web|desktop)|packages[\\/](?:client-runtime|shared))[\\/]src[\\/]/;
 const OUT_OF_SCOPE = /[\\/]nightshift[\\/]|\.test\.[cm]?tsx?$/;
@@ -14,15 +13,12 @@ const SOURCE_FILE = /\.[cm]?tsx?$/;
 const isMarkerLine = (line: string | undefined) =>
   line !== undefined && /^\s*(?:\/\/|\/\*|\{\/\*)/.test(line) && line.includes(KEEP_MARKER);
 
-/** Replaces `T3 Code` with `Nightshift`, except on attribution lines and lines marked to keep. */
+/** Replaces `T3 Code` with `Nightshift`, except on lines marked to keep. */
 export function rewriteProductName(code: string): string {
   const lines = code.split("\n");
   return lines
     .map((line, index) =>
-      !line.includes("T3 Code") ||
-      line.includes(KEEP_MARKER) ||
-      isMarkerLine(lines[index - 1]) ||
-      ATTRIBUTION.test(line)
+      !line.includes("T3 Code") || line.includes(KEEP_MARKER) || isMarkerLine(lines[index - 1])
         ? line
         : line.replace(PRODUCT_NAME, "Nightshift"),
     )

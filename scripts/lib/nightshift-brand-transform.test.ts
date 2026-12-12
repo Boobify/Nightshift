@@ -40,9 +40,16 @@ describe("rewriteProductName", () => {
     assert.strictEqual(rewriteProductName(code), code);
   });
 
-  it("keeps attribution sentences and lines marked to keep", () => {
+  it("renames ordinary copy that mentions a license or a fork", () => {
+    assert.strictEqual(
+      rewriteProductName("gt`Fork this thread in T3 Code. View licenses.`"),
+      "gt`Fork this thread in Nightshift. View licenses.`",
+    );
+  });
+
+  it("keeps only lines marked to keep", () => {
     const code = [
-      'const about = "An unofficial fork based on the T3 Code source code.";',
+      'const about = "An unofficial fork based on the T3 Code source code."; // nightshift-brand-keep',
       'const upstream = "T3 Code (MIT) at commit 50631219"; // nightshift-brand-keep',
       "// nightshift-brand-keep",
       "<p>Upstream: T3 Code</p>",

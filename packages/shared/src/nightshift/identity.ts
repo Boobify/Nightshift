@@ -6,10 +6,10 @@
 
 export const NIGHTSHIFT_PRODUCT_NAME = "Nightshift";
 export const NIGHTSHIFT_DISCLOSURE =
-  "Nightshift is an unofficial fork based on the T3 Code source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. or Roblox Corporation.";
+  "Nightshift is an unofficial fork based on the T3 Code source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. or Roblox Corporation."; // nightshift-brand-keep
 
 export const NIGHTSHIFT_ABOUT_BUILD_TITLE = "About this build";
-export const NIGHTSHIFT_UPSTREAM_ATTRIBUTION = "Based on T3 Code (MIT) at commit 50631219";
+export const NIGHTSHIFT_UPSTREAM_ATTRIBUTION = "Based on T3 Code (MIT) at commit 50631219"; // nightshift-brand-keep
 export const NIGHTSHIFT_UPSTREAM_REPOSITORY = "https://github.com/pingdotgg/t3code";
 
 /** T3's hosted app, store apps, downloads, releases and analytics do not exist for this build. */
@@ -20,7 +20,7 @@ export const NIGHTSHIFT_ANALYTICS_DISABLED_REASON = "Analytics are disabled in t
 export const NIGHTSHIFT_NOT_AVAILABLE = "Not available in this build.";
 export const NIGHTSHIFT_NO_WARRANTY =
   "Use at your own risk. Nightshift is provided as is, without warranty (MIT License).";
-export const NIGHTSHIFT_UPSTREAM_DOCS_LABEL = "(T3 Code docs)";
+export const NIGHTSHIFT_UPSTREAM_DOCS_LABEL = "(T3 Code docs)"; // nightshift-brand-keep
 export const NIGHTSHIFT_NO_RELEASES =
   "Nightshift has no releases to download. Rebuild it from its checkout with Nightshift.cmd --rebuild.";
 // Run from the Nightshift checkout; the npm `t3` package is the official T3 Code CLI.
