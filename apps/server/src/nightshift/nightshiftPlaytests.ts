@@ -151,7 +151,7 @@ export const readScenario = Effect.fn("NightshiftPlaytests.readScenario")(functi
 export const readPlaytestSummaries = Effect.fn("NightshiftPlaytests.readSummaries")(function* (
   store: Store,
   root: string,
-  live: ReadonlySet<string>,
+  sessions: Sessions,
   now: string,
 ) {
   const [scenarioReads, playtestReads] = yield* Effect.all(
@@ -162,7 +162,16 @@ export const readPlaytestSummaries = Effect.fn("NightshiftPlaytests.readSummarie
     { concurrency: "unbounded" },
   );
   const playtests = yield* Effect.forEach(values(playtestReads), (playtest) =>
-    settle(store, root, playtest, live, now),
+    settle(store, root, playtest, sessions.live, now),
+  );
+  const listed = playtests
+    .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id))
+    .slice(0, MAX_LISTED);
+  // The log file is the count, as in `readPlaytest`; only the listed sessions are synced.
+  const counted = yield* Effect.forEach(listed, (playtest) =>
+    sessions.log
+      .sync(store, root, playtest.id)
+      .pipe(Effect.map((log) => ({ ...playtest, eventCount: log.ends.length }))),
   );
   return {
     reads: [...scenarioReads, ...playtestReads],
@@ -182,10 +191,7 @@ export const readPlaytestSummaries = Effect.fn("NightshiftPlaytests.readSummarie
         steps: s.steps.length,
         assertions: s.assertions.length,
       })),
-    playtests: playtests
-      .sort((a, b) => b.startedAt.localeCompare(a.startedAt) || b.id.localeCompare(a.id))
-      .slice(0, MAX_LISTED)
-      .map(summaryOf),
+    playtests: counted.map(summaryOf),
   };
 });
 
@@ -329,7 +335,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
       return null;
     }
     case "startPlaytest": {
-      const running = (yield* readPlaytestSummaries(store, root, live, now)).playtests.find(
+      const running = (yield* readPlaytestSummaries(store, root, sessions, now)).playtests.find(
         (p) => p.status === "running",
       );
       if (running) {

@@ -338,7 +338,11 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
         yield* execute({ type: "recordPlaytestEvent", projectId, playtestId, text: "three" });
         const lines = (yield* readText(`playtests/${playtestId}.log.jsonl`)).split("\n");
         expect(lines[2]).toBe('{"t":12');
-        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        const cancelled = enabled(
+          yield* execute({ type: "cancelPlaytest", projectId, playtestId }),
+        );
+        // The listed count is the file's, as the stream serves it, not the record's.
+        expect(cancelled.playtests[0]?.events).toBe(4);
         const all = yield* service.playtestLog({ projectId, playtestId, fromIndex: 0 }).pipe(
           Stream.flatMap((batch) => Stream.fromIterable(batch.events)),
           Stream.runCollect,
@@ -541,6 +545,21 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
           yield* TestClock.adjust("10 seconds");
           expect(yield* consoleReads).toBe(1);
         }
+        // Ended without a stop, as another process would: the next read finds it and stops.
+        const fs = yield* FileSystem.FileSystem;
+        const { playtestId, readText, file, consoleReads } = yield* capturing("ended-elsewhere");
+        const record = JSON.parse(yield* readText(`playtests/${playtestId}.json`));
+        yield* fs.writeFileString(
+          file(`playtests/${playtestId}.json`),
+          JSON.stringify({ ...record, status: "incomplete", finishedAt: record.startedAt }),
+        );
+        // Each count waits on a round trip to the fake, which lets the pull reach its next sleep.
+        const counts = [];
+        for (let tick = 0; tick < 3; tick++) {
+          yield* TestClock.adjust("2 seconds");
+          counts.push(yield* consoleReads);
+        }
+        expect(counts).toEqual([2, 2, 2]);
       }),
     );
 

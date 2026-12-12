@@ -422,6 +422,41 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
       }),
     );
 
+    it.effect("keeps agent notes and shows the most relevant memory within 1500 characters", () =>
+      Effect.gen(function* () {
+        const { call, execute } = yield* loadedProject("mcp-memory");
+        expect(yield* call("nightshift_submit", { kind: "memory" })).toMatchObject({
+          message: expect.stringContaining("kind memory needs"),
+        });
+        for (let i = 0; i < 12; i++) {
+          yield* TestClock.adjust("1 minute");
+          yield* call("nightshift_submit", {
+            kind: "memory",
+            memory: { kind: "decision", text: `Decision ${i}: ${"keep it simple ".repeat(20)}` },
+          });
+        }
+        yield* call("nightshift_submit", {
+          kind: "memory",
+          memory: { kind: "next-action", text: "Record the east pickup" },
+        });
+        yield* execute({
+          type: "addMemory",
+          projectId: PROJECT_ID,
+          kind: "open-question",
+          text: "Does the vent need a grille?",
+        });
+        const status = (yield* call("nightshift_status", {})) as {
+          memory: Array<{ kind: string; text: string; by: string }>;
+          omitted?: { memory?: number };
+        };
+        // The agent's next action is only proposed, so it is not in the excerpt yet.
+        expect(status.memory.map((e) => e.kind).slice(0, 2)).toEqual(["open-question", "decision"]);
+        expect(status.memory[1]?.text).toMatch(/^Decision 11:/);
+        expect(JSON.stringify(status.memory).length).toBeLessThanOrEqual(1500);
+        expect(status.memory.length + (status.omitted?.memory ?? 0)).toBe(13);
+      }),
+    );
+
     it.effect("acquires the Studio lease for the calling thread and names the holder", () =>
       Effect.gen(function* () {
         const { call, beta, service } = yield* loadedProject("mcp-lease");

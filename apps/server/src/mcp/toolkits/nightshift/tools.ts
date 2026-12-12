@@ -1,4 +1,5 @@
 import {
+  NightshiftAgentMemory,
   NightshiftDependency,
   NightshiftObservation,
   NightshiftScene,
@@ -25,7 +26,7 @@ const shared = {
 const NightshiftStatusTool = Tool.make("nightshift_status", {
   ...shared,
   description:
-    "Read this project's Nightshift state for the Roblox game: scene and revision, Studio binding and lease, top recommendations, checks. Read before nightshift_submit.",
+    "Read this project's Nightshift state for the Roblox game: scene and revision, Studio binding and lease, top recommendations, checks, project memory. Read before nightshift_submit.",
   parameters: Schema.Struct({
     sceneObjects: Schema.optionalKey(
       Schema.Boolean.annotate({ description: "Also list scene objects (at most 200)." }),
@@ -42,7 +43,7 @@ const NightshiftStatusTool = Tool.make("nightshift_status", {
 const NightshiftSubmitTool = Tool.make("nightshift_submit", {
   ...shared,
   description:
-    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts or tunables; results that depend on them go stale. playtest-log: console lines for playtestId, one per line, prefixed [Server] or [Client] when known.",
+    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts or tunables; results that depend on them go stale. playtest-log: console lines for playtestId, one per line, prefixed [Server] or [Client] when known. memory: a project note; with memoryId, rewrites one of your own. A next-action or last-good-build is only proposed to the user. Never secrets or player data.",
   parameters: Schema.Struct({
     kind: Schema.Literals([
       "scene",
@@ -51,6 +52,7 @@ const NightshiftSubmitTool = Tool.make("nightshift_submit", {
       "lease",
       "invalidate",
       "playtest-log",
+      "memory",
     ]),
     scene: Schema.optionalKey(NightshiftScene),
     observation: Schema.optionalKey(NightshiftObservation),
@@ -60,6 +62,7 @@ const NightshiftSubmitTool = Tool.make("nightshift_submit", {
     reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
     playtestId: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(128))),
     log: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(1_000_000))),
+    memory: Schema.optionalKey(NightshiftAgentMemory),
   }),
   success: Schema.Struct({ message: Schema.String }),
 })

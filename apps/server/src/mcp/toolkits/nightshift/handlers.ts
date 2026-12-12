@@ -6,6 +6,7 @@ import {
 } from "@t3tools/contracts";
 import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
+import { memoryExcerpt } from "@t3tools/shared/nightshift/memory";
 import * as Effect from "effect/Effect";
 
 import * as NightshiftService from "../../../nightshift/NightshiftService.ts";
@@ -49,6 +50,8 @@ const latestChecks = (state: EnabledState) =>
  * until it fits, and `omitted` says how many items each list lost.
  */
 function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
+  // Its own 1500-character budget, so the lists below never crowd it out.
+  const memory = memoryExcerpt(state.memory, 1500);
   const lists = {
     recommendations: state.recommendations.slice(0, 5).map((r) => ({
       key: text(r.key),
@@ -89,6 +92,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       const dropped = totals[key] - lists[key].length;
       if (dropped > 0) omitted[key] = dropped;
     }
+    if (memory.omitted > 0) omitted.memory = memory.omitted;
     const binding = state.project.studioBinding;
     return {
       project: text(state.project.name),
@@ -125,6 +129,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       recommendations: lists.recommendations,
       checks: lists.checks,
       playtests: lists.playtests,
+      memory: memory.entries,
       problems: lists.problems,
       ...(sceneObjects ? { objects: lists.objects } : {}),
       ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
@@ -174,6 +179,7 @@ type SubmitInput = {
   readonly reason?: string;
   readonly playtestId?: string;
   readonly log?: string;
+  readonly memory?: Extract<NightshiftSubmission, { kind: "memory" }>["memory"];
 };
 
 const submission = (input: SubmitInput): NightshiftSubmission | string => {
@@ -200,6 +206,10 @@ const submission = (input: SubmitInput): NightshiftSubmission | string => {
       return input.playtestId && input.log?.trim()
         ? { kind: "playtest-log", playtestId: input.playtestId, log: input.log }
         : "kind playtest-log needs `playtestId` (from nightshift_status) and the `log` text.";
+    case "memory":
+      return input.memory
+        ? { kind: "memory", memory: input.memory }
+        : "kind memory needs `memory`: { kind, text }.";
   }
 };
 

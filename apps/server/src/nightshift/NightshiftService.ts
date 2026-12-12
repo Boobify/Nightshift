@@ -80,6 +80,7 @@ import {
   stageImport,
 } from "./nightshiftMedia.ts";
 import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
+import { readContextLog, readMemory, runMemoryCommand, submitMemory } from "./nightshiftMemory.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
@@ -167,24 +168,38 @@ const make = Effect.gen(function* () {
 
     const activeSceneId = project.activeSceneId;
     const now = DateTime.formatIso(yield* DateTime.now);
-    const [rules, overrides, mapping, scene, runs, changes, lease, extras, playtests, media] =
-      yield* Effect.all(
-        [
-          readRules(store, root),
-          readOverrides(store, root),
-          readJson(root, MAPPING_FILE, NightshiftRoleMapping),
-          activeSceneId !== undefined && FILE_ID.test(activeSceneId)
-            ? readScene(root, activeSceneId)
-            : Effect.succeed({} as Read<NightshiftScene>),
-          readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
-          readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
-          readLease(store, root),
-          readProjectExtras(store, root),
-          readPlaytestSummaries(store, root, sessions.live, now),
-          readMediaIndex(store, root),
-        ],
-        { concurrency: "unbounded" },
-      );
+    const [
+      rules,
+      overrides,
+      mapping,
+      scene,
+      runs,
+      changes,
+      lease,
+      extras,
+      playtests,
+      media,
+      memory,
+      contextLog,
+    ] = yield* Effect.all(
+      [
+        readRules(store, root),
+        readOverrides(store, root),
+        readJson(root, MAPPING_FILE, NightshiftRoleMapping),
+        activeSceneId !== undefined && FILE_ID.test(activeSceneId)
+          ? readScene(root, activeSceneId)
+          : Effect.succeed({} as Read<NightshiftScene>),
+        readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
+        readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
+        readLease(store, root),
+        readProjectExtras(store, root),
+        readPlaytestSummaries(store, root, sessions, now),
+        readMediaIndex(store, root),
+        readMemory(store, root),
+        readContextLog(store, root),
+      ],
+      { concurrency: "unbounded" },
+    );
 
     const values = <A>(reads: ReadonlyArray<Read<A>>) =>
       reads.flatMap((read) => (read.value ? [read.value] : []));
@@ -228,6 +243,8 @@ const make = Effect.gen(function* () {
       ...playtests.reads,
       media,
       ...demo.reads,
+      ...memory.reads,
+      contextLog.read,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       .slice(0, MAX_PROBLEMS);
@@ -274,6 +291,9 @@ const make = Effect.gen(function* () {
       media: mediaItems,
       mediaFolder: store.path.join(root, ".nightshift", "media"),
       demo: demo.demo,
+      memory: memory.entries,
+      memoryOmitted: memory.omitted,
+      contextLog: contextLog.entries,
     } satisfies NightshiftProjectState;
   });
 
@@ -625,6 +645,11 @@ const make = Effect.gen(function* () {
       case "updateMedia":
       case "removeMedia":
         return yield* runMediaCommand(store, root, project, command, { now, newId: newId() });
+      case "addMemory":
+      case "updateMemory":
+      case "forgetMemory":
+      case "recordContext":
+        return yield* runMemoryCommand(store, root, command, { now, newId: newId() });
       case "saveDemo":
         return yield* saveDemo(store, root, command);
       case "setRecommendationOverride": {
@@ -805,6 +830,12 @@ const make = Effect.gen(function* () {
                 ? `Stored ${stored} lines; ${dropped} more were dropped: a playtest log holds at most 20000 events.`
                 : `Stored ${stored} lines in playtest "${playtest.id}".`;
             }
+            case "memory":
+              return yield* submitMemory(store, root, submission.memory, {
+                now,
+                newId: newId(),
+                threadId: caller.threadId,
+              });
             case "lease": {
               yield* changeLease(store, root, {
                 ...caller,

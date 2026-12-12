@@ -69,7 +69,7 @@ export const make = Effect.fn("NightshiftPlaytestLive.make")(function* (deps: {
     return created;
   });
 
-  /** Appends while the session runs; says whether capture must stop because the log is full. */
+  /** Appends while the session runs; says whether capture must stop: the session ended or the log is full. */
   const appendFromStudio = (
     projectId: ProjectId,
     root: string,
@@ -81,7 +81,8 @@ export const make = Effect.fn("NightshiftPlaytestLive.make")(function* (deps: {
       Effect.gen(function* () {
         const now = DateTime.formatIso(yield* DateTime.now);
         const playtest = yield* readPlaytest(store, root, playtestId, sessions, now);
-        if (playtest.status !== "running") return false;
+        if (playtest.status !== "running") return true;
+        if (events.length === 0) return false;
         const { dropped } = yield* appendPlaytestEvents(
           store,
           root,
@@ -143,15 +144,14 @@ export const make = Effect.fn("NightshiftPlaytestLive.make")(function* (deps: {
         const lines = logLines(read.text).slice(-MAX_CONSOLE_LINES);
         const fresh = newConsoleLines(previous, lines);
         previous = lines;
-        if (fresh.length > 0) {
-          const full = yield* appendFromStudio(
-            projectId,
-            root,
-            playtestId,
-            fresh.map((line) => lineEvent(line, read.side, true)),
-          );
-          if (full) return;
-        }
+        // Called on every read, so a session that ended stops the pull even with nothing new.
+        const stop = yield* appendFromStudio(
+          projectId,
+          root,
+          playtestId,
+          fresh.map((line) => lineEvent(line, read.side, true)),
+        );
+        if (stop) return;
         yield* Effect.sleep(CONSOLE_POLL);
       }
     },
