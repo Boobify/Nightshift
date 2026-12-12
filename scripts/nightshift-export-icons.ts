@@ -41,7 +41,7 @@ const render = (svg: Buffer, size: number) =>
     .toBuffer();
 
 /** Every generated file by repo-relative path. */
-export async function renderOutputs(repoRoot: string): Promise<Map<string, Buffer>> {
+async function renderOutputs(repoRoot: string): Promise<Map<string, Buffer>> {
   const svg = await NodeFSP.readFile(NodePath.join(repoRoot, SOURCE));
   const outputs = new Map<string, Buffer>();
   for (const size of PNG_SIZES) {
