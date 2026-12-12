@@ -7,6 +7,7 @@ import {
 import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
 import { memoryExcerpt } from "@t3tools/shared/nightshift/memory";
+import { viewFilePaths } from "@t3tools/shared/nightshift/sceneViews";
 import * as Effect from "effect/Effect";
 
 import * as NightshiftService from "../../../nightshift/NightshiftService.ts";
@@ -68,6 +69,13 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       status: p.status,
     })),
     problems: state.problems.map((p) => `${text(p.path)}: ${text(p.reason)}`),
+    labels: (state.views?.manifest.labels ?? []).map((l) => ({
+      n: l.number,
+      id: l.objectId,
+      name: text(l.name),
+      role: l.role,
+      at: l.position,
+    })),
     objects: sceneObjects
       ? (state.scene?.objects ?? []).slice(0, MAX_OBJECTS).map((o) => ({
           id: o.id,
@@ -85,6 +93,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     gaps: lists.gaps.length,
     playtests: lists.playtests.length,
     problems: lists.problems.length,
+    labels: lists.labels.length,
     objects: sceneObjects ? (state.scene?.objects.length ?? 0) : 0,
   };
   const build = () => {
@@ -94,6 +103,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     }
     if (memory.omitted > 0) omitted.memory = memory.omitted;
     const binding = state.project.studioBinding;
+    const views = state.views;
     return {
       project: text(state.project.name),
       focus: state.project.focus,
@@ -131,6 +141,14 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       playtests: lists.playtests,
       memory: memory.entries,
       problems: lists.problems,
+      views: views
+        ? {
+            stale: views.manifest.sceneRevision !== state.sceneRevision,
+            files: viewFilePaths(views),
+            note: "label positions are computed from the cameras, not read from Studio",
+            labels: lists.labels,
+          }
+        : null,
       ...(sceneObjects ? { objects: lists.objects } : {}),
       ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
     };

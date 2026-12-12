@@ -152,6 +152,70 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
       }),
     );
 
+    it.effect("lists the newest pictures' paths, staleness and labels", () =>
+      Effect.gen(function* () {
+        const { call, state, file } = yield* loadedProject("mcp-views");
+        const fs = yield* FileSystem.FileSystem;
+        const write = (revision: string) =>
+          Effect.gen(function* () {
+            const folder = file(`scenes/zoo-sample/views/${revision}`);
+            yield* fs.makeDirectory(folder, { recursive: true });
+            yield* fs.writeFileString(
+              `${folder}/views.json`,
+              JSON.stringify({
+                schemaVersion: 1,
+                sceneId: "zoo-sample",
+                sceneRevision: revision,
+                capturedAt: "2026-12-12T00:00:00.000Z",
+                studioId: "s-1",
+                projection: "computed",
+                fieldOfViewSource: "assumed",
+                topDown: "screen-up is world -Z (north), screen-right is world +X (east)",
+                views: [
+                  {
+                    name: "top",
+                    file: "top.jpg",
+                    cameraPosition: [0, 100, 1],
+                    lookAt: [0, 0, 0],
+                    fieldOfView: 70,
+                    width: 8,
+                    height: 4,
+                    sizeBytes: 10,
+                  },
+                ],
+                labels: [
+                  {
+                    number: 7,
+                    objectId: "east",
+                    name: "the east jewel",
+                    role: "jewel",
+                    position: [60, 0, 60],
+                  },
+                ],
+              }),
+            );
+            return folder;
+          });
+        const folder = yield* write(state.sceneRevision!);
+        const status = (yield* call("nightshift_status", {})) as {
+          views: { stale: boolean; files: string[]; labels: unknown[]; note: string };
+        };
+        expect(status.views.stale).toBe(false);
+        expect(status.views.files).toHaveLength(1);
+        expect(status.views.files[0]).toMatch(/top\.jpg$/);
+        expect(status.views.files[0]!.startsWith(folder.slice(0, 20))).toBe(true);
+        expect(status.views.labels).toEqual([
+          { n: 7, id: "east", name: "the east jewel", role: "jewel", at: [60, 0, 60] },
+        ]);
+        expect(status.views.note).toContain("computed");
+        // Pictures of an older revision are newer on record but stale against the scene.
+        yield* fs.remove(folder, { recursive: true });
+        yield* write("older-revision");
+        const stale = (yield* call("nightshift_status", {})) as { views: { stale: boolean } };
+        expect(stale.views.stale).toBe(true);
+      }),
+    );
+
     it.effect("stays under 6000 characters and says what it left out", () =>
       Effect.gen(function* () {
         const { call } = yield* loadedProject("mcp-cap");
