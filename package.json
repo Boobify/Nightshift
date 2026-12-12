@@ -25,7 +25,7 @@
     "icons:export:android": "node scripts/export-android-icons.ts",
     "build": "vp run --filter './apps/*' build",
     "build:marketing": "vp run --filter @t3tools/marketing build",
-    "build:desktop": "vp run --filter @t3tools/desktop --filter t3 build",
+    "build:desktop": "vp run --filter @t3tools/desktop --filter t3 build && node scripts/nightshift-launch.ts --stamp",
     "build:desktop:bundle": "vp run --filter @t3tools/desktop build:bundle",
     "build:resource-monitor": "cargo build --locked --release --manifest-path native/resource-monitor/Cargo.toml",
     "check": "vp run --filter @t3tools/marketing typecheck && effect-tsgo vp check",

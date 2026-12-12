@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // oxlint-disable effecttsgo/node-builtin-import, effecttsgo/global-console, t3code/no-global-process-runtime -- a plain launcher that must start before anything else is built.
 // Starts the built Nightshift desktop app, building it first when the build is missing or was made
-// from another commit. `--rebuild` always builds; `--dev` runs the development desktop app instead.
+// from another source tree. `--rebuild` always builds; `--dev` runs the development desktop app
+// instead; `--stamp` records the current tree as built (`build:desktop` runs it after each build).
 import * as NodeChildProcess from "node:child_process";
+import * as NodeCrypto from "node:crypto";
 import * as NodeFS from "node:fs";
 import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
@@ -14,8 +16,9 @@ const builtEntries = [
   NodePath.join(repoRoot, "apps/web/dist/index.html"),
 ];
 // Inside dist-electron, which is untracked and emptied by every desktop build.
-const stampPath = NodePath.join(desktopDir, "dist-electron/.nightshift-built-commit");
+const stampPath = NodePath.join(desktopDir, "dist-electron/.nightshift-built-tree");
 const INSTALL_COMMAND = String.raw`..\tools\pnpm\node_modules\.bin\pnpm install --frozen-lockfile`;
+const REQUIRED_NODE = [26, 14] as const;
 
 function fail(message: string): never {
   console.error(`\nNightshift: ${message}`);
@@ -36,37 +39,60 @@ function run(command: string, args: ReadonlyArray<string>, cwd = repoRoot): numb
   return result.status ?? 1;
 }
 
-function headCommit(): string | null {
-  const result = NodeChildProcess.spawnSync("git", ["rev-parse", "HEAD"], {
+function git(args: ReadonlyArray<string>): string | null {
+  const result = NodeChildProcess.spawnSync("git", args, {
     cwd: repoRoot,
     encoding: "utf8",
+    maxBuffer: 512 * 1024 * 1024,
   });
-  return result.status === 0 ? result.stdout.trim() : null;
+  return result.status === 0 ? result.stdout : null;
+}
+
+/** HEAD plus a hash of the uncommitted changes, so local edits also count as a new tree. */
+function treeState(): string | null {
+  const head = git(["rev-parse", "HEAD"]);
+  const status = git(["status", "--porcelain"]);
+  const diff = git(["diff", "HEAD"]);
+  if (head === null || status === null || diff === null) return null;
+  const changes = NodeCrypto.createHash("sha256").update(status).update(diff).digest("hex");
+  return `${head.trim()} ${changes.slice(0, 16)}`;
 }
 
 /** Why a build is needed, or null when the existing build is current. */
 export function buildReason(input: {
   readonly rebuild: boolean;
   readonly missing: ReadonlyArray<string>;
-  readonly builtCommit: string | null;
-  readonly head: string | null;
+  readonly builtTree: string | null;
+  readonly currentTree: string | null;
 }): string | null {
   if (input.rebuild) return "--rebuild was passed";
   if (input.missing.length > 0) return `${input.missing.join(", ")} is missing`;
-  if (input.head !== null && input.builtCommit !== input.head) {
-    return input.builtCommit === null
-      ? "the build has no commit stamp"
-      : `the build is from ${input.builtCommit.slice(0, 8)}, HEAD is ${input.head.slice(0, 8)}`;
+  if (input.currentTree === null || input.builtTree === input.currentTree) return null;
+  if (input.builtTree === null) return "the build has no stamp";
+  return input.builtTree.split(" ")[0] === input.currentTree.split(" ")[0]
+    ? "uncommitted changes since the build"
+    : `the build is from ${input.builtTree.slice(0, 8)}, HEAD is ${input.currentTree.slice(0, 8)}`;
+}
+
+function writeStamp(): void {
+  const tree = treeState();
+  if (tree !== null && NodeFS.existsSync(NodePath.dirname(stampPath))) {
+    NodeFS.writeFileSync(stampPath, `${tree}\n`);
   }
-  return null;
 }
 
 function main(): void {
   const args = process.argv.slice(2);
-  const requiredMajor = 26;
-  const major = Number(process.versions.node.split(".")[0]);
-  if (major < requiredMajor) {
-    fail(`Node ${requiredMajor} or later is required; this is Node ${process.versions.node}.`);
+  if (args.includes("--stamp")) {
+    writeStamp();
+    return;
+  }
+
+  const [major = 0, minor = 0] = process.versions.node.split(".").map(Number);
+  if (major < REQUIRED_NODE[0] || (major === REQUIRED_NODE[0] && minor < REQUIRED_NODE[1])) {
+    fail(
+      `Nightshift needs Node ${REQUIRED_NODE.join(".")} or newer (found v${process.versions.node}).`,
+    );
   }
 
   const vp = NodePath.join(
@@ -88,21 +114,18 @@ function main(): void {
     process.exit(run(vp, ["run", "dev:desktop"]));
   }
 
-  const head = headCommit();
   const reason = buildReason({
     rebuild: args.includes("--rebuild"),
     missing: builtEntries
       .filter((entry) => !NodeFS.existsSync(entry))
       .map((entry) => NodePath.relative(repoRoot, entry)),
-    builtCommit: NodeFS.existsSync(stampPath)
-      ? NodeFS.readFileSync(stampPath, "utf8").trim()
-      : null,
-    head,
+    builtTree: NodeFS.existsSync(stampPath) ? NodeFS.readFileSync(stampPath, "utf8").trim() : null,
+    currentTree: treeState(),
   });
   if (reason !== null) {
     console.log(`Building Nightshift (${reason})...`);
+    // build:desktop writes the stamp itself (`--stamp`).
     if (run(vp, ["run", "build:desktop"]) !== 0) fail("the desktop build failed.");
-    if (head !== null) NodeFS.writeFileSync(stampPath, `${head}\n`);
   }
 
   console.log("Starting Nightshift...");
