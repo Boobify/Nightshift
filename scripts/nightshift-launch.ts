@@ -18,6 +18,9 @@ const builtEntries = [
 // Inside dist-electron, which is untracked and emptied by every desktop build.
 const stampPath = NodePath.join(desktopDir, "dist-electron/.nightshift-built-tree");
 const INSTALL_COMMAND = String.raw`..\tools\pnpm\node_modules\.bin\pnpm install --frozen-lockfile`;
+const lockfilePath = NodePath.join(repoRoot, "pnpm-lock.yaml");
+// Inside node_modules, so a fresh install starts without it: the lockfile the last install used.
+const installStampPath = NodePath.join(repoRoot, "node_modules/.nightshift-installed-lockfile");
 const REQUIRED_NODE = [26, 14] as const;
 
 function fail(message: string): never {
@@ -81,6 +84,31 @@ function writeStamp(): void {
   }
 }
 
+/** A pulled update can change dependencies: reinstall from the lockfile whenever it changed. */
+function installDependencies(): void {
+  if (!NodeFS.existsSync(lockfilePath)) return;
+  const lockHash = NodeCrypto.createHash("sha256")
+    .update(NodeFS.readFileSync(lockfilePath))
+    .digest("hex");
+  const installed = NodeFS.existsSync(installStampPath)
+    ? NodeFS.readFileSync(installStampPath, "utf8").trim()
+    : null;
+  if (installed === lockHash) return;
+  console.log("Installing dependencies from pnpm-lock.yaml...");
+  const bundled = NodePath.join(
+    repoRoot,
+    "../tools/pnpm/node_modules/.bin",
+    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
+  );
+  const pnpm = NodeFS.existsSync(bundled) ? bundled : "pnpm";
+  if (run(pnpm, ["install", "--frozen-lockfile"]) !== 0) {
+    fail(
+      `installing dependencies failed. From ${repoRoot} run:\n  ${INSTALL_COMMAND}\n(or any pnpm 12: pnpm install --frozen-lockfile)`,
+    );
+  }
+  NodeFS.writeFileSync(installStampPath, `${lockHash}\n`);
+}
+
 function main(): void {
   const args = process.argv.slice(2);
   if (args.includes("--stamp")) {
@@ -105,6 +133,8 @@ function main(): void {
       `dependencies are not installed. From ${repoRoot} run:\n  ${INSTALL_COMMAND}\n(or any pnpm 12: pnpm install --frozen-lockfile)`,
     );
   }
+
+  installDependencies();
 
   const home =
     process.env.NIGHTSHIFT_HOME?.trim() || NodePath.join(NodeOS.homedir(), ".nightshift");
