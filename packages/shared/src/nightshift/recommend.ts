@@ -271,7 +271,11 @@ export function recommend(input: {
           key: `change:${applied.change.id}:untested`,
           tier: "untested-change",
           title: `"${applied.change.title}" is applied but not re-measured.`,
-          reason: `${unmeasured.length} check(s) have no run at the current scene revision.`,
+          reason:
+            unmeasured.length === 1
+              ? "1 check has no run at the current scene revision."
+              : `${unmeasured.length} checks have no run at the current scene revision.`,
+
           runIds: staleRuns.slice(0, 100).map((run) => run.id),
           changeIds: [applied.change.id],
           effort: "small",

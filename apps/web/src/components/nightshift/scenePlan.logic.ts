@@ -227,3 +227,25 @@ export function changeGhosts(
   }
   return ghosts;
 }
+
+/**
+ * What one elevation slice draws (every object for `null`): its objects, the changes that touch
+ * only those, and whether the route stays, which it does only if every stop is shown.
+ */
+export function sliceScene<S extends Pick<NightshiftScene, "id" | "objects">>(
+  scene: S,
+  level: string | null,
+  changes: ReadonlyArray<NightshiftChangeRecord>,
+  path: ReadonlyArray<string> | undefined,
+) {
+  const shown =
+    level === null
+      ? scene
+      : { ...scene, objects: scene.objects.filter((o) => String(o.elevation) === level) };
+  const ids = new Set(shown.objects.map((o) => o.id));
+  return {
+    shown,
+    routeShown: path?.every((id) => ids.has(id)) ?? false,
+    ghosts: changeGhosts(changes, shown),
+  };
+}

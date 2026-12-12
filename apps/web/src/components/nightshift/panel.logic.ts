@@ -23,7 +23,12 @@ export function setBounded<T>(
   ]);
 }
 
-/** The draft with `text` after it, a blank line apart; what the user typed stays as it was. */
+/** The newest `limit` entries, in their stored order; older entries come first. */
+export const keepNewest = <T>(entries: ReadonlyArray<T>, limit: number) =>
+  entries.slice(Math.max(0, entries.length - limit));
+
+/** The draft with
+ `text` after it, a blank line apart; what the user typed stays as it was. */
 export function appendDraftText(existing: string, text: string) {
   return existing.trim().length === 0 ? text : `${existing.trimEnd()}\n\n${text}`;
 }

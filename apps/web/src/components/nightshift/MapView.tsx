@@ -16,7 +16,8 @@ import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelSto
 import { PinPlanScreenshot, PinToThread } from "./PinToThread";
 import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
 import { ScenePlan } from "./ScenePlan";
-import { changeGhosts, routeLegs } from "./scenePlan.logic";
+import { routeLegs, sliceScene } from "./scenePlan.logic";
+
 import { checkRows } from "./today.logic";
 
 const BASIS_LABELS = {
@@ -81,10 +82,6 @@ export function MapView(props: NightshiftTabProps) {
   const levels = [
     ...new Set(scene.objects.flatMap((o) => (o.elevation === null ? [] : [o.elevation]))),
   ].toSorted((a, b) => a - b);
-  const shown =
-    level === ALL_LEVELS
-      ? scene
-      : { ...scene, objects: scene.objects.filter((o) => String(o.elevation) === level) };
   const selected = scene.objects.find((o) => o.id === selectedObjectId) ?? null;
 
   // The route is recomputed from the current geometry every render, never read from a stored run.
@@ -94,9 +91,13 @@ export function MapView(props: NightshiftTabProps) {
   const path = jewel && spawn ? fastestRoute(scene, spawn.id, jewel.id)?.path : undefined;
   const route = jewel && path ? routeLegs(scene, path, jewel.pickupSeconds ?? 0) : null;
   // The plan leaves out a route or a change that touches an object the slice hides.
-  const shownIds = new Set(shown.objects.map((o) => o.id));
-  const shownRoute = route && path?.every((id) => shownIds.has(id)) ? route : null;
-  const ghosts = changeGhosts(state.changes, shown);
+  const { shown, routeShown, ghosts } = sliceScene(
+    scene,
+    level === ALL_LEVELS ? null : level,
+    state.changes,
+    path,
+  );
+  const shownRoute = routeShown ? route : null;
   const selectedRows = selected
     ? checkRows({
         rules: state.rules,

@@ -296,6 +296,8 @@ export function ScenePlan({
         onPointerMove={onPointerMove}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
+        onLostPointerCapture={endDrag}
+
         className="aspect-[4/3] w-full cursor-grab touch-none overflow-hidden rounded-md border border-border bg-card outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing"
       >
         <svg

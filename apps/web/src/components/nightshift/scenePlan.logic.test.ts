@@ -15,6 +15,7 @@ import {
   planFit,
   routeLegs,
   scaleBar,
+  sliceScene,
   VIEWPORT,
   viewToWorld,
   wheelIntent,
@@ -186,5 +187,37 @@ describe("changeGhosts ordering", () => {
       scene,
     );
     expect(ghosts.get("east")?.to).toEqual([2, 2]);
+  });
+});
+
+describe("sliceScene", () => {
+  const layered = {
+    ...scene,
+    objects: scene.objects.map((o) => ({ ...o, elevation: o.id === "east" ? 10 : 0 })),
+  };
+  const proposal: NightshiftChangeRecord = { change: proposedChange!, status: "proposed" };
+  const path = ["spawn", "bridge", "east"];
+
+  it("shows everything at all heights, with the route and the change", () => {
+    const sliced = sliceScene(layered, null, [proposal], path);
+    expect(sliced.shown.objects).toHaveLength(layered.objects.length);
+    expect(sliced.routeShown).toBe(true);
+    expect(sliced.ghosts.has("east")).toBe(true);
+  });
+
+  it("hides a route or a change that touches an object off the slice", () => {
+    const ground = sliceScene(layered, "0", [proposal], path);
+    expect(ground.shown.objects.map((o) => o.id)).not.toContain("east");
+    expect(ground.routeShown).toBe(false);
+    expect(ground.ghosts.size).toBe(0);
+
+    const upper = sliceScene(layered, "10", [proposal], path);
+    expect(upper.shown.objects.map((o) => o.id)).toEqual(["east"]);
+    expect(upper.routeShown).toBe(false);
+    expect(upper.ghosts.has("east")).toBe(true);
+  });
+
+  it("has no route to show when there is no path", () => {
+    expect(sliceScene(layered, null, [], undefined).routeShown).toBe(false);
   });
 });

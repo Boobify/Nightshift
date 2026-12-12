@@ -4,7 +4,8 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "../../lib/storage";
-import { setBounded } from "./panel.logic";
+import { keepNewest, setBounded } from "./panel.logic";
+
 import type { NightshiftSeenMarker } from "./today.logic";
 
 const MAX_ENTRIES = 200;
@@ -54,12 +55,13 @@ function readMarker(value: unknown): NightshiftSeenMarker | null {
 // A store written by an older or edited build can hold more than the cap; keep only the newest.
 const entriesOf = <T>(value: unknown, read: (entry: unknown) => T | null) =>
   Object.fromEntries(
-    Object.entries(value && typeof value === "object" ? value : {})
-      .flatMap(([key, entry]) => {
+    keepNewest(
+      Object.entries(value && typeof value === "object" ? value : {}).flatMap(([key, entry]) => {
         const decoded = read(entry);
         return decoded === null ? [] : [[key, decoded] as const];
-      })
-      .slice(-MAX_ENTRIES),
+      }),
+      MAX_ENTRIES,
+    ),
   ) as Record<string, T>;
 
 export const useNightshiftPanelStore = create<NightshiftPanelState>()(

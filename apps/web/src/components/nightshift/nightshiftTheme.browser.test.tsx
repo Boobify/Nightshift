@@ -1,6 +1,7 @@
 import "../../index.css";
 
 import { describe, expect, it } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { readAppliedThemeCss } from "../../themeCss";
@@ -27,7 +28,10 @@ describe("Nightshift theme styles", () => {
     document.documentElement.classList.add("dark");
     await using screen = await render(
       <div>
-        <p className="text-sm">Body text</p>
+        <p data-numeric className="text-sm">
+          Body text
+        </p>
+
         <ToggleGroup aria-label="Choice" value={["one"]}>
           <Toggle value="one">One</Toggle>
           <Toggle value="two">Two</Toggle>
@@ -52,5 +56,59 @@ describe("Nightshift theme styles", () => {
 
     applyThemePalette("ocean", "dark");
     expect(probe(screen)).toEqual(before);
+  });
+});
+
+// The Nightshift focus colour, dark: #4fd1c5.
+const AQUA = "rgb(79, 209, 197)";
+const ring = "outline-none focus-visible:ring-2 focus-visible:ring-inset";
+
+describe("Nightshift focus and segments", () => {
+  it("keeps a solid focus ring on the selected tab and segment, and a destructive ring red", async () => {
+    document.documentElement.classList.add("dark");
+    applyThemePalette("nightshift", "dark");
+    await using screen = await render(
+      <div>
+        <div role="tablist" aria-label="Views" data-segmented-tabs>
+          <button
+            type="button"
+            role="tab"
+            aria-selected
+            className={`${ring} focus-visible:ring-ring`}
+          >
+            Today
+          </button>
+          <button type="button" role="tab" aria-selected={false} tabIndex={-1}>
+            Map
+          </button>
+        </div>
+        <ToggleGroup aria-label="Focus" value={["one"]}>
+          <Toggle value="one">One</Toggle>
+        </ToggleGroup>
+        <button type="button" className={`${ring} focus-visible:ring-destructive`}>
+          Delete
+        </button>
+      </div>,
+    );
+    const shadow = (name: string, role: "tab" | "button") =>
+      getComputedStyle(screen.getByRole(role, { name }).element()).boxShadow;
+
+    await userEvent.tab();
+    await expect.element(screen.getByRole("tab", { name: "Today" })).toHaveFocus();
+    expect(shadow("Today", "tab")).toContain(AQUA);
+    expect(
+      Number.parseFloat(
+        getComputedStyle(screen.getByRole("tab", { name: "Today" }).element()).height,
+      ),
+    ).toBeGreaterThanOrEqual(28);
+
+    await userEvent.tab();
+    await expect.element(screen.getByRole("button", { name: "One" })).toHaveFocus();
+    expect(shadow("One", "button")).toContain(AQUA);
+
+    await userEvent.tab();
+    const destructive = shadow("Delete", "button");
+    expect(destructive).not.toContain(AQUA);
+    expect(destructive).not.toBe("none");
   });
 });

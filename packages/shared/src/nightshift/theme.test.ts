@@ -37,7 +37,24 @@ const TEXT_PAIRS: ReadonlyArray<readonly [ThemeColorRole, ThemeColorRole]> = [
   ["terminalForeground", "terminalBackground"],
 ];
 
+// Non-text contrast (WCAG 1.4.11): the solid focus ring against the surfaces it sits on.
+const FOCUS_PAIRS: ReadonlyArray<readonly [ThemeColorRole, ThemeColorRole]> = [
+  ["focus", "canvas"],
+  ["focus", "surface"],
+  ["focus", "sidebar"],
+];
+
 describe("Nightshift theme", () => {
+  it.each(["dark", "light"] as const)("keeps the focus ring at 3:1 or more in %s", (appearance) => {
+    const colors = getThemeColorsForAppearance(NIGHTSHIFT_THEME, appearance)!;
+    for (const [ring, surface] of FOCUS_PAIRS) {
+      expect(
+        contrast(colors[ring], colors[surface]),
+        `${ring} on ${surface}`,
+      ).toBeGreaterThanOrEqual(3);
+    }
+  });
+
   it("is the only built-in theme with its own styles, so its Mac feel never reaches another", () => {
     expect(BUILT_IN_THEMES.filter((theme) => theme.css).map((theme) => theme.id)).toEqual([
       NIGHTSHIFT_THEME.id,

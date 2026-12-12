@@ -71,7 +71,7 @@ export function ChecksList(props: {
                 </span>
               </p>
               {run.value !== undefined ? (
-                <p className="text-xs text-foreground">
+                <p data-numeric className="text-xs text-foreground">
                   <ValueAgainstTarget run={run} />
                 </p>
               ) : null}

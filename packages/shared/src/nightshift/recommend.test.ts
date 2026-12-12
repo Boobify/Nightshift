@@ -98,6 +98,7 @@ describe("recommend", () => {
       key: `change:${change.id}:untested`,
       tier: "untested-change",
       title: `"${change.title}" is applied but not re-measured.`,
+      reason: "3 checks have no run at the current scene revision.",
       action: { kind: "run-checks", changeId: change.id },
       changeIds: [change.id],
     });
@@ -115,6 +116,20 @@ describe("recommend", () => {
       changes: [{ change, status: "applied", inverse: moved.inverse }],
     });
     expect(recommendations.map((r) => r.tier)).toEqual(["untested-change"]);
+    expect(recommendations[0]?.reason).toBe("2 checks have no run at the current scene revision.");
+  });
+
+  it("says check in the singular when one check has no run", () => {
+    const moved = Result.getOrThrow(applySceneChange(scene, change));
+    const allButOne = checksAt(3, moved.scene).filter((run) => run.ruleId !== rules[0]!.id);
+    const { recommendations } = recommend({
+      ...base,
+      scene: moved.scene,
+      sceneRevision: sceneRevision(moved.scene),
+      runs: allButOne,
+      changes: [{ change, status: "applied", inverse: moved.inverse }],
+    });
+    expect(recommendations[0]?.reason).toBe("1 check has no run at the current scene revision.");
   });
 
   it("demotes goal blockers to polish while exploring, without dropping anything", () => {

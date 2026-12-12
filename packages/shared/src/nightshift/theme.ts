@@ -149,7 +149,13 @@ const MAC_CSS = String.raw`
   --app-scrollbar-thumb: color-mix(in srgb, var(--foreground) 36%, transparent);
   --app-scrollbar-thumb-hover: color-mix(in srgb, var(--foreground) 52%, transparent);
   --ns-segment: var(--card);
-
+  --ns-raised:
+    inset 0 0.5px 0 rgb(255 255 255 / 0.1),
+    0 0 0 0.5px rgb(0 0 0 / 0.16),
+    0 1px 2px rgb(0 0 0 / 0.24);
+}
+/* Tabular numerals where values line up or tick: tables, times, check values. */
+:is(table, time, [data-numeric]) {
   font-variant-numeric: tabular-nums;
 }
 :root.dark[data-theme-id] {
@@ -229,6 +235,15 @@ const MAC_CSS = String.raw`
   border: 0;
   border-radius: calc(var(--control-radius) - 2px);
   padding-block: 3px;
+  min-height: 28px;
+}
+@media (pointer: coarse) {
+  :is(
+      [data-slot="toggle-group"][data-variant="segmented"] > [data-slot="toggle"],
+      [data-segmented-tabs] > [role="tab"]
+    ) {
+    min-height: 44px;
+  }
 }
 :is(
     [data-slot="toggle-group"][data-variant="segmented"] > [data-slot="toggle"][data-pressed],
@@ -236,18 +251,32 @@ const MAC_CSS = String.raw`
   ) {
   background-color: var(--ns-segment);
   color: var(--foreground);
-  box-shadow:
-    inset 0 0.5px 0 rgb(255 255 255 / 0.1),
-    0 0 0 0.5px rgb(0 0 0 / 0.16),
-    0 1px 2px rgb(0 0 0 / 0.24);
+  box-shadow: var(--ns-raised);
 }
 
-/* A 3px soft accent halo wherever a control draws a focus ring. */
+/*
+ * A focus halo wherever a control draws a focus ring: a solid 1px ring (3:1 or more on every
+ * surface) inside a 3px soft one, in the ring's own colour so a destructive ring stays red.
+ */
 :focus-visible {
   --tw-ring-offset-width: 0px;
   --tw-ring-offset-shadow: 0 0 #0000;
-  --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 3px color-mix(in srgb, var(--ring) 45%, transparent);
+  --ns-focus-ring: var(--tw-ring-color, var(--ring));
+  --tw-ring-shadow:
+    var(--tw-ring-inset,) 0 0 0 1px var(--ns-focus-ring),
+    var(--tw-ring-inset,) 0 0 0 3px color-mix(in srgb, var(--ns-focus-ring) 40%, transparent);
 }
+/* The selected segment's raised shadow would otherwise replace its focus ring. */
+:is(
+    [data-slot="toggle-group"][data-variant="segmented"] > [data-slot="toggle"][data-pressed],
+    [data-segmented-tabs] > [role="tab"][aria-selected="true"]
+  ):focus-visible {
+  box-shadow:
+    inset 0 0 0 1px var(--ring),
+    0 0 0 3px color-mix(in srgb, var(--ring) 40%, transparent),
+    var(--ns-raised);
+}
+
 
 /* Short ease-out feedback for hover, press and segment changes only. */
 :is([data-slot="button"], [data-slot="toggle"], [data-segmented-tabs] > [role="tab"]) {
