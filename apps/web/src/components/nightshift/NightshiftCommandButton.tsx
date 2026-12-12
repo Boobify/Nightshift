@@ -1,4 +1,4 @@
-import type { NightshiftCommand } from "@t3tools/contracts";
+import type { NightshiftCommand, NightshiftError } from "@t3tools/contracts";
 import { useMessages } from "gt-react";
 import type { ComponentProps } from "react";
 
@@ -12,7 +12,10 @@ export interface NightshiftCommands {
   readonly canWrite: boolean;
   /** The command in flight; every command control waits for it. */
   readonly pending: NightshiftCommand | null;
-  readonly run: (command: NightshiftCommand) => Promise<void>;
+  /** Resolves to the server's error when the command failed, after it has been shown as a toast. */
+  readonly run: (command: NightshiftCommand) => Promise<NightshiftError | null>;
+  /** Reads the project state again. */
+  readonly refresh: () => void;
 }
 
 // A snooze's `until` is filled in on click, so it does not tell two commands apart.
@@ -26,6 +29,7 @@ export function NightshiftCommandButton({
   commands,
   command,
   prepare,
+  onFailure,
   children,
   ...props
 }: Omit<ComponentProps<typeof Button>, "onClick" | "disabled"> & {
@@ -33,6 +37,7 @@ export function NightshiftCommandButton({
   readonly command: NightshiftCommand;
   /** Completes the command at click time, such as a snooze's end. */
   readonly prepare?: ((command: NightshiftCommand) => NightshiftCommand) | undefined;
+  readonly onFailure?: ((error: NightshiftError) => void) | undefined;
 }) {
   const messages = useMessages();
   const running = isPendingCommand(commands, command);
@@ -44,7 +49,10 @@ export function NightshiftCommandButton({
       aria-busy={running || undefined}
       disabled={commands.pending !== null}
       onClick={() => {
-        if (commands.canWrite) void commands.run(prepare ? prepare(command) : command);
+        if (!commands.canWrite) return;
+        void commands.run(prepare ? prepare(command) : command).then((error) => {
+          if (error) onFailure?.(error);
+        });
       }}
     >
       {running ? <Spinner /> : null}

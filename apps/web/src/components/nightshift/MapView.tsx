@@ -1,7 +1,7 @@
 import type { NightshiftEvidenceBasis, NightshiftSceneObject } from "@t3tools/contracts";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 
 import { Button } from "../ui/button";
 import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
@@ -9,6 +9,7 @@ import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../
 import { ChecksList } from "./ChecksList";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelStore";
+import { PinPlanScreenshot, PinToThread } from "./PinToThread";
 import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
 import { ScenePlan } from "./ScenePlan";
 import { changeGhosts, routeLegs } from "./scenePlan.logic";
@@ -40,6 +41,7 @@ export function MapView(props: NightshiftTabProps) {
   const { state, threadRef } = props;
   const { selectedObjectId } = useNightshiftView(threadRef);
   const [level, setLevel] = useState(ALL_LEVELS);
+  const plan = useRef<SVGSVGElement>(null);
   const scene = state.scene;
 
   if (scene === null) {
@@ -78,6 +80,14 @@ export function MapView(props: NightshiftTabProps) {
   const path = jewel && spawn ? fastestRoute(scene, spawn.id, jewel.id)?.path : undefined;
   const route = jewel && path ? routeLegs(scene, path, jewel.pickupSeconds ?? 0) : null;
   const ghosts = changeGhosts(state.changes, scene);
+  const selectedRows = selected
+    ? checkRows({
+        rules: state.rules,
+        runs: state.runs,
+        sceneId: scene.id,
+        sceneRevision: state.sceneRevision,
+      }).filter((row) => row.run.subjectId === selected.id)
+    : [];
   const select = (id: string) =>
     useNightshiftPanelStore.getState().setView(threadRef, { selectedObjectId: id });
 
@@ -113,9 +123,11 @@ export function MapView(props: NightshiftTabProps) {
             <T>No elevation captured for this scene</T>
           </p>
         ) : null}
+        <PinPlanScreenshot plan={plan} composerDraftTarget={props.composerDraftTarget} />
       </div>
 
       <ScenePlan
+        ref={plan}
         key={scene.id}
         scene={shown}
         route={route}
@@ -160,12 +172,21 @@ export function MapView(props: NightshiftTabProps) {
       {selected ? (
         <ObjectDetails
           object={selected}
-          rows={checkRows({
-            rules: state.rules,
-            runs: state.runs,
-            sceneId: scene.id,
-            sceneRevision: state.sceneRevision,
-          }).filter((row) => row.run.subjectId === selected.id)}
+          rows={selectedRows}
+          pin={
+            <PinToThread
+              state={state}
+              items={[
+                { kind: "object", object: selected },
+                ...selectedRows.map(({ run, state: runState }) => ({
+                  kind: "run" as const,
+                  run,
+                  state: runState,
+                })),
+              ]}
+              composerDraftTarget={props.composerDraftTarget}
+            />
+          }
           baseId={baseId}
           roleLabel={messages(ROLE_LABELS[selected.role])}
           basisLabel={messages(BASIS_LABELS[selected.basis])}
@@ -182,6 +203,7 @@ export function MapView(props: NightshiftTabProps) {
 function ObjectDetails(props: {
   readonly object: NightshiftSceneObject;
   readonly rows: ReturnType<typeof checkRows>;
+  readonly pin: ReactNode;
   readonly baseId: string;
   readonly roleLabel: string;
   readonly basisLabel: string;
@@ -216,6 +238,7 @@ function ObjectDetails(props: {
         </Field>
         <Field label={<T>Evidence basis</T>}>{props.basisLabel}</Field>
       </dl>
+      <div className="flex">{props.pin}</div>
       <div className="flex flex-col items-start gap-1">
         <Button size="sm" variant="outline" disabled aria-describedby={`${props.baseId}-studio`}>
           <T>Select in Studio</T>

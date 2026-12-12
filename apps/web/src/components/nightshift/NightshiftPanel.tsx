@@ -4,13 +4,15 @@ import {
   isAtomCommandInterrupted,
   squashAtomCommandFailure,
 } from "@t3tools/client-runtime/state/runtime";
-import type {
-  EnvironmentId,
-  NightshiftCommand,
-  NightshiftProjectState,
-  ProjectId,
-  ScopedThreadRef,
+import {
+  type EnvironmentId,
+  type NightshiftCommand,
+  NightshiftError,
+  type NightshiftProjectState,
+  type ProjectId,
+  type ScopedThreadRef,
 } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { EllipsisIcon, Maximize2Icon, Minimize2Icon, MoonStarIcon } from "lucide-react";
 import {
@@ -27,6 +29,7 @@ import {
 import { m } from "../../i18n/messages";
 import { useOwnerWindow } from "../../lib/ownerWindow";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
+import type { ComposerThreadTarget } from "../../composerDraftStore";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
 import { useAtomCommand } from "../../state/use-atom-command";
@@ -43,6 +46,7 @@ import {
   type NightshiftCommands,
   WriteScopeMenuNote,
 } from "./NightshiftCommandButton";
+import { ChangesView } from "./ChangesView";
 import { MapView } from "./MapView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
@@ -67,6 +71,8 @@ export interface NightshiftTabProps {
   readonly threadRef: ScopedThreadRef;
   readonly visible: boolean;
   readonly commands: NightshiftCommands;
+  /** The thread's composer draft, where requests and pinned evidence are added, never sent. */
+  readonly composerDraftTarget: ComposerThreadTarget;
   /** Switches the inner tab, and the selection with it when given. */
   readonly openTab: (
     tab: NightshiftTab,
@@ -74,7 +80,6 @@ export interface NightshiftTabProps {
   ) => void;
 }
 
-// Later steps give `map` and `changes` their bodies; until then they say so.
 const TABS: ReadonlyArray<{
   readonly id: NightshiftTab;
   readonly label: string | Msg;
@@ -82,8 +87,10 @@ const TABS: ReadonlyArray<{
 }> = [
   { id: "today", label: msg({ context: "Nightshift tab" })`Today`, Body: TodayView },
   { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: MapView },
-  { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: null },
+  { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: ChangesView },
 ];
+
+const isNightshiftError = Schema.is(NightshiftError);
 
 export function NightshiftPanel(props: {
   readonly threadRef: ScopedThreadRef;
@@ -91,6 +98,7 @@ export function NightshiftPanel(props: {
   readonly projectId: ProjectId | null;
   readonly projectName: string | null;
   readonly visible: boolean;
+  readonly composerDraftTarget: ComposerThreadTarget;
 }) {
   const messages = useMessages();
   const { environmentId, projectId } = props;
@@ -100,8 +108,19 @@ export function NightshiftPanel(props: {
     messages,
   );
   // While hidden there is no subscription; the last state keeps the view mounted for its return.
-  const [lastState, setLastState] = useState<NightshiftProjectState | null>(null);
-  if (query.data !== null && query.data !== lastState) setLastState(query.data);
+  // Kept per project: the panel is keyed by thread, and its thread can move to another project.
+  const [last, setLast] = useState<{
+    readonly projectId: ProjectId;
+    readonly state: NightshiftProjectState;
+  } | null>(null);
+  if (
+    projectId !== null &&
+    query.data !== null &&
+    (last?.state !== query.data || last.projectId !== projectId)
+  ) {
+    setLast({ projectId, state: query.data });
+  }
+  const lastState = last?.projectId === projectId ? last.state : null;
   const canWrite = useAtomValue(serverEnvironment.executeNightshift.permissionAtom(environmentId));
   const execute = useAtomCommand(serverEnvironment.executeNightshift, {
     label: "nightshift execute",
@@ -112,14 +131,14 @@ export function NightshiftPanel(props: {
   const inFlight = useRef(false);
 
   const run = async (command: NightshiftCommand) => {
-    if (inFlight.current) return;
+    if (inFlight.current) return null;
     inFlight.current = true;
     setPending(command);
     const result = await execute({ environmentId, input: command }).finally(() => {
       inFlight.current = false;
       setPending(null);
     });
-    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return;
+    if (result._tag === "Success" || isAtomCommandInterrupted(result)) return null;
     const error = squashAtomCommandFailure(result);
     toastManager.add(
       stackedThreadToast({
@@ -128,6 +147,7 @@ export function NightshiftPanel(props: {
         description: errorDisplayMessage(error, m) ?? m(msg("An error occurred.")),
       }),
     );
+    return isNightshiftError(error) ? error : null;
   };
 
   return (
@@ -137,9 +157,10 @@ export function NightshiftPanel(props: {
       projectId={projectId}
       projectName={props.projectName}
       visible={props.visible}
+      composerDraftTarget={props.composerDraftTarget}
       state={query.data ?? lastState}
       error={query.error}
-      commands={{ canWrite, pending, run }}
+      commands={{ canWrite, pending, run, refresh: query.refresh }}
     />
   );
 }
@@ -151,6 +172,7 @@ export function NightshiftInspector(props: {
   readonly projectId: ProjectId | null;
   readonly projectName: string | null;
   readonly visible: boolean;
+  readonly composerDraftTarget: ComposerThreadTarget;
   readonly state: NightshiftProjectState | null;
   readonly error: string | null;
   readonly commands: NightshiftCommands;
@@ -183,18 +205,24 @@ export function NightshiftInspector(props: {
   if (!state.enabled) {
     const name = props.projectName ?? projectId;
     return (
-      <PanelEmpty title={<T>Nightshift is off for this project</T>}>
-        <p>
-          <T>
-            Nightshift checks your Roblox game against its design goals and tells you the one thing
-            to do next. It keeps its records in a .nightshift folder inside this project.
-          </T>
-        </p>
-        <DisclosureNote />
-        <NightshiftCommandButton commands={commands} command={{ type: "enable", projectId, name }}>
-          <T>Enable Nightshift for this project</T>
-        </NightshiftCommandButton>
-      </PanelEmpty>
+      <>
+        <StaleStateBanner error={props.error} />
+        <PanelEmpty title={<T>Nightshift is off for this project</T>}>
+          <p>
+            <T>
+              Nightshift checks your Roblox game against its design goals and tells you the one
+              thing to do next. It keeps its records in a .nightshift folder inside this project.
+            </T>
+          </p>
+          <DisclosureNote />
+          <NightshiftCommandButton
+            commands={commands}
+            command={{ type: "enable", projectId, name }}
+          >
+            <T>Enable Nightshift for this project</T>
+          </NightshiftCommandButton>
+        </PanelEmpty>
+      </>
     );
   }
   return (
@@ -203,6 +231,7 @@ export function NightshiftInspector(props: {
       projectId={projectId}
       projectKey={nightshiftProjectKey(props.environmentId, projectId)}
       visible={props.visible}
+      composerDraftTarget={props.composerDraftTarget}
       state={state}
       error={props.error}
       commands={commands}
@@ -311,17 +340,7 @@ function EnabledInspector(
           </MenuPopup>
         </Menu>
       </header>
-      {props.error !== null ? (
-        <div className="px-3 pt-2">
-          <Alert variant="warning" size="compact">
-            <AlertDescription>
-              <T>
-                Showing the last state read. The connection reported: <Var>{props.error}</Var>
-              </T>
-            </AlertDescription>
-          </Alert>
-        </div>
-      ) : null}
+      <StaleStateBanner error={props.error} />
       <div
         role="tablist"
         aria-label={gt`Nightshift views`}
@@ -369,6 +388,7 @@ function EnabledInspector(
             threadRef={threadRef}
             visible={props.visible}
             commands={commands}
+            composerDraftTarget={props.composerDraftTarget}
             openTab={openTab}
           />
         ) : (
@@ -377,6 +397,22 @@ function EnabledInspector(
           </p>
         )}
       </div>
+    </div>
+  );
+}
+
+/** The connection failed after a state was read: that state stays on screen, marked as old. */
+function StaleStateBanner(props: { readonly error: string | null }) {
+  if (props.error === null) return null;
+  return (
+    <div className="px-3 pt-2">
+      <Alert variant="warning" size="compact">
+        <AlertDescription>
+          <T>
+            Showing the last state read. The connection reported: <Var>{props.error}</Var>
+          </T>
+        </AlertDescription>
+      </Alert>
     </div>
   );
 }

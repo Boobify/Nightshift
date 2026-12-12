@@ -1,0 +1,125 @@
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import {
+  EnvironmentId,
+  NIGHTSHIFT_SCHEMA_VERSION,
+  type NightshiftChangeRecord,
+  type NightshiftCheckRun,
+  NightshiftProjectState,
+  type NightshiftScene,
+  ProjectId,
+  ThreadId,
+} from "@t3tools/contracts";
+import { applySceneChange } from "@t3tools/shared/nightshift/change";
+import { runChecks } from "@t3tools/shared/nightshift/checks";
+import { sceneFromFixture, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
+import { sceneRevision } from "@t3tools/shared/nightshift/revision";
+import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
+import { describe, expect, it } from "vite-plus/test";
+
+import { render } from "../../../test/render";
+import { ChangesView } from "./ChangesView";
+
+const NOW = "2026-01-01T00:00:00.000Z";
+const decodeState = Schema.decodeSync(NightshiftProjectState);
+const { scene, rules, proposedChange } = Result.getOrThrow(
+  sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo-sample", capturedAt: NOW }),
+);
+const change = proposedChange!;
+const { scene: moved, inverse } = Result.getOrThrow(applySceneChange(scene, change));
+let runCount = 0;
+const measure = (on: NightshiftScene, now: string) =>
+  runChecks(on, rules, { now, newId: () => `run-${++runCount}` });
+
+function stateWith(
+  current: NightshiftScene,
+  changes: NightshiftChangeRecord[],
+  runs: NightshiftCheckRun[],
+) {
+  const state = decodeState({
+    enabled: true,
+    project: {
+      schemaVersion: NIGHTSHIFT_SCHEMA_VERSION,
+      enabled: true,
+      name: "After Hours",
+      focus: "demo-tonight",
+      activeSceneId: current.id,
+      createdAt: NOW,
+      updatedAt: NOW,
+    },
+    scene: current,
+    sceneRevision: sceneRevision(current),
+    rules,
+    runs,
+    changes,
+    recommendations: [],
+    hiddenRecommendationCount: 0,
+    overrides: {},
+    restoreBoundary: "Restores cover the sample scene only.",
+    problems: [],
+  });
+  if (!state.enabled) throw new Error("expected an enabled state");
+  return state;
+}
+
+const renderView = (state: ReturnType<typeof stateWith>) => {
+  const threadRef = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("changes"));
+  return render(
+    <ChangesView
+      state={state}
+      projectId={ProjectId.make("project")}
+      projectKey="environment:project"
+      threadRef={threadRef}
+      visible
+      composerDraftTarget={threadRef}
+      commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
+      openTab={() => {}}
+    />,
+  );
+};
+
+describe("ChangesView", () => {
+  it("computes the consequence, compares before and after, and holds back a stale change", async () => {
+    const before = measure(scene, "2026-01-01T00:01:00.000Z");
+    {
+      await using screen = await renderView(
+        stateWith(scene, [{ change, status: "proposed" }], before),
+      );
+      await expect
+        .element(
+          screen.getByText(
+            "Moves the east jewel 180.3 studs; fastest route changes from 12.4 s to 28.3 s (estimated).",
+          ),
+        )
+        .toBeVisible();
+      await expect.element(screen.getByRole("button", { name: "Apply to sample" })).toBeEnabled();
+    }
+    {
+      const after = measure(moved, "2026-01-01T00:02:00.000Z");
+      await using screen = await renderView(
+        stateWith(
+          moved,
+          [{ change, status: "applied", inverse, appliedAt: "2026-01-01T00:01:30.000Z" }],
+          [...after, ...before],
+        ),
+      );
+      const table = screen.getByRole("table");
+      await expect.element(table.getByRole("cell", { name: "Improved" })).toBeVisible();
+      await expect.element(screen.getByText("None found")).toBeVisible();
+      const missing = screen.getByRole("list", { name: "Still missing" });
+      await expect.element(missing.getByText("Vent continuity")).toBeVisible();
+      await expect.element(missing.getByText("Guard sightlines")).toBeVisible();
+    }
+    {
+      await using screen = await renderView(
+        stateWith(
+          scene,
+          [{ change: { ...change, baseRevision: "older-revision" }, status: "proposed" }],
+          before,
+        ),
+      );
+      await expect.element(screen.getByText("Stale", { exact: true })).toBeVisible();
+      await expect.element(screen.getByRole("button", { name: "Apply to sample" })).toBeDisabled();
+    }
+  });
+});

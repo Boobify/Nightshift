@@ -22,3 +22,8 @@ export function setBounded<T>(
     [key, value],
   ]);
 }
+
+/** The draft with `text` after it, a blank line apart; what the user typed stays as it was. */
+export function appendDraftText(existing: string, text: string) {
+  return existing.trim().length === 0 ? text : `${existing.trimEnd()}\n\n${text}`;
+}

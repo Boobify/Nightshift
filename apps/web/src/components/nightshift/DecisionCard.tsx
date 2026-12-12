@@ -32,7 +32,10 @@ const TIER_ORDER: ReadonlyArray<NightshiftRecommendationTier> = [
 ];
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-type ActionContext = Pick<NightshiftTabProps, "projectId" | "openTab">;
+type ActionContext = Pick<NightshiftTabProps, "projectId" | "openTab"> & {
+  /** Opens the editable fix request for a finding. */
+  readonly onPlanFix: (recommendation: NightshiftRecommendation) => void;
+};
 
 /** Runs a command directly, or opens the view where the user acts on it. */
 function primaryAction(recommendation: NightshiftRecommendation, context: ActionContext) {
@@ -47,10 +50,12 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
   return {
     command,
     open: () =>
-      context.openTab(tab, {
-        selectedObjectId: action.subjectId ?? null,
-        selectedRunId: recommendation.runIds[0] ?? null,
-      }),
+      action.kind === "plan-fix"
+        ? context.onPlanFix(recommendation)
+        : context.openTab(tab, {
+            selectedObjectId: action.subjectId ?? null,
+            selectedRunId: recommendation.runIds[0] ?? null,
+          }),
   };
 }
 

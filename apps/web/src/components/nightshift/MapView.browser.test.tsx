@@ -60,7 +60,11 @@ describe("MapView", () => {
         projectKey="environment:project"
         threadRef={scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("map-thread"))}
         visible
-        commands={{ canWrite: true, pending: null, run: async () => {} }}
+        composerDraftTarget={scopeThreadRef(
+          EnvironmentId.make("environment"),
+          ThreadId.make("map-thread"),
+        )}
+        commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
         openTab={() => {}}
       />,
     );

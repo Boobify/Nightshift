@@ -278,6 +278,7 @@ export function RightPanelSurfaceContent(props: {
             projectId={props.files.projectId ?? null}
             projectName={props.files.projectName}
             visible={visible}
+            composerDraftTarget={props.composerDraftTarget}
           />
         </Suspense>
       );

@@ -72,9 +72,13 @@ const renderInspector = (state: NightshiftProjectState) =>
       projectId={projectId}
       projectName="After Hours"
       visible
+      composerDraftTarget={scopeThreadRef(
+        EnvironmentId.make("environment"),
+        ThreadId.make("thread"),
+      )}
       state={state}
       error={null}
-      commands={{ canWrite: true, pending: null, run: async () => {} }}
+      commands={{ canWrite: true, pending: null, run: async () => null, refresh: () => {} }}
     />,
   );
 

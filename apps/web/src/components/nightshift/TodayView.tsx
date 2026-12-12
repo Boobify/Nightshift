@@ -1,4 +1,4 @@
-import { NightshiftFocus } from "@t3tools/contracts";
+import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contracts";
 import { part, plural, T, useGT, useMessages } from "gt-react";
 import { useState, type ReactNode } from "react";
 
@@ -11,6 +11,8 @@ import { ChecksList } from "./ChecksList";
 import { DecisionCard, UpNextItem } from "./DecisionCard";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
 import { FOCUS_LABELS, WRITE_SCOPE_REASON } from "./nightshiftLabels";
+import { PinToThread } from "./PinToThread";
+import { PlanFixDialog } from "./PlanFixDialog";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore } from "./nightshiftPanelStore";
 import { checkRows, latestChange, runsSince } from "./today.logic";
@@ -34,6 +36,7 @@ export function TodayView(props: NightshiftTabProps) {
   const messages = useMessages();
   const { state, commands, projectId, projectKey } = props;
   const [showHidden, setShowHidden] = useState(false);
+  const [planFor, setPlanFor] = useState<NightshiftRecommendation | null>(null);
   const lastSeen = useNightshiftPanelStore(
     (store) => store.lastSeenByProjectKey[projectKey] ?? null,
   );
@@ -114,6 +117,7 @@ export function TodayView(props: NightshiftTabProps) {
           runs={state.runs}
           projectId={projectId}
           openTab={props.openTab}
+          onPlanFix={setPlanFor}
           commands={commands}
         />
       ) : (
@@ -137,6 +141,7 @@ export function TodayView(props: NightshiftTabProps) {
                   recommendation={recommendation}
                   projectId={projectId}
                   openTab={props.openTab}
+                  onPlanFix={setPlanFor}
                   commands={commands}
                 />
               ))}
@@ -192,7 +197,33 @@ export function TodayView(props: NightshiftTabProps) {
       ) : null}
 
       <Section title={<T>Checks</T>}>
-        <ChecksList rows={rows} />
+        <ChecksList
+          rows={rows}
+          renderActions={({ run, state: runState }) => {
+            const subject = state.scene?.objects.find((o) => o.id === run.subjectId);
+            return (
+              <>
+                {subject ? (
+                  <Button
+                    size="xs"
+                    variant="outline"
+                    onClick={() => props.openTab("map", { selectedObjectId: subject.id })}
+                  >
+                    <T>Show on map</T>
+                  </Button>
+                ) : null}
+                <PinToThread
+                  state={state}
+                  items={[
+                    { kind: "run", run, state: runState },
+                    ...(subject ? [{ kind: "object" as const, object: subject }] : []),
+                  ]}
+                  composerDraftTarget={props.composerDraftTarget}
+                />
+              </>
+            );
+          }}
+        />
       </Section>
 
       <Section title={<T>Since you last worked</T>}>
@@ -219,6 +250,13 @@ export function TodayView(props: NightshiftTabProps) {
           <li className="text-muted-foreground">{state.restoreBoundary}</li>
         </ul>
       </Section>
+
+      <PlanFixDialog
+        state={state}
+        recommendation={planFor}
+        composerDraftTarget={props.composerDraftTarget}
+        onClose={() => setPlanFor(null)}
+      />
     </div>
   );
 }

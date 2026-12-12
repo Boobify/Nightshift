@@ -3,7 +3,10 @@ import type { NightshiftScene, NightshiftSceneChange } from "@t3tools/contracts"
 const CONTEXT = 2;
 
 /** One row per moved object: where it was, where it goes and how far. */
-export function describeSceneChange(scene: NightshiftScene, change: NightshiftSceneChange) {
+export function describeSceneChange(
+  scene: Pick<NightshiftScene, "objects">,
+  change: NightshiftSceneChange,
+) {
   const names = new Map(scene.objects.map((o) => [o.id, o.name]));
   return change.ops.map((op) => ({
     objectId: op.objectId,

@@ -1,5 +1,6 @@
 import type { NightshiftCheckRun, NightshiftCheckState } from "@t3tools/contracts";
 import { T, useGT, useMessages } from "gt-react";
+import type { ReactNode } from "react";
 import {
   BanIcon,
   CircleCheckIcon,
@@ -38,7 +39,11 @@ function ValueAgainstTarget({ run }: { readonly run: NightshiftCheckRun }) {
 }
 
 /** One row per rule and subject, its state always spelled out next to the icon. */
-export function ChecksList(props: { readonly rows: ReturnType<typeof checkRows> }) {
+export function ChecksList(props: {
+  readonly rows: ReturnType<typeof checkRows>;
+  /** Controls at the end of a row, such as showing its subject on the map. */
+  readonly renderActions?: ((row: ReturnType<typeof checkRows>[number]) => ReactNode) | undefined;
+}) {
   const messages = useMessages();
   if (props.rows.length === 0) {
     return (
@@ -49,7 +54,8 @@ export function ChecksList(props: { readonly rows: ReturnType<typeof checkRows> 
   }
   return (
     <ul className="flex min-w-0 flex-col divide-y divide-border">
-      {props.rows.map(({ key, run, title, state }) => {
+      {props.rows.map((row) => {
+        const { key, run, title, state } = row;
         const { Icon, className } = STATE_ICONS[state];
         return (
           <li key={key} data-check-state={state} className="flex min-w-0 gap-2 py-2">
@@ -81,6 +87,11 @@ export function ChecksList(props: { readonly rows: ReturnType<typeof checkRows> 
                     <li key={line}>{line}</li>
                   ))}
                 </ul>
+              ) : null}
+              {props.renderActions ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  {props.renderActions(row)}
+                </div>
               ) : null}
             </div>
           </li>
