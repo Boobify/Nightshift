@@ -12,6 +12,7 @@ import {
   referencedMedia,
   runSheetTotal,
 } from "@t3tools/shared/nightshift/demo";
+import { effectiveState } from "@t3tools/shared/nightshift/checks";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -43,7 +44,7 @@ const STATUS_LABELS = {
   missing: msg({ context: "demo checklist status" })`Missing`,
   stale: msg({ context: "demo checklist status" })`Evidence is stale`,
   "did-not-pass": msg({ context: "demo checklist status" })`Evidence did not pass`,
-  "not-gameplay": msg({ context: "demo checklist status" })`Not gameplay footage`,
+  "not-gameplay": msg({ context: "demo checklist status" })`Not gameplay evidence`,
 } satisfies Record<NightshiftChecklistStatus, unknown>;
 
 const EMPTY_ROW: NightshiftRunSheet["rows"][number] = {
@@ -146,7 +147,8 @@ function Checklist(props: NightshiftTabProps) {
   }> = [
     ...state.latestByCheck.map((run) => ({
       link: { kind: "run" as const, ref: run.id },
-      text: `${gt`Run`}: ${state.rules.find((r) => r.id === run.ruleId)?.title ?? run.ruleId}${run.subjectId ? ` · ${run.subjectId}` : ""} · ${messages(CHECK_STATE_LABELS[run.state])}`,
+      // The state it has now, stale included, not the state it was recorded with.
+      text: `${gt`Run`}: ${state.rules.find((r) => r.id === run.ruleId)?.title ?? run.ruleId}${run.subjectId ? ` · ${run.subjectId}` : ""} · ${messages(CHECK_STATE_LABELS[state.sceneRevision === null ? "stale" : effectiveState(run, state.sceneRevision, state)])}`,
     })),
     ...state.playtests.map((playtest) => ({
       link: { kind: "playtest" as const, ref: playtest.id },

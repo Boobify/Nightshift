@@ -1,5 +1,5 @@
 import { describe, expect, it } from "@effect/vitest";
-import type { NightshiftPlaytest, NightshiftScenario } from "@t3tools/contracts";
+import { ThreadId, type NightshiftPlaytest, type NightshiftScenario } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
@@ -204,7 +204,7 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
           projectId,
           playtestId: passing,
           stepId: "noisy",
-          outcome: "skipped",
+          outcome: "done",
         });
         yield* execute({ type: "finishPlaytest", projectId, playtestId: passing });
         expect((yield* record(passing)).status).toBe("passed");
@@ -242,6 +242,66 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
         const unmarked = yield* start;
         yield* execute({ type: "finishPlaytest", projectId, playtestId: unmarked });
         expect((yield* record(unmarked)).status).toBe("incomplete");
+
+        // A skipped step was not observed: every assertion passing is still not a pass.
+        const skipped = yield* start;
+        for (const assertionId of ["vent", "sight", "feel"]) {
+          yield* execute({
+            type: "setAssertionOutcome",
+            projectId,
+            playtestId: skipped,
+            assertionId,
+            outcome: "pass",
+          });
+        }
+        for (const stepId of ["quiet", "noisy"]) {
+          yield* execute({
+            type: "setStepOutcome",
+            projectId,
+            playtestId: skipped,
+            stepId,
+            outcome: "skipped",
+          });
+        }
+        yield* execute({ type: "finishPlaytest", projectId, playtestId: skipped });
+        expect((yield* record(skipped)).status).toBe("incomplete");
+      }),
+    );
+
+    it.effect("takes log lines only while running, and marks evidence added afterwards", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, failure, start, record, service } = yield* prepared("ended");
+        const playtestId = yield* start;
+        const caller = { threadId: ThreadId.make("thread-agent"), threadTitle: "Agent" };
+        yield* service.submit(
+          projectId,
+          { kind: "playtest-log", playtestId, log: "from agent" },
+          caller,
+        );
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        expect(
+          yield* failure({ type: "recordPlaytestEvent", projectId, playtestId, text: "late" }),
+        ).toMatchObject({ reason: "invalid-input" });
+        const refused = yield* service
+          .submit(projectId, { kind: "playtest-log", playtestId, log: "late" }, caller)
+          .pipe(Effect.flip);
+        expect(refused.reason).toBe("invalid-input");
+        yield* execute({
+          type: "attachPlaytestEvidence",
+          projectId,
+          playtestId,
+          evidence: { kind: "note", ref: "Clip found later" },
+        });
+        expect(yield* record(playtestId)).toMatchObject({
+          evidence: [{ kind: "note", ref: "Clip found later" }],
+          addedAfterRun: [0],
+        });
+        const log = yield* service
+          .playtestLog({ projectId, playtestId, fromIndex: 0 })
+          .pipe(Stream.runCollect);
+        expect(log.flatMap((batch) => batch.events).map((e) => [e.side, e.text])).toEqual([
+          ["agent", "from agent"],
+        ]);
       }),
     );
 

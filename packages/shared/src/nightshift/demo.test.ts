@@ -32,7 +32,11 @@ const media = (
 });
 
 const lookup: EvidenceLookup = {
-  runState: (id) => ({ "run-pass": "pass", "run-stale": "stale", "run-fail": "fail" })[id] as never,
+  runState: (id) =>
+    ({ "run-pass": "pass", "run-stale": "stale", "run-fail": "fail", "run-sim": "pass" })[
+      id
+    ] as never,
+  runIsGameplay: (id) => id !== "run-sim",
   playtest: (id) =>
     ({
       "pt-passed": { status: "passed", sceneRevision: "rev-now" },
@@ -84,6 +88,11 @@ describe("checklistStatus", () => {
 
   it("is ready when one link is a pass, a passed playtest or gameplay footage", () => {
     expect(checklistStatus(item([{ kind: "run", ref: "run-pass" }]), lookup)).toBe("ready");
+    // A computed or sample pass is not gameplay evidence for a gameplay item.
+    expect(checklistStatus(item([{ kind: "run", ref: "run-sim" }]), lookup)).toBe("not-gameplay");
+    expect(
+      checklistStatus(item([{ kind: "run", ref: "run-sim" }], { gameplay: false }), lookup),
+    ).toBe("ready");
     expect(checklistStatus(item([{ kind: "playtest", ref: "pt-passed" }]), lookup)).toBe("ready");
     expect(
       checklistStatus(

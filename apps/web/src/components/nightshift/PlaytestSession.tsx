@@ -26,6 +26,7 @@ import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCo
 import {
   environmentText,
   evidenceText,
+  incompleteReason,
   reproductionDraft,
 } from "@t3tools/shared/nightshift/playtest";
 import { MediaEvidenceLabel, MediaPicker } from "./MediaLibrary";
@@ -51,6 +52,7 @@ const SIDES = [
   { side: "server", label: msg({ context: "log side" })`Server` },
   { side: "client", label: msg({ context: "log side" })`Client` },
   { side: "manual", label: msg({ context: "log side" })`Manual` },
+  { side: "agent", label: msg({ context: "log side" })`Agent` },
 ] as const satisfies ReadonlyArray<{ side: NightshiftPlaytestEvent["side"]; label: unknown }>;
 
 // The log list shows this many filtered events around the cursor.
@@ -330,10 +332,20 @@ function StepList({ playtest }: Pick<SessionPart, "playtest">) {
   );
 }
 
+const INCOMPLETE_LABELS = {
+  "no-assertions": msg("No assertions were checked"),
+  steps: msg("Some steps were skipped or not marked done"),
+  assertions: msg("Some assertions were not checked"),
+} satisfies Record<NonNullable<ReturnType<typeof incompleteReason>>, unknown>;
+
 function Outcomes({ playtest }: Pick<SessionPart, "playtest">) {
   const messages = useMessages();
+  const reason = playtest.status === "incomplete" ? incompleteReason(playtest) : null;
   return (
     <div className="flex min-w-0 flex-col gap-2">
+      {reason ? (
+        <p className="text-xs text-warning-foreground">{messages(INCOMPLETE_LABELS[reason])}</p>
+      ) : null}
       <StepList playtest={playtest} />
       <ul className="flex min-w-0 flex-col gap-1 text-xs">
         {playtest.scenario.assertions.map((assertion) => {
@@ -392,6 +404,12 @@ function EvidenceSection({ playtest, commands, projectId }: SessionPart) {
               ) : (
                 evidenceText(item)
               )}
+              {playtest.addedAfterRun?.includes(index) ? (
+                <span className="text-muted-foreground">
+                  {" "}
+                  <T>(added after the run)</T>
+                </span>
+              ) : null}
             </li>
           ))}
         </ul>
@@ -494,7 +512,7 @@ function LogViewer(props: {
   const searchId = useId();
   const scrubId = useId();
   const [sides, setSides] = useState<ReadonlySet<NightshiftPlaytestEvent["side"]>>(
-    () => new Set(["server", "client", "manual"]),
+    () => new Set(["server", "client", "manual", "agent"]),
   );
   const [query, setQuery] = useState("");
   // null follows the newest event.

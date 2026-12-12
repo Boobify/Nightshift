@@ -600,6 +600,12 @@ export const NightshiftPlaytest = Schema.Struct({
     }),
   ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
   evidence: Schema.Array(NightshiftEvidence).check(Schema.isMaxLength(MAX_LINES)),
+  // Evidence attached once the session had ended, by its index in `evidence`.
+  addedAfterRun: Schema.optionalKey(
+    Schema.Array(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+      Schema.isMaxLength(MAX_LINES),
+    ),
+  ),
   source: Schema.Literals(["manual", "studio-native", "studio-agent"]),
   eventCount: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   logTruncated: Schema.optionalKey(Schema.Literal(true)),
@@ -617,7 +623,8 @@ export const NightshiftPlaytestEvent = Schema.Struct({
   // Milliseconds from the session's start.
   t: NonNegative,
   at: IsoDateTime,
-  side: Schema.Literals(["server", "client", "manual"]),
+  // `agent`: lines an agent handed back; older logs have none.
+  side: Schema.Literals(["server", "client", "manual", "agent"]),
   level: Schema.Literals(["info", "warning", "error"]),
   text: Text,
   // The side was guessed from the data model Studio reported, not read from the line.

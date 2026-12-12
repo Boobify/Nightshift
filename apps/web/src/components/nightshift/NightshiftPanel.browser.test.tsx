@@ -504,7 +504,7 @@ describe("NightshiftInspector", () => {
       .element(screen.getByText("Footage ready: 0/2 items. Retention is unknown."))
       .toBeVisible();
     await expect.element(screen.getByText("Ticked without evidence")).toBeVisible();
-    await expect.element(screen.getByText("Not gameplay footage")).toBeVisible();
+    await expect.element(screen.getByText("Not gameplay evidence")).toBeVisible();
     await expect.element(screen.getByText(/“plan\.png” · Simulation/).first()).toBeVisible();
     // Every demo moment without a marked clip says so.
     await expect.poll(() => screen.getByText("Missing", { exact: true }).all().length).toBe(5);

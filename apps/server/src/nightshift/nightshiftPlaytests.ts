@@ -8,6 +8,7 @@ import {
   type NightshiftProjectConfig,
   type NightshiftScenarioSummary,
 } from "@t3tools/contracts";
+import { finishStatus } from "@t3tools/shared/nightshift/playtest";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as Effect from "effect/Effect";
 
@@ -52,27 +53,6 @@ const playtestPath = (id: string) => `playtests/${id}.json`;
 /** The run's environment name, from the detail a person gave when starting. */
 const environmentLabel = (detail: NightshiftEnvironmentDetail) =>
   [detail.device, detail.network, detail.build].filter(Boolean).join(" · ") || "Playtest";
-
-/**
- * How a finished session ends: any failure fails it, a pass needs every step marked and every
- * assertion passing, and anything less is incomplete, never a pass.
- */
-function finishStatus(playtest: NightshiftPlaytest): NightshiftPlaytest["status"] {
-  if (
-    playtest.steps.some((step) => step.outcome === "failed") ||
-    playtest.assertions.some((assertion) => assertion.outcome === "fail")
-  ) {
-    return "failed";
-  }
-  const marked = new Set(playtest.steps.map((step) => step.stepId));
-  const passed = new Set(
-    playtest.assertions.filter((a) => a.outcome === "pass").map((a) => a.assertionId),
-  );
-  return playtest.scenario.steps.every((step) => marked.has(step.id)) &&
-    playtest.scenario.assertions.every((assertion) => passed.has(assertion.id))
-    ? "passed"
-    : "incomplete";
-}
 
 const summaryOf = (playtest: NightshiftPlaytest): NightshiftPlaytestSummary => ({
   id: playtest.id,
@@ -225,7 +205,7 @@ export const appendPlaytestEvents = Effect.fn("NightshiftPlaytests.appendEvents"
   return { stored: kept.length, dropped: events.length - kept.length };
 });
 
-const requireRunning = (playtest: NightshiftPlaytest) =>
+export const requireRunning = (playtest: NightshiftPlaytest) =>
   playtest.status === "running"
     ? Effect.void
     : fail(
@@ -369,6 +349,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
     }
     case "recordPlaytestEvent": {
       const playtest = yield* readPlaytest(store, root, command.playtestId, sessions, now);
+      yield* requireRunning(playtest);
       const lines = command.text
         .split(/\r?\n/)
         .map((line) => line.trimEnd().slice(0, 4000))
@@ -423,9 +404,14 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
       if (playtest.evidence.length >= MAX_EVIDENCE) {
         return yield* fail("invalid-input", "A playtest holds at most 100 evidence items.");
       }
+      // Evidence added to an ended session says so: it was not part of the run as played.
+      const late = playtest.status !== "running";
       yield* store.writeJson(root, playtestPath(playtest.id), {
         ...playtest,
         evidence: [...playtest.evidence, command.evidence],
+        ...(late
+          ? { addedAfterRun: [...(playtest.addedAfterRun ?? []), playtest.evidence.length] }
+          : {}),
       } satisfies NightshiftPlaytest);
       return null;
     }

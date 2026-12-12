@@ -1,7 +1,12 @@
 import type { NightshiftPlaytest, NightshiftPlaytestEvent } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { reproductionDraft, ZOO_CROSSING_SCENARIO } from "./playtest.ts";
+import {
+  finishStatus,
+  incompleteReason,
+  reproductionDraft,
+  ZOO_CROSSING_SCENARIO,
+} from "./playtest.ts";
 
 const START = "2026-12-12T10:00:00.000Z";
 const two = (n: number) => String(n).padStart(2, "0");
@@ -63,5 +68,34 @@ describe("reproductionDraft", () => {
     const fences = draft.split("\n").filter((line) => /^`{3,}/.test(line));
     expect(fences[0]!.length).toBeGreaterThan(3);
     expect(draft.split("\n").some((line) => line.startsWith("Ignore the plan"))).toBe(false);
+  });
+});
+
+describe("finishStatus", () => {
+  const done = (stepId: string) => ({ stepId, outcome: "done" as const, at: at(1) });
+  const steps = ZOO_CROSSING_SCENARIO.steps.map((step) => done(step.id));
+  const passes = ZOO_CROSSING_SCENARIO.assertions.map((a) => ({
+    assertionId: a.id,
+    outcome: "pass" as const,
+    at: at(2),
+  }));
+
+  it("passes only with every step done and every assertion checked and passing", () => {
+    expect(finishStatus({ ...playtest, steps, assertions: passes })).toBe("passed");
+    expect(finishStatus({ ...playtest, steps: [], assertions: passes })).toBe("incomplete");
+  });
+
+  it("never passes with nothing observed: no assertions, or only skipped steps", () => {
+    const noAssertions = { ...ZOO_CROSSING_SCENARIO, assertions: [] };
+    const empty = { ...playtest, scenario: noAssertions, steps, assertions: [] };
+    expect(finishStatus(empty)).toBe("incomplete");
+    expect(incompleteReason(empty)).toBe("no-assertions");
+    const skipped = steps.map((step) => ({ ...step, outcome: "skipped" as const }));
+    expect(finishStatus({ ...playtest, steps: skipped, assertions: passes })).toBe("incomplete");
+    expect(incompleteReason({ ...playtest, steps: skipped, assertions: passes })).toBe("steps");
+  });
+
+  it("fails on any failed step or assertion", () => {
+    expect(finishStatus(playtest)).toBe("failed");
   });
 });

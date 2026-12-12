@@ -28,6 +28,7 @@ import {
 } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "@t3tools/shared/nightshift/fixture";
 import { fiveJewelSampleScene } from "@t3tools/shared/nightshift/fiveJewel";
+import { isGameplayRun } from "@t3tools/shared/nightshift/demo";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import { decodeSceneImport, sceneProblem } from "@t3tools/shared/nightshift/sceneImport";
@@ -73,6 +74,7 @@ import {
 import {
   appendPlaytestEvents,
   readPlaytest,
+  requireRunning,
   readPlaytestSummaries,
   readScenario,
   runPlaytestCommand,
@@ -263,6 +265,10 @@ const make = Effect.gen(function* () {
           const entry = entriesById.get(id);
           if (!entry) return undefined;
           return revision === null ? "stale" : effectiveState(entry, revision, staleness);
+        },
+        runIsGameplay: (id) => {
+          const entry = entriesById.get(id);
+          return entry !== undefined && isGameplayRun(entry);
         },
         playtest: (id) => playtests.statuses.get(id),
         currentRevision: revision,
@@ -901,12 +907,13 @@ const make = Effect.gen(function* () {
                 sessions,
                 now,
               );
+              yield* requireRunning(playtest);
               const { stored, dropped } = yield* appendPlaytestEvents(
                 store,
                 root,
                 sessions,
                 playtest,
-                logLines(submission.log).map((line) => lineEvent(line, "manual", false)),
+                logLines(submission.log).map((line) => lineEvent(line, "agent", false)),
                 now,
                 { source: playtest.source === "manual" ? "studio-agent" : playtest.source },
               );

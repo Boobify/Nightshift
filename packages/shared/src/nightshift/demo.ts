@@ -1,4 +1,5 @@
 import type {
+  NightshiftCheckRun,
   NightshiftCheckState,
   NightshiftChecklistItem,
   NightshiftChecklistStatus,
@@ -71,13 +72,15 @@ const CHECKLIST_STATUS_TEXT: Record<NightshiftChecklistStatus, string> = {
   missing: "Missing",
   stale: "Evidence is stale",
   "did-not-pass": "Evidence did not pass",
-  "not-gameplay": "Not gameplay footage",
+  "not-gameplay": "Not gameplay evidence",
 };
 
 /** What the evidence ids point at now; `undefined` when the record no longer exists. */
 export interface EvidenceLookup {
   /** The run's effective state, staleness included. */
   readonly runState: (id: string) => NightshiftCheckState | undefined;
+  /** Whether the run could prove gameplay: see `isGameplayRun`. */
+  readonly runIsGameplay: (id: string) => boolean;
   readonly playtest: (
     id: string,
   ) =>
@@ -89,6 +92,18 @@ export interface EvidenceLookup {
   readonly currentRevision: string | null;
 }
 
+/**
+ * A run that can stand for gameplay: someone played the real build. Not sample data, measured or
+ * recorded by hand, and recorded by a person, or by an agent with a value and its units.
+ */
+export const isGameplayRun = (
+  run: Pick<NightshiftCheckRun, "sample" | "method" | "recordedBy" | "value" | "units">,
+) =>
+  !run.sample &&
+  (run.method === "measured" || run.method === "manual") &&
+  (run.recordedBy === "user" ||
+    (run.recordedBy === "agent" && run.value !== undefined && run.units !== undefined));
+
 function linkStatus(
   link: NightshiftChecklistItem["evidence"][number],
   gameplay: boolean,
@@ -98,6 +113,7 @@ function linkStatus(
     case "run": {
       const state = lookup.runState(link.ref);
       if (state === undefined) return "missing";
+      if (gameplay && !lookup.runIsGameplay(link.ref)) return "not-gameplay";
       return state === "pass" ? "ready" : state === "stale" ? "stale" : "did-not-pass";
     }
     case "playtest": {
