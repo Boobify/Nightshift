@@ -1,0 +1,78 @@
+# Syncing with upstream T3 Code
+
+Nightshift is branch `after-hours` on top of T3 Code commit `50631219`. The remote `upstream` points at `https://github.com/pingdotgg/t3code.git`. This page is for rebasing onto a newer upstream commit.
+
+## How the patch is shaped
+
+- New code lives in new files under `nightshift` folders: `packages/contracts/src/nightshift.ts`, `packages/shared/src/nightshift/`, `apps/server/src/nightshift/`, `apps/server/src/mcp/toolkits/nightshift/`, `apps/web/src/components/nightshift/`, `scripts/nightshift-*.ts`, `scripts/lib/nightshift-brand-transform.ts`, `assets/nightshift/`, and `Nightshift.cmd`. These rarely conflict.
+- Edits to upstream files are meant to be small additive hunks. At `e5475dc3` the fork touches 325 files (`git diff --stat 50631219..HEAD`: 40,657 insertions, 648 deletions): 148 added, 177 modified upstream files.
+- **No database migrations.** Nightshift stores its records as files in each project's `.nightshift/`. Upstream owns the migration numbers in `apps/server/src/persistence/Migrations/`; a colliding number stops the database from starting. Keep it that way: `git diff --name-only <new base>..HEAD -- apps/server/src/persistence` must stay empty.
+
+## Upstream files the fork edits
+
+Generated with `git diff --name-status 50631219..HEAD` (status `M`). Regenerate it before each rebase; the list below is a map, not a substitute.
+
+**Identity and isolation** (home, profile, ports, scheme, app id, updates, service, PATH, analytics). Most import values from `packages/shared/src/nightshift/identity.ts`.
+
+- Desktop: `apps/desktop/package.json`, `resources/installer.nsh`, `scripts/electron-launcher.mjs`, `src/app/` (`DesktopApp`, `DesktopAppIdentity`, `DesktopCliCommand`, `DesktopCliShim`, `DesktopConfig`, `DesktopEarlyElectronStartup`, `DesktopEnvironment`, `DesktopLegacyLocalStorage`, `DesktopPreReadyPlatform`, `DesktopStartupRecovery`, `DesktopStatePaths`, `DesktopUserData`), `src/backend/DesktopBackendConfiguration.ts`, `src/compileCache.ts`, `src/electron/ElectronProtocol.ts`, `src/updates/DesktopUpdates.ts`, `src/window/DesktopApplicationMenu.ts`, `src/window/DesktopFrontendPages.ts`, and their tests.
+- Server: `src/config.ts`, `src/os-jank.ts`, `src/httpCors.ts`, `src/cliCompileCache.ts`, `src/binCli.ts`, `src/cli/` (`app`, `browser`, `config`, `pair`, `service`, `theme`, `trace`, `triage`, `update`), `src/cloud/` (`bootService`, `npmRelease`, `selfUpdate`), `src/telemetry/AnalyticsService.ts`, `src/startupAccess.ts`, `src/serverRuntimeStartup.ts`, `src/httpResponseErrorGuard.ts`, and their tests.
+- Shared: `codexAuthHandoff.ts`, `managedPolicyFile.ts`, `promptLinks.ts`, `providerAuthReturnUrl.ts`, `remote.ts`; `packages/client-runtime/src/threadReference.ts`.
+- Scripts and config: `scripts/dev-runner.ts`, `scripts/build-desktop-artifact.ts`, `scripts/scenarios/start-app.ts`, `.agents/skills/launch-video/scripts/stage-env.mjs`, `apps/web/vite/desktopFrontend.ts`, root `package.json`, `knip.jsonc`, `t3.json`.
+
+**Branding** (name, icons, wordmark, theme, promotional surfaces gated off by `NIGHTSHIFT_OFFICIAL_SERVICES`).
+
+- `README.md`, `apps/web/index.html`, `apps/web/public/*` icons and manifest, `apps/web/vite.config.ts`, `apps/desktop/vite.config.ts`, `apps/desktop/src/app/DesktopAssets.ts`, `scripts/lib/brand-assets.ts`.
+- Web: `branding.ts`, `branding.logic.ts`, `index.css`, `hooks/useTheme.ts`, `hooks/useStartTriage.ts`, `lib/bootError.ts`, `components/T3Wordmark.tsx`, `T3AppIcon.tsx`, `HostedEmptyState.tsx`, `onboarding/WelcomePage.tsx`, `promptLinks/HostedPromptLinkLanding.tsx`, `promptLinks/copyPromptLink.ts`, `settings/SettingsPanels.tsx`, `settings/ThemePreviewCircles.tsx`, `sidebar/SidebarChrome.tsx`, `ui/standalone-page.tsx`, `chat/TimelineToolActivityIcon.tsx`, `chat/V2LifecycleRow.tsx`.
+- `packages/shared/src/themePalettes.ts`, `packages/contracts/src/ipc.ts` (stage label `Latest`), `apps/desktop/src/preview/AnnotationStyles.generated.ts` (regenerated).
+
+**Panel registration** (the inspector as a right-panel surface, its shortcut and commands).
+
+- `apps/web/src/rightPanelStore.ts`, `closedViewStore.ts`, `components/RightPanelTabs.tsx`, `components/chat/RightPanelSurfaceContent.tsx`, `components/chat/useRightPanelActions.ts`, `components/ChatView.tsx`, `components/CommandPalette.tsx`, `lib/copyThreadReference.ts`, `components/settings/KeybindingsSettings.logic.ts`, `hooks/useCopyToClipboard.test.ts`.
+- `packages/contracts/src/keybindings.ts`, `packages/shared/src/keybindings.ts` (`mod+alt+o`), `docs/user/keybindings.md`.
+
+**RPC and authorization.**
+
+- `packages/contracts/src/rpc.ts`, `packages/contracts/src/clientRpcPermissions.ts` (payload-aware scopes: `connectStudio` and `importMedia` need `terminal:operate`), `packages/contracts/src/index.ts` (one export line).
+- `apps/server/src/ws.ts`, `apps/server/src/server.ts`, `apps/server/src/auth/RpcAuthorization.ts`, `apps/server/src/observability/RpcInstrumentation.ts`, and tests.
+- `packages/client-runtime/src/rpc/client.ts`, `packages/client-runtime/src/state/server.ts`.
+
+**MCP toolkit** (`nightshift_status`, `nightshift_submit`).
+
+- `apps/server/src/mcp/McpHttpServer.ts`, `apps/server/src/orchestration-v2/Adapters/ClaudeAdapterV2.ts` (read-only allowlist) and its test, `apps/server/src/provider/agentContextBudget.json` and `AgentContextBudget.test.ts`.
+- `packages/shared/src/t3McpToolPresentation.ts`, `t3McpToolPresentationCopy.ts`, `packages/client-runtime/src/t3ToolSummary.ts`.
+
+**i18n catalogs.** All 11 files in `apps/web/src/i18n/translations/` and all 11 in `apps/mobile/src/i18n/translations/` (keys appended for the inspector and the tool summaries).
+
+## Where conflicts will concentrate
+
+1. **The identity sites.** Every place upstream names its home, profile, port, scheme, app id, policy path or update feed was edited to read from `identity.ts`. When upstream adds a new such site (a new path under `~/.t3`, a new port, a new protocol handler), it will not conflict; it will silently point at the official install. That is why the isolation search below matters more than the conflict list.
+2. **The brand transform.** `scripts/lib/nightshift-brand-transform.ts` rewrites `T3 Code` to `Nightshift` at build time in `apps/web`, `apps/desktop`, `packages/client-runtime` and `packages/shared` source (not tests, not `nightshift` folders), except on lines marked `nightshift-brand-keep`. Upstream text changes need no edit, but a new upstream string that must keep naming T3 Code (attribution, legal) needs the marker. It is plugged into `apps/web/vite.config.ts` and `apps/desktop/vite.config.ts`; a reshaped Vite config there is a likely conflict.
+3. **Right-panel registration.** The inspector mirrors how upstream registers the `subagents` surface. If upstream changes that registration, follow the `subagents` changes for `nightshift`.
+4. **RPC and scope tables.** `rpc.ts`, `ws.ts`, `RpcAuthorization.ts` and `clientRpcPermissions.ts` grow with every upstream feature; Nightshift's hunks are additive entries.
+5. **Generated files.** The i18n catalogs (regenerate rather than hand-merge, then `vp run i18n:check`), `agentContextBudget.json` (the budget test reports the new byte count), and `AnnotationStyles.generated.ts`.
+
+## Rebase steps
+
+```sh
+git fetch upstream
+git switch after-hours
+git rebase --onto <new upstream commit> 50631219 after-hours
+# resolve conflicts, then:
+../tools/pnpm/node_modules/.bin/pnpm install --frozen-lockfile
+```
+
+Update the base commit where it is written down: `NIGHTSHIFT_UPSTREAM_ATTRIBUTION` in `packages/shared/src/nightshift/identity.ts` (shown in Settings, About this build), the root `README.md`, and this page.
+
+## Re-audit after a rebase
+
+Run all of these.
+
+1. **No migrations:** `git diff --name-only <new base>..HEAD -- apps/server/src/persistence` prints nothing.
+2. **Isolation search.** Look for new references to the official install and compare the hit list with the same search on the old base (accepted hits are listed with reasons in `.superpowers/sdd/nightshift/task-2-report.md`):
+   ```sh
+   git grep -nE "t3code-v2|com\.t3tools\.t3code|\"t3code(-dev)?\"|\b(3773|13773|5733)\b|['\"/\\\\]\.t3['\"/\\\\]" -- apps packages scripts ':!*.test.*' ':!**/i18n/**'
+   ```
+   At `e5475dc3` this printed 168 lines, among them mobile, Linux-only, SSH/WSL, boot-service and test-fixture hits of the kinds the Task 2 report accepts (the lines were not re-reviewed one by one for this page). Any new hit on a Windows desktop or web startup path must read from `identity.ts` instead.
+3. **Brand string audit.** In source: `git grep -n "T3 Code" -- apps/web/src apps/desktop/src packages/client-runtime/src packages/shared/src ':!*.test.*' ':!**/i18n/**'` (362 lines at `e5475dc3`; most are rewritten by the transform; check that attribution lines carry `nightshift-brand-keep`). In the build: run `vp run build:desktop`, then count `T3 Code` in `apps/web/dist` and `apps/desktop/dist-electron`. At `a9fcd755` English UI copy from web, desktop, client-runtime and shared contained none; the remaining hits were non-English catalogs, `packages/contracts` messages, the GitHub App name and the marked attribution.
+4. **Focused tests** from [test-results.md](./test-results.md), plus `vp run check` on the touched paths, `vp run knip:check` and `vp run i18n:check`.
+5. **Launch checks:** `.\Nightshift.cmd --rebuild` with `NIGHTSHIFT_HOME` set to a scratch folder (backend on 4773, nothing written to `~/.nightshift` or `~/.t3`, T3 Code still on 3773), then the sample loop from [demo-walkthrough.md](./demo-walkthrough.md).
