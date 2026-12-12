@@ -51,12 +51,22 @@ export function parseRef(text: string): NightshiftRef | null {
   return { kind, id: id as ReadonlyArray<string>, at };
 }
 
+/**
+ * The label a reference is logged under. A memory entry is logged by its short id, never its
+ * text: the text may be forgotten later, and the log must not keep it.
+ */
+export const contextLabel = (ref: NightshiftRef, label: string) =>
+  ref.kind === "memory" ? `Memory entry ${ref.id[0]!.slice(0, 8)}` : label;
+
 export type NightshiftRefTab = "map" | "checks" | "changes" | "playtest" | "demo" | "memory";
 
 export interface ResolvedRef {
   readonly ref: NightshiftRef;
-  /** `stale`: found, but selected at another scene revision or edited since. */
-  readonly status: "current" | "stale" | "missing" | "forgotten";
+  /**
+   * `stale`: found, but selected at another scene revision or edited since. `not-loaded`: a run
+   * older than the snapshot's window; runs are never deleted, so it exists but is not quoted.
+   */
+  readonly status: "current" | "stale" | "missing" | "forgotten" | "not-loaded";
   /** The target's own name or text: data, never translated. */
   readonly label: string;
   /** What enters the context block; null when there is nothing to quote. */
@@ -134,7 +144,9 @@ export function resolveRef(
     }
     case "run": {
       const run = [...state.runs, ...state.latestByCheck].find((r) => r.id === first);
-      if (!run) return missing(first, { tab: "checks" });
+      if (!run) {
+        return { ref, status: "not-loaded", label: first, item: null, open: { tab: "checks" } };
+      }
       const now =
         state.sceneRevision === null ? "stale" : effectiveState(run, state.sceneRevision, state);
       return {

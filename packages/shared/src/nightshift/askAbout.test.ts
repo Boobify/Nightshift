@@ -135,7 +135,6 @@ describe("resolveRef", () => {
     for (const ref of [
       { kind: "object" as const, id: ["gone"], at: revision },
       { kind: "route" as const, id: ["other-scene", "east"], at: revision },
-      { kind: "run" as const, id: ["run-404"], at: revision },
       { kind: "change" as const, id: ["nope"], at: revision },
       { kind: "event" as const, id: ["pt-1", "3"], at: "2026-12-12T00:00:00Z" },
       { kind: "media" as const, id: ["img-2"], at: "2026-12-12T00:00:00Z" },
@@ -144,6 +143,14 @@ describe("resolveRef", () => {
       const resolved = resolveRef(ref, state);
       expect([ref.kind, resolved.status, resolved.item]).toEqual([ref.kind, "missing", null]);
     }
+  });
+
+  it("names a run outside the snapshot as an older result, not as missing", () => {
+    expect(resolveRef({ kind: "run", id: ["run-404"], at: revision }, state)).toMatchObject({
+      status: "not-loaded",
+      label: "run-404",
+      item: null,
+    });
   });
 
   it("recomputes a route and resolves runs, events, regions and memory", () => {

@@ -338,7 +338,7 @@ describe("recommend", () => {
     expect(untargeted[0]?.designGoal.text).toBe("Earliest legal jewel pickup: no target set yet");
   });
 
-  it("keeps each pickup order apart and treats an invalidated run as stale", () => {
+  it("groups a rule's many failing orders into one, and treats an invalidated run as stale", () => {
     const five = fiveJewelSampleScene({ sceneId: "five", capturedAt: now });
     const routeRules = sampleRouteRules();
     const runs = runChecks(five, routeRules, { now, newId: () => `run-${++runCount}` });
@@ -349,9 +349,25 @@ describe("recommend", () => {
       rules: routeRules,
       runs,
     };
-    const keys = recommend(input).recommendations.map((r) => r.key);
-    expect(keys).toContain("check:pair-escape:west:west->gallery");
-    expect(keys).toContain("check:pair-escape:gallery:gallery->west");
+    const { recommendations } = recommend(input);
+    const keys = recommendations.map((r) => r.key);
+    expect(keys).not.toContain("check:pair-escape:west:west->gallery");
+    const group = recommendations.find((r) => r.key === "check:pair-escape:group")!;
+    expect(group.title).toMatch(
+      /^14 of 20 .+ results miss the target\. Worst: \S+ at \d+\.\d s\.$/,
+    );
+    expect(group.runIds).toHaveLength(14);
+    expect(group.action).toEqual({ kind: "open-checks", ruleId: "pair-escape" });
+    // Two or three failures of a rule keep one recommendation each.
+    expect(keys.filter((key) => key.startsWith("check:earliest-pickup:"))).toHaveLength(2);
+    const dismissed = recommend({
+      ...input,
+      overrides: { "check:pair-escape:group": { state: "dismissed", updatedAt: now } },
+    });
+    expect(dismissed.hidden.map((r) => r.key)).toContain("check:pair-escape:group");
+    expect(dismissed.recommendations.some((r) => r.key.startsWith("check:pair-escape"))).toBe(
+      false,
+    );
     // Once tunables change, the route results are stale: nothing fails on old evidence.
     const later = recommend({
       ...input,

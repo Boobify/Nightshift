@@ -37,7 +37,7 @@ describe("route-alternatives", () => {
       route: ["spawn", "bridge", "east"],
     });
     expect(east?.summary).toMatch(
-      /^Review: the best route is 18\.\d % faster than the next option/,
+      /^Review: the next option to the east jewel takes 18\.\d % longer than the best route \(best 12\.4 s, next option 14\.7 s\)\.$/,
     );
     expect(east?.summary).toContain("best 12.4 s, next option 14.7 s");
     expect(run(zoo, 20)[0]?.state).toBe("pass");

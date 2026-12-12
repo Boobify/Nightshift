@@ -214,7 +214,7 @@ const GOALS: Partial<
     "Clean expert two-jewel escape: no target set yet",
   ],
   "route-alternatives": [
-    "The best route is faster than the next option by",
+    "The next option takes longer than the best route by",
     "percent",
     "Gap between the best route and the next option: no target set yet",
   ],

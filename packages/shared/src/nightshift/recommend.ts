@@ -36,6 +36,10 @@ interface Candidate {
   readonly shortfall?: number | undefined;
 }
 
+// A rule with more failing results than this is one recommendation, not one per result.
+const GROUP_ABOVE = 3;
+const GROUP_RUN_IDS = 20;
+
 const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
   b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
@@ -250,6 +254,8 @@ export function recommend(input: {
       .filter((r) => r.status === "applied" && r.change.sceneId === scene.id)
       .sort((a, b) => (b.appliedAt ?? "").localeCompare(a.appliedAt ?? ""))[0];
     const staleRuns: NightshiftCheckRun[] = [];
+    // Plain failures by rule, held back until it is known whether the rule has too many.
+    const failing = new Map<string, Array<Candidate & { readonly run: NightshiftCheckRun }>>();
 
     for (const [key, runs] of [...pairs].sort(([a], [b]) => a.localeCompare(b))) {
       const [newest, previous] = [...runs].sort(newestFirst);
@@ -293,7 +299,14 @@ export function recommend(input: {
             : regressed
               ? "regression"
               : "polish";
-        candidates.push({
+        const push = (candidate: Candidate) =>
+          tier === "regression"
+            ? candidates.push(candidate)
+            : failing.set(newest.ruleId, [
+                ...(failing.get(newest.ruleId) ?? []),
+                { ...candidate, run: newest },
+              ]);
+        push({
           recommendation: {
             ...common,
             ...(tier === "regression" ? { runIds: [newest.id, previous!.id] } : {}),
@@ -340,6 +353,48 @@ export function recommend(input: {
           },
         });
       }
+    }
+
+    for (const [ruleId, group] of failing) {
+      if (group.length <= GROUP_ABOVE) {
+        candidates.push(...group.map(({ run: _run, ...candidate }) => candidate));
+        continue;
+      }
+      const rule = rulesById.get(ruleId)!;
+      const results = [...pairs.keys()].filter((key) => key.startsWith(`check:${ruleId}:`)).length;
+      const ranked = [...group].sort(
+        (a, b) => (b.shortfall ?? -Infinity) - (a.shortfall ?? -Infinity),
+      );
+      const worst = ranked[0]!;
+      const named =
+        worst.run.variant ??
+        scene.objects.find((o) => o.id === worst.run.subjectId)?.name ??
+        worst.run.subjectId ??
+        worst.run.id;
+      const value =
+        worst.run.value === undefined
+          ? ""
+          : ` at ${worst.run.value.toFixed(1)}${worst.run.units ? ` ${worst.run.units}` : ""}`;
+      const more = group.length - GROUP_RUN_IDS;
+      candidates.push({
+        recommendation: {
+          key: `check:${ruleId}:group`.slice(0, 512),
+          tier: worst.recommendation.tier,
+          title: `${group.length} of ${results} ${rule.title} results miss the target. Worst: ${named}${value}.`,
+          reason:
+            `${evidenceReason(worst.run, rule, scene)}${more > 0 ? ` The evidence lists ${GROUP_RUN_IDS} of the ${group.length} failing runs; ${more} more are in the Checks tab.` : ""}`.slice(
+              0,
+              4000,
+            ),
+          runIds: ranked.slice(0, GROUP_RUN_IDS).map((c) => c.run.id),
+          changeIds: [],
+          effort: "medium",
+          nextExperiment: "Open the Checks tab at this rule and compare the failing results.",
+          wouldChange: "Every result of this rule meeting its target at the current revision.",
+          action: { kind: "open-checks", ruleId },
+        },
+        shortfall: worst.shortfall,
+      });
     }
 
     const measured = new Set(

@@ -93,7 +93,8 @@ export function routeAlternatives({ scene, target, base }: KindInput): Nightshif
           ...result,
           target,
           state: "fail",
-          summary: `Review: the best route is ${gap.toFixed(1)} % faster than the next option (${jewel.name}: ${timing}).`,
+          // The gap is (next - best) / best: how much longer the next option takes.
+          summary: `Review: the next option to ${jewel.name} takes ${gap.toFixed(1)} % longer than the best route (${timing}).`,
           missing: [],
         };
   });

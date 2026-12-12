@@ -470,6 +470,7 @@ export const NightshiftRecommendation = Schema.Struct({
       "set-target",
       "open-playtest",
       "open-demo",
+      "open-checks",
     ]),
     ruleId: Schema.optionalKey(Id),
     subjectId: Schema.optionalKey(Id),

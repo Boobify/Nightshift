@@ -102,7 +102,7 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
   });
 
   describe("snapshot", () => {
-    it.effect("sends the newest 300 entries and counts the rest", () =>
+    it.effect("sends 300 entries, the user's first, then the newest agent notes", () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { projectId, execute, file } = yield* started("memory-cap");
@@ -113,11 +113,17 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
             const at = `2026-12-01T${String(Math.floor(i / 60)).padStart(2, "0")}:${String(i % 60).padStart(2, "0")}:00.000Z`;
             return fs.writeFileString(
               file(`memory/m${i}.json`),
+              // The oldest file is the user's next action; every other one is an agent's note.
               JSON.stringify({
                 id: `m${i}`,
-                kind: "fact",
-                text: `Fact ${i}`,
-                provenance: { by: "user", evidence: [], createdAt: at, updatedAt: at },
+                kind: i === 0 ? "next-action" : "fact",
+                text: `Note ${i}`,
+                provenance: {
+                  by: i === 0 ? "user" : "agent",
+                  evidence: [],
+                  createdAt: at,
+                  updatedAt: at,
+                },
                 status: "active",
               }),
             );
@@ -130,6 +136,8 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
           5,
           "m304",
         ]);
+        expect(state.memory.at(-1)?.id).toBe("m0");
+        expect(state.memory.some((e) => e.id === "m5")).toBe(false);
       }),
     );
   });
@@ -184,6 +192,33 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
             memory: { kind: "decision", text: "Remove the grille.", memoryId: mine.id },
           }).pipe(Effect.flip);
           expect(refused.detail).toContain("The user wrote that entry");
+
+          // A user's edit of the agent's note makes it theirs.
+          const noteId = enabled(note.state).memory.find((e) => e.kind === "test-recipe")!.id;
+          const edited = enabled(
+            yield* execute({
+              type: "updateMemory",
+              projectId,
+              memoryId: noteId,
+              text: "Crawl the vent both ways, twice.",
+            }),
+          ).memory.find((e) => e.id === noteId)!;
+          expect(edited.provenance.by).toBe("user");
+          expect(edited.provenance.threadId).toBeUndefined();
+          const takenBack = yield* submit({
+            kind: "memory",
+            memory: { kind: "test-recipe", text: "Crawl once.", memoryId: noteId },
+          }).pipe(Effect.flip);
+          expect(takenBack.detail).toContain("The user wrote that entry");
+
+          // An exact git SHA is fine in a last good build, and nowhere else.
+          const sha = "Build 3f786850e387550fdab836ed7e6dc881de23001b played clean";
+          yield* execute({ type: "addMemory", projectId, kind: "last-good-build", text: sha });
+          const asFact = yield* submit({
+            kind: "memory",
+            memory: { kind: "fact", text: sha },
+          }).pipe(Effect.flip);
+          expect(asFact.detail).toContain("a long hex secret");
           const secret = yield* submit({
             kind: "memory",
             memory: { kind: "fact", text: "token ghp_0123456789abcdefABCDEF0123456789abcd" },
@@ -221,6 +256,53 @@ it.layer(layerTest)("Nightshift project memory", (it) => {
           entries: [{ reference: "https://example.com", label: "x", threadId: THREAD }],
         });
         expect(refused.detail).toBe("That is not a Nightshift reference.");
+        const secret = yield* failure({
+          type: "recordContext",
+          projectId,
+          entries: [
+            {
+              reference: "ns:object/a@0123456789abcdef",
+              label: "ask a@b.example",
+              threadId: THREAD,
+            },
+          ],
+        });
+        expect(secret.detail).toContain("an email address");
+      }),
+    );
+
+    it.effect("logs a memory entry by kind and id, and forgetting it blanks its log labels", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, readText } = yield* started("memory-forget-log");
+        const entry = enabled(
+          yield* execute({
+            type: "addMemory",
+            projectId,
+            kind: "decision",
+            text: "The vault code is on the whiteboard",
+          }),
+        ).memory[0]!;
+        const reference = `ns:memory/${entry.id}@${encodeURIComponent(entry.provenance.updatedAt)}`;
+        yield* execute({
+          type: "recordContext",
+          projectId,
+          entries: [
+            { reference, label: entry.text, threadId: THREAD },
+            { reference: "ns:object/east@0123456789abcdef", label: "East jewel", threadId: THREAD },
+          ],
+        });
+        const logged = JSON.parse(yield* readText("context-log.json")) as Array<{ label: string }>;
+        expect(logged.map((item) => item.label)).toEqual([
+          `Memory entry ${entry.id.slice(0, 8)}`,
+          "East jewel",
+        ]);
+        yield* execute({ type: "forgetMemory", projectId, memoryId: entry.id });
+        const text = yield* readText("context-log.json");
+        expect(text).not.toContain("whiteboard");
+        expect((JSON.parse(text) as Array<{ label: string }>).map((item) => item.label)).toEqual([
+          "",
+          "East jewel",
+        ]);
       }),
     );
   });

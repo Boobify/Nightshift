@@ -6,7 +6,7 @@ import {
   type NightshiftEvidence,
   type ThreadId,
 } from "@t3tools/contracts";
-import { parseRef } from "@t3tools/shared/nightshift/askAbout";
+import { contextLabel, parseRef } from "@t3tools/shared/nightshift/askAbout";
 import { sensitiveReason } from "@t3tools/shared/nightshift/memory";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
@@ -26,14 +26,22 @@ const LISTED_CONTEXT_LOG = 50;
 const LISTED_MEMORY = 300;
 // About 200 KB of entries per snapshot; the rest is counted, not sent.
 const MAX_MEMORY_JSON = 200_000;
+// Agents may hold at most this many live entries, so they cannot flood the user's memory.
+const MAX_AGENT_ENTRIES = 50;
 // Only a person decides what the next action is and which build was last good.
 const USER_DECIDES = new Set<NightshiftMemoryEntry["kind"]>(["next-action", "last-good-build"]);
 
 const memoryPath = (id: string) => `memory/${id}.json`;
 const ContextLog = Schema.Array(NightshiftContextLogEntry);
 
-const refuseSensitive = (text: string, evidence: ReadonlyArray<NightshiftEvidence> = []) => {
-  const reason = sensitiveReason([text, ...evidence.map((e) => e.ref)].join("\n"));
+const refuseSensitive = (
+  text: string,
+  kind: NightshiftMemoryEntry["kind"] | null,
+  evidence: ReadonlyArray<NightshiftEvidence> = [],
+) => {
+  const reason = sensitiveReason([text, ...evidence.map((e) => e.ref)].join("\n"), {
+    allowGitSha: kind === "last-good-build",
+  });
   return reason === null
     ? Effect.void
     : fail(
@@ -54,19 +62,26 @@ function boundedByJson(entries: ReadonlyArray<NightshiftMemoryEntry>) {
   return kept;
 }
 
-/** The newest entries first, at most 300 and about 200 KB; `omitted` counts the rest. */
+const newestFirst = (a: NightshiftMemoryEntry, b: NightshiftMemoryEntry) =>
+  b.provenance.updatedAt.localeCompare(a.provenance.updatedAt) || b.id.localeCompare(a.id);
+
+// What the user decided or wrote is kept before anything an agent added.
+const kept = (entry: NightshiftMemoryEntry) =>
+  entry.provenance.by === "user" || (USER_DECIDES.has(entry.kind) && entry.status === "active");
+
+/**
+ * At most 300 entries and about 200 KB, newest first: the user's entries and accepted next actions
+ * and last good builds are taken first, then the newest others. `omitted` counts the rest.
+ */
 export const readMemory = Effect.fn("NightshiftMemory.readMemory")(function* (
   store: Store,
   root: string,
 ) {
   const reads = yield* store.readAll(root, "memory", NightshiftMemoryEntry, (e) => e.id);
-  const all = reads
-    .flatMap((read) => (read.value ? [read.value] : []))
-    .sort(
-      (a, b) =>
-        b.provenance.updatedAt.localeCompare(a.provenance.updatedAt) || b.id.localeCompare(a.id),
-    );
-  const entries = boundedByJson(all.slice(0, LISTED_MEMORY));
+  const all = reads.flatMap((read) => (read.value ? [read.value] : [])).sort(newestFirst);
+  const entries = boundedByJson(
+    [...all.filter(kept), ...all.filter((entry) => !kept(entry))].slice(0, LISTED_MEMORY),
+  ).sort(newestFirst);
   return { entries, omitted: all.length - entries.length, reads };
 });
 
@@ -100,6 +115,11 @@ const readEntry = Effect.fn("NightshiftMemory.readEntry")(function* (
   return read.value;
 });
 
+const logLabel = (entry: { readonly reference: string; readonly label: string }) => {
+  const ref = parseRef(entry.reference);
+  return ref ? contextLabel(ref, entry.label) : entry.label;
+};
+
 const editable = (entry: NightshiftMemoryEntry) =>
   entry.status === "forgotten"
     ? fail("invalid-input", "A forgotten entry cannot be changed. Add a new one instead.")
@@ -114,7 +134,7 @@ export const runMemoryCommand = Effect.fn("NightshiftMemory.run")(function* (
   const { now } = context;
   switch (command.type) {
     case "addMemory": {
-      yield* refuseSensitive(command.text, command.evidence);
+      yield* refuseSensitive(command.text, command.kind, command.evidence);
       const id = yield* context.newId;
       return yield* store.writeJson(root, memoryPath(id), {
         id,
@@ -132,29 +152,57 @@ export const runMemoryCommand = Effect.fn("NightshiftMemory.run")(function* (
     case "updateMemory": {
       const entry = yield* editable(yield* readEntry(store, root, command.memoryId));
       const text = command.text ?? entry.text;
+      const kind = command.kind ?? entry.kind;
       const evidence = command.evidence ?? entry.provenance.evidence;
-      yield* refuseSensitive(text, evidence);
+      yield* refuseSensitive(text, kind, evidence);
+      // A user's edit makes the entry theirs, so an agent can no longer rewrite it.
+      const { threadId: _thread, ...provenance } = entry.provenance;
+      const edited =
+        command.text !== undefined || command.kind !== undefined || command.evidence !== undefined;
       return yield* store.writeJson(root, memoryPath(entry.id), {
         ...entry,
-        kind: command.kind ?? entry.kind,
+        kind,
         text,
-        provenance: { ...entry.provenance, evidence, updatedAt: now },
+        provenance: edited
+          ? { ...provenance, by: "user", evidence, updatedAt: now }
+          : { ...entry.provenance, updatedAt: now },
         status: command.accept ? "active" : entry.status,
       } satisfies NightshiftMemoryEntry);
     }
     case "forgetMemory": {
       const entry = yield* readEntry(store, root, command.memoryId);
       // The id stays, so references to it resolve as forgotten rather than missing.
-      return yield* store.writeJson(root, memoryPath(entry.id), {
+      yield* store.writeJson(root, memoryPath(entry.id), {
         ...entry,
         text: "",
         provenance: { ...entry.provenance, evidence: [], updatedAt: now },
         status: "forgotten",
       } satisfies NightshiftMemoryEntry);
+      // Nothing of the forgotten text stays in the log of what reached threads.
+      const log = yield* store.readJson(root, CONTEXT_LOG_FILE, ContextLog);
+      const mine = (reference: string) => {
+        const ref = parseRef(reference);
+        return ref?.kind === "memory" && ref.id[0] === entry.id;
+      };
+      if (log.value?.some((item) => mine(item.reference) && item.label !== "")) {
+        yield* store.writeJson(
+          root,
+          CONTEXT_LOG_FILE,
+          log.value.map((item) => (mine(item.reference) ? { ...item, label: "" } : item)),
+        );
+      }
+      return;
     }
     case "recordContext": {
       const bad = command.entries.find((entry) => parseRef(entry.reference) === null);
       if (bad) return yield* fail("invalid-input", "That is not a Nightshift reference.");
+      const sensitive = command.entries.find((entry) => sensitiveReason(entry.label) !== null);
+      if (sensitive) {
+        return yield* fail(
+          "invalid-input",
+          `This label looks like ${sensitiveReason(sensitive.label)}, so it was not recorded.`,
+        );
+      }
       const read = yield* store.readJson(root, CONTEXT_LOG_FILE, ContextLog);
       if (read.problem) {
         return yield* fail(
@@ -165,10 +213,10 @@ export const runMemoryCommand = Effect.fn("NightshiftMemory.run")(function* (
       return yield* store.writeJson(
         root,
         CONTEXT_LOG_FILE,
-        [...command.entries.map((entry) => ({ ...entry, at: now })), ...(read.value ?? [])].slice(
-          0,
-          MAX_CONTEXT_LOG,
-        ),
+        [
+          ...command.entries.map((entry) => ({ ...entry, label: logLabel(entry), at: now })),
+          ...(read.value ?? []),
+        ].slice(0, MAX_CONTEXT_LOG),
       );
     }
   }
@@ -188,11 +236,21 @@ export const submitMemory = Effect.fn("NightshiftMemory.submit")(function* (
     readonly threadId: ThreadId;
   },
 ) {
-  yield* refuseSensitive(memory.text, memory.evidence);
+  yield* refuseSensitive(memory.text, memory.kind, memory.evidence);
   const status = USER_DECIDES.has(memory.kind) ? ("proposed" as const) : ("active" as const);
   const { now, threadId } = context;
   let entry: NightshiftMemoryEntry;
   if (memory.memoryId === undefined) {
+    const reads = yield* store.readAll(root, "memory", NightshiftMemoryEntry, (e) => e.id);
+    const live = reads.filter(
+      (read) => read.value?.provenance.by === "agent" && read.value.status !== "forgotten",
+    ).length;
+    if (live >= MAX_AGENT_ENTRIES) {
+      return yield* fail(
+        "invalid-input",
+        `Agents may keep at most ${MAX_AGENT_ENTRIES} memory entries in a project, and this one has ${live}. Rewrite one of yours with memoryId, or ask the user to forget some.`,
+      );
+    }
     const id = yield* context.newId;
     entry = {
       id,

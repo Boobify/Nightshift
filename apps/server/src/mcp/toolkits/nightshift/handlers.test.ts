@@ -6,6 +6,7 @@ import {
   ProviderInstanceId,
   ThreadId,
 } from "@t3tools/contracts";
+import { latestMemory } from "@t3tools/shared/nightshift/memory";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
@@ -454,6 +455,44 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
         expect(status.memory[1]?.text).toMatch(/^Decision 11:/);
         expect(JSON.stringify(status.memory).length).toBeLessThanOrEqual(1500);
         expect(status.memory.length + (status.omitted?.memory ?? 0)).toBe(13);
+      }),
+    );
+
+    it.effect("caps an agent's notes at 50, so they never push out the user's next action", () =>
+      Effect.gen(function* () {
+        const { call, execute } = yield* loadedProject("mcp-memory-flood");
+        yield* execute({
+          type: "addMemory",
+          projectId: PROJECT_ID,
+          kind: "next-action",
+          text: "Record the east pickup",
+        });
+        const results: Array<{ message?: string }> = [];
+        for (let i = 0; i < 60; i++) {
+          yield* TestClock.adjust("1 minute");
+          results.push(
+            (yield* call("nightshift_submit", {
+              kind: "memory",
+              memory: { kind: "decision", text: `Agent decision ${i}` },
+            })) as { message?: string },
+          );
+        }
+        expect(results.filter((r) => r.message?.startsWith("Stored memory"))).toHaveLength(50);
+        expect(results.at(-1)).toMatchObject({
+          code: "invalid_request",
+          message: expect.stringContaining("at most 50 memory entries"),
+        });
+        const state = enabled(
+          yield* execute({ type: "setFocus", projectId: PROJECT_ID, focus: "explore" }),
+        );
+        expect(latestMemory(state.memory, "next-action")?.text).toBe("Record the east pickup");
+        const status = (yield* call("nightshift_status", {})) as {
+          memory: Array<{ kind: string; text: string }>;
+        };
+        expect(status.memory[0]).toMatchObject({
+          kind: "next-action",
+          text: "Record the east pickup",
+        });
       }),
     );
 
