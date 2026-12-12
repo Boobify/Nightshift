@@ -7,6 +7,10 @@ import { type ReactNode, useState } from "react";
 
 import { APP_DISPLAY_NAME, DESKTOP_DOWNLOAD_URL } from "~/branding";
 import { hasCloudPublicConfig } from "~/cloud/publicConfig";
+import {
+  NIGHTSHIFT_NOT_AVAILABLE,
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+} from "@t3tools/shared/nightshift/identity";
 import { isElectron } from "../env";
 import { isLocalEnvironmentDisabled } from "../localEnvironment";
 import { InstallT3Commands } from "./InstallT3Commands";
@@ -153,6 +157,8 @@ function SetupStep({
 }
 
 function RunOnComputer({ command }: { readonly command: string }) {
+  // The install script and download page install the official T3 Code.
+  if (!NIGHTSHIFT_OFFICIAL_SERVICES) return <p>{NIGHTSHIFT_NOT_AVAILABLE}</p>;
   return (
     <>
       <p>

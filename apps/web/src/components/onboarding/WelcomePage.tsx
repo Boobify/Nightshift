@@ -51,6 +51,10 @@ import { usePersistEnvironmentProviderInstanceMutation } from "../../hooks/useSe
 import { useCloudLinkState } from "../../cloud/cloudLinkState";
 import { hasCloudPublicConfig } from "../../cloud/publicConfig";
 import { PRIVACY_POLICY_URL } from "../../legalLinks";
+import {
+  NIGHTSHIFT_ANALYTICS_STATEMENT,
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+} from "@t3tools/shared/nightshift/identity";
 import { workspaceAreaProps } from "../../lib/workspaceFocus";
 import { retryClerkLoad, useClerkLoadFailed } from "../clerk/clerkLoadFailure";
 import { useT3ConnectAuthPrompt } from "../clerk/useT3ConnectAuthPrompt";
@@ -336,7 +340,9 @@ export function WelcomePage({
                 )}
               </div>
             ) : null}
-            {projectsOpen && showPhone ? <PhoneSection environmentId={environmentId} /> : null}
+            {projectsOpen && showPhone && NIGHTSHIFT_OFFICIAL_SERVICES ? (
+              <PhoneSection environmentId={environmentId} />
+            ) : null}
             <div className="mt-6 flex flex-wrap items-center justify-between gap-3">
               {projectsOpen ? (
                 <span />
@@ -370,7 +376,13 @@ export function WelcomePage({
                 </Button>
               </div>
             </div>
-            <TelemetryNotice environmentId={environmentId} />
+            {NIGHTSHIFT_OFFICIAL_SERVICES ? (
+              <TelemetryNotice environmentId={environmentId} />
+            ) : (
+              <p className="mt-auto pt-12 text-2xs leading-relaxed text-muted-foreground/70">
+                {NIGHTSHIFT_ANALYTICS_STATEMENT}
+              </p>
+            )}
           </div>
         </div>
       </div>

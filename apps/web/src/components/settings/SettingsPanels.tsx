@@ -44,6 +44,11 @@ import { CliCommandSettingsRow } from "./CliCommandSettingsRow";
 import { MobileAppSettingsRow } from "./MobileAppSettingsRow";
 import { NightshiftAboutBuild } from "./NightshiftAboutBuild";
 import {
+  NIGHTSHIFT_ANALYTICS_DISABLED_REASON,
+  NIGHTSHIFT_ANALYTICS_STATEMENT,
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+} from "@t3tools/shared/nightshift/identity";
+import {
   canCheckForUpdate,
   getDesktopUpdateActionError,
   getDesktopUpdateButtonTooltip,
@@ -2612,7 +2617,7 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
-        <MobileAppSettingsRow />
+        {NIGHTSHIFT_OFFICIAL_SERVICES ? <MobileAppSettingsRow /> : null}
         {primaryEnvironmentId === null ? null : (
           <SettingsRow
             {...setting("welcome-page")}
@@ -2635,18 +2640,23 @@ export function AboutSettingsPanel() {
         <SettingsRow
           {...setting("privacy-policy")}
           description={
-            telemetryOff === undefined
-              ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
-              : gt`How we handle your data. ${{ telemetryOff }}`
+            !NIGHTSHIFT_OFFICIAL_SERVICES
+              ? NIGHTSHIFT_ANALYTICS_STATEMENT
+              : telemetryOff === undefined
+                ? gt`How we handle your data, including the pseudonymous product usage data T3 Code collects.`
+                : gt`How we handle your data. ${{ telemetryOff }}`
           }
+          status={NIGHTSHIFT_OFFICIAL_SERVICES ? undefined : NIGHTSHIFT_ANALYTICS_DISABLED_REASON}
           control={
-            <Button
-              render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}
-              size="sm"
-              variant="outline"
-            >
-              <T>View policy</T>
-            </Button>
+            NIGHTSHIFT_OFFICIAL_SERVICES ? (
+              <Button
+                render={<a href={PRIVACY_POLICY_URL} target="_blank" rel="noreferrer noopener" />}
+                size="sm"
+                variant="outline"
+              >
+                <T>View policy</T>
+              </Button>
+            ) : undefined
           }
         />
         <SettingsRow

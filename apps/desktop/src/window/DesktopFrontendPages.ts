@@ -1,3 +1,8 @@
+import {
+  NIGHTSHIFT_NO_WARRANTY,
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+  NIGHTSHIFT_UPSTREAM_DOCS_LABEL,
+} from "@t3tools/shared/nightshift/identity";
 import { getLocale, msg } from "gt-i18n";
 
 import type { CustomFrontendSource } from "../app/DesktopCustomFrontend.ts";
@@ -98,13 +103,13 @@ ${error ? `<p class="error" id="error" role="alert">${escapeHtml(error)}</p>` : 
 <div>
 <strong>${escapeHtml(m(msg("Only use code you trust.")))}</strong>
 <p>${escapeHtml(m(msg("This frontend and future edits can access your connected environments and run commands with your permissions.")))}</p>
-<p>${escapeHtml(m(msg("Use at your own risk. T3 Tools’ liability is limited.")))} <a href="${TERMS}">${escapeHtml(m(msg("Terms of Service")))}</a></p>
+${NIGHTSHIFT_OFFICIAL_SERVICES ? `<p>${escapeHtml(m(msg("Use at your own risk. T3 Tools’ liability is limited.")))} <a href="${TERMS}">${escapeHtml(m(msg("Terms of Service")))}</a></p>` : `<p>${escapeHtml(NIGHTSHIFT_NO_WARRANTY)}</p>`}
 </div>
 </aside>
 <footer>
 <a href="${GUIDE}">
 <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 6Q8 3 2 5v14q6-2 10 1 4-3 10-1V5q-6-2-10 1v14"/></svg>
-${escapeHtml(m(msg("Custom frontend guide")))}
+${escapeHtml(m(msg("Custom frontend guide")))}${NIGHTSHIFT_OFFICIAL_SERVICES ? "" : ` ${escapeHtml(NIGHTSHIFT_UPSTREAM_DOCS_LABEL)}`}
 </a>
 <div class="actions">
 <button type="submit" form="cancel">${escapeHtml(m(msg("Cancel")))}</button>

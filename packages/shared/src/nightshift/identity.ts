@@ -12,6 +12,20 @@ export const NIGHTSHIFT_ABOUT_BUILD_TITLE = "About this build";
 export const NIGHTSHIFT_UPSTREAM_ATTRIBUTION = "Based on T3 Code (MIT) at commit 50631219";
 export const NIGHTSHIFT_UPSTREAM_REPOSITORY = "https://github.com/pingdotgg/t3code";
 
+/** T3's hosted app, store apps, downloads, releases and analytics do not exist for this build. */
+export const NIGHTSHIFT_OFFICIAL_SERVICES: boolean = false;
+export const NIGHTSHIFT_ANALYTICS_STATEMENT =
+  "Nightshift sends no product analytics. Coding agents you connect have their own policies.";
+export const NIGHTSHIFT_ANALYTICS_DISABLED_REASON = "Analytics are disabled in this build";
+export const NIGHTSHIFT_NOT_AVAILABLE = "Not available in this build.";
+export const NIGHTSHIFT_NO_WARRANTY =
+  "Use at your own risk. Nightshift is provided as is, without warranty (MIT License).";
+export const NIGHTSHIFT_UPSTREAM_DOCS_LABEL = "(T3 Code docs)";
+export const NIGHTSHIFT_NO_RELEASES =
+  "Nightshift has no releases to download. Rebuild it from its checkout with Nightshift.cmd --rebuild.";
+// Run from the Nightshift checkout; the npm `t3` package is the official T3 Code CLI.
+export const NIGHTSHIFT_TRIAGE_COMMAND = "node apps/server/src/bin.ts triage";
+
 export const NIGHTSHIFT_THEME_ID = "nightshift";
 
 export const NIGHTSHIFT_HOME_DIR_NAME = ".nightshift";

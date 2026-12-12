@@ -14,6 +14,7 @@ import { useFormattingLocale } from "../../i18n/I18nProvider";
 import type { MessageResolver } from "../../i18n/messages";
 
 import { DESKTOP_DOWNLOAD_URL } from "~/branding";
+import { NIGHTSHIFT_OFFICIAL_SERVICES } from "@t3tools/shared/nightshift/identity";
 import { useLocalStorage } from "~/hooks/useLocalStorage";
 import { isHostedStaticApp } from "~/hostedPairing";
 import { useEnvironments } from "~/state/environments";
@@ -203,9 +204,11 @@ function HostedPromptLinkLanding({
             <T>Continue here</T>
           </Button>
         ) : null}
-        <Button variant="ghost" render={<a href={DESKTOP_DOWNLOAD_URL} />}>
-          <T>Get T3 Code</T>
-        </Button>
+        {NIGHTSHIFT_OFFICIAL_SERVICES ? (
+          <Button variant="ghost" render={<a href={DESKTOP_DOWNLOAD_URL} />}>
+            <T>Get T3 Code</T>
+          </Button>
+        ) : null}
       </div>
       <label className="mt-4 flex items-center gap-2 text-sm text-muted-foreground">
         <Checkbox checked={remember} onCheckedChange={(checked) => setRemember(checked === true)} />

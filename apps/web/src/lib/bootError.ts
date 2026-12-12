@@ -1,6 +1,10 @@
 import type { DesktopBridge, DesktopUpdateState } from "@t3tools/contracts";
+import {
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+  NIGHTSHIFT_TRIAGE_COMMAND,
+} from "@t3tools/shared/nightshift/identity";
 
-const FALLBACK_TRIAGE_COMMAND = "npx t3 triage";
+const FALLBACK_TRIAGE_COMMAND = NIGHTSHIFT_TRIAGE_COMMAND;
 const DOWNLOAD_URL = "https://t3.codes/download";
 const ISSUE_URL = "https://github.com/pingdotgg/t3code/issues/new";
 const LAST_FAILURE_KEY = "t3code:boot-failed-at";
@@ -362,7 +366,7 @@ export function showBootError(error: unknown) {
 
   const more = element("details", { open: isRepeatFailure(Date.now()) }, [
     element("summary", { textContent: "More options if it keeps failing" }),
-    ...(bridge
+    ...(bridge && NIGHTSHIFT_OFFICIAL_SERVICES
       ? [
           link(
             nightly ? `${DOWNLOAD_URL}?channel=nightly` : DOWNLOAD_URL,
@@ -386,7 +390,8 @@ export function showBootError(error: unknown) {
       }),
       element("div", { id: "boot-error-report" }, [
         copyDetails,
-        link(issue.href, "File a bug report on GitHub"),
+        // Upstream's tracker is for the official T3 Code.
+        ...(NIGHTSHIFT_OFFICIAL_SERVICES ? [link(issue.href, "File a bug report on GitHub")] : []),
       ]),
     ]),
   ]);

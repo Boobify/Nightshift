@@ -1,6 +1,7 @@
-// Nightshift ships its own icon in place of the T3 Code app icon GitHub shows.
-import appIconUrl from "../../../../assets/nightshift/icon-180.png";
+import { AppWindowIcon } from "lucide-react";
 
+// The surfaces name T3's real GitHub App ("T3 Code for GitHub"), so they show a generic app glyph:
+// neither T3's icon nor Nightshift's.
 export function T3AppIcon(props: { readonly className?: string }) {
-  return <img src={appIconUrl} alt="" className={props.className} />;
+  return <AppWindowIcon aria-hidden className={props.className} />;
 }

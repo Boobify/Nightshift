@@ -1,3 +1,7 @@
+import {
+  NIGHTSHIFT_NO_RELEASES,
+  NIGHTSHIFT_OFFICIAL_SERVICES,
+} from "@t3tools/shared/nightshift/identity";
 import type { DesktopUpdateState } from "@t3tools/contracts";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -81,6 +85,10 @@ const actionLink = (action: StartupRecoveryAction, label: string, primary = fals
   `<a class="button${primary ? " primary" : ""}" href="${ACTION_ORIGIN}/${action}">${escapeHtml(label)}</a>`;
 
 function describeOffer(offer: StartupRecoveryOffer): { text: string; action: string } {
+  // Upstream's releases are the official T3 Code builds.
+  if (!NIGHTSHIFT_OFFICIAL_SERVICES && (offer._tag === "Reinstall" || offer._tag === "Releases")) {
+    return { text: NIGHTSHIFT_NO_RELEASES, action: "" };
+  }
   switch (offer._tag) {
     case "Checking":
       return { text: m(msg("Checking for a newer version…")), action: "" };
