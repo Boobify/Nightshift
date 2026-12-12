@@ -42,19 +42,21 @@ import { activeScene, readRules, staleRevision } from "./nightshiftRecords.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 
-export const BRIEF_FILE = "After-Hours-Full-Revamp.md";
+const BRIEF_FILE = "After-Hours-Full-Revamp.md";
 const DESIGN_INDEX = "design/index.json";
 const MAX_DESIGN_BYTES = 512 * 1024;
 const MAX_LATEST = 400;
 const MAX_BASELINES = 5;
+// Entry variant, then intro variant, such as `garage+without-intro`.
+const FIRST_SESSION_VARIANT = /^(immediate-play|play-screen|garage)\+(with-intro|without-intro)$/;
 
 const values = <A>(reads: ReadonlyArray<Read<A>>) =>
   reads.flatMap((read) => (read.value ? [read.value] : []));
 
-export const readDesignReferences = (store: Store, root: string) =>
+const readDesignReferences = (store: Store, root: string) =>
   store.readJson(root, DESIGN_INDEX, Schema.Array(NightshiftDesignReference));
 
-export const readInvalidations = Effect.fn("NightshiftChecks.readInvalidations")(function* (
+const readInvalidations = Effect.fn("NightshiftChecks.readInvalidations")(function* (
   store: Store,
   root: string,
 ) {
@@ -67,7 +69,7 @@ export const readInvalidations = Effect.fn("NightshiftChecks.readInvalidations")
   };
 });
 
-export const readBaselines = Effect.fn("NightshiftChecks.readBaselines")(function* (
+const readBaselines = Effect.fn("NightshiftChecks.readBaselines")(function* (
   store: Store,
   root: string,
 ) {
@@ -142,7 +144,7 @@ type Observation = NightshiftObservation | NightshiftUserObservation;
  * rule's target. Agents may not claim a person's recording; a person's manual pass needs evidence
  * or an explicit acknowledgement that there is none.
  */
-export function observationProblem(
+function observationProblem(
   observation: Observation,
   rule: NightshiftCheckRule | undefined,
   scene: NightshiftScene,
@@ -165,6 +167,12 @@ export function observationProblem(
     !scene.objects.some((object) => object.id === observation.subjectId)
   ) {
     return `subjectId "${observation.subjectId}" is not an object in the current scene.`;
+  }
+  if (
+    rule.kind === "first-session-milestone" &&
+    !FIRST_SESSION_VARIANT.test(observation.variant ?? "")
+  ) {
+    return "A first-session result needs its variant: <entry>+<intro>, with entry immediate-play, play-screen or garage, and intro with-intro or without-intro.";
   }
   if (observation.state === "pass" && observation.estimateKind === "straight-line-lower-bound") {
     return "A straight-line lower bound cannot prove a pass: it only shows the fastest the route could be.";

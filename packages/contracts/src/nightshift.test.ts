@@ -3,6 +3,7 @@ import * as Schema from "effect/Schema";
 
 import {
   NightshiftCheckRun,
+  NightshiftCheckTarget,
   NightshiftFixtureImport,
   NightshiftProjectState,
 } from "./nightshift.ts";
@@ -87,5 +88,25 @@ describe("NightshiftProjectState", () => {
       capabilities: [],
       liveVerified: false,
     });
+    if (!state.enabled) throw new Error("expected enabled");
+    expect([
+      state.latestByCheck,
+      state.designReferences,
+      state.invalidations,
+      state.baselines,
+      state.briefAvailable,
+    ]).toEqual([[], [], [], [], false]);
+  });
+});
+
+describe("NightshiftCheckTarget", () => {
+  const decodeTarget = Schema.decodeUnknownSync(NightshiftCheckTarget);
+  it("needs an upper bound for a between target", () => {
+    expect(decodeTarget({ op: "between", value: 60, max: 90 })).toEqual({
+      op: "between",
+      value: 60,
+      max: 90,
+    });
+    expect(() => decodeTarget({ op: "between", value: 60 })).toThrow();
   });
 });

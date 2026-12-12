@@ -26,7 +26,7 @@ function verdictOf(before?: NightshiftCheckRun, after?: NightshiftCheckRun): Ver
 }
 
 /** Results compare only when recorded on the same device and network, emulated or not. */
-export const sameEnvironment = (
+const sameEnvironment = (
   a: Pick<NightshiftCheckRun, "environmentDetail">,
   b: Pick<NightshiftCheckRun, "environmentDetail">,
 ) =>

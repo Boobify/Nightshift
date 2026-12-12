@@ -92,6 +92,31 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
           ["invalid-input", 'subjectId "nowhere" is not an object in the current scene.'],
         ]);
 
+        // A first-session timing names how the player entered and whether there was an intro.
+        yield* execute({
+          type: "addRule",
+          projectId,
+          id: "first-session-30s",
+          kind: "first-session-milestone",
+          title: "First win",
+          params: { milestoneSeconds: 30 },
+        });
+        const timing = {
+          ruleId: "first-session-30s",
+          state: "fail" as const,
+          method: "measured" as const,
+          value: 41,
+          units: "s",
+          environment: "Fresh join, Studio",
+          summary: "First grille opened at 41 s.",
+        };
+        expect((yield* record(timing)).detail).toMatch(/^A first-session result needs its variant/);
+        yield* execute({
+          type: "recordObservation",
+          projectId,
+          observation: { ...timing, variant: "garage+without-intro" },
+        });
+
         yield* minuteLater;
         const acknowledged = enabled(
           yield* execute({
