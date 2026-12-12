@@ -1,0 +1,241 @@
+import type { NightshiftEvidenceBasis, NightshiftSceneObject } from "@t3tools/contracts";
+import { fastestRoute } from "@t3tools/shared/nightshift/route";
+import { msg, T, useGT, useMessages, Var } from "gt-react";
+import { useId, useState, type ReactNode } from "react";
+
+import { Button } from "../ui/button";
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "../ui/empty";
+import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../ui/select";
+import { ChecksList } from "./ChecksList";
+import type { NightshiftTabProps } from "./NightshiftPanel";
+import { useNightshiftPanelStore, useNightshiftView } from "./nightshiftPanelStore";
+import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
+import { ScenePlan } from "./ScenePlan";
+import { changeGhosts, routeLegs } from "./scenePlan.logic";
+import { checkRows } from "./today.logic";
+
+const BASIS_LABELS = {
+  "design-goal": msg("Design goal"),
+  "user-report": msg("User report"),
+  observed: msg({ context: "evidence basis" })`Observed`,
+  proposed: msg({ context: "evidence basis" })`Proposed`,
+  verified: msg({ context: "evidence basis" })`Verified`,
+} satisfies Record<NightshiftEvidenceBasis, unknown>;
+
+const ALL_LEVELS = "all";
+
+function Field(props: { readonly label: ReactNode; readonly children: ReactNode }) {
+  return (
+    <>
+      <dt className="text-muted-foreground">{props.label}</dt>
+      <dd className="min-w-0 wrap-anywhere text-foreground">{props.children}</dd>
+    </>
+  );
+}
+
+export function MapView(props: NightshiftTabProps) {
+  const gt = useGT();
+  const messages = useMessages();
+  const baseId = useId();
+  const { state, threadRef } = props;
+  const { selectedObjectId } = useNightshiftView(threadRef);
+  const [level, setLevel] = useState(ALL_LEVELS);
+  const scene = state.scene;
+
+  if (scene === null) {
+    return (
+      <Empty size="compact">
+        <EmptyHeader>
+          <EmptyTitle>
+            <T>No scene to map yet</T>
+          </EmptyTitle>
+        </EmptyHeader>
+        <EmptyContent>
+          <EmptyDescription>
+            <T>Load the sample from Today to see a scene here.</T>
+          </EmptyDescription>
+          <Button size="sm" variant="outline" onClick={() => props.openTab("today")}>
+            <T>Go to Today</T>
+          </Button>
+        </EmptyContent>
+      </Empty>
+    );
+  }
+
+  const levels = [
+    ...new Set(scene.objects.flatMap((o) => (o.elevation === null ? [] : [o.elevation]))),
+  ].toSorted((a, b) => a - b);
+  const shown =
+    level === ALL_LEVELS
+      ? scene
+      : { ...scene, objects: scene.objects.filter((o) => String(o.elevation) === level) };
+  const selected = scene.objects.find((o) => o.id === selectedObjectId) ?? null;
+
+  // The route is recomputed from the current geometry every render, never read from a stored run.
+  const jewel =
+    selected?.role === "jewel" ? selected : scene.objects.find((o) => o.role === "jewel");
+  const spawn = scene.objects.find((o) => o.role === "spawn");
+  const path = jewel && spawn ? fastestRoute(scene, spawn.id, jewel.id)?.path : undefined;
+  const route = jewel && path ? routeLegs(scene, path, jewel.pickupSeconds ?? 0) : null;
+  const ghosts = changeGhosts(state.changes, scene);
+  const select = (id: string) =>
+    useNightshiftPanelStore.getState().setView(threadRef, { selectedObjectId: id });
+
+  return (
+    <div className="flex min-w-0 flex-col gap-4 p-3">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
+        <Select
+          value={level}
+          disabled={levels.length === 0}
+          onValueChange={(value) => setLevel(value ?? ALL_LEVELS)}
+        >
+          <SelectTrigger
+            size="sm"
+            className="w-40"
+            aria-label={gt`Elevation slice`}
+            aria-describedby={levels.length === 0 ? `${baseId}-levels` : undefined}
+          >
+            <SelectValue>
+              {level === ALL_LEVELS ? gt`All heights` : gt`At ${{ level }} studs`}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectPopup>
+            <SelectItem value={ALL_LEVELS}>{gt`All heights`}</SelectItem>
+            {levels.map((value) => (
+              <SelectItem key={value} value={String(value)}>
+                {gt`At ${{ level: value }} studs`}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+        {levels.length === 0 ? (
+          <p id={`${baseId}-levels`} className="text-xs text-muted-foreground">
+            <T>No elevation captured for this scene</T>
+          </p>
+        ) : null}
+      </div>
+
+      <ScenePlan
+        key={scene.id}
+        scene={shown}
+        route={route}
+        ghosts={ghosts}
+        selectedId={selectedObjectId}
+        onSelect={select}
+      />
+
+      {route && jewel ? (
+        <p className="text-xs text-foreground">
+          <T>
+            Estimated route (simulated) to <Var>{jewel.name}</Var>:{" "}
+            <Var>{route.legs.map((leg) => `${leg.seconds.toFixed(1)} s`).join(" + ")}</Var>, then{" "}
+            <Var>{route.pickupSeconds.toFixed(1)}</Var> s to pick it up, about{" "}
+            <Var>{route.totalSeconds.toFixed(1)}</Var> s in all. Recomputed from the current
+            geometry; not a recorded run.
+          </T>
+        </p>
+      ) : jewel ? (
+        <p className="text-xs text-muted-foreground">
+          <T>
+            No walkable route from a spawn point to <Var>{jewel.name}</Var>.
+          </T>
+        </p>
+      ) : null}
+
+      {scene.gaps.length > 0 ? (
+        <section className="flex min-w-0 flex-col gap-1">
+          <h3 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+            <T>Geometry gaps</T>
+          </h3>
+          <ul className="list-disc ps-4 text-xs text-foreground">
+            {scene.gaps.map((gap) => (
+              <li key={gap}>{gap}</li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      <PlanLegend scene={shown} hasRoute={route !== null} ghosts={ghosts} />
+
+      {selected ? (
+        <ObjectDetails
+          object={selected}
+          rows={checkRows({
+            rules: state.rules,
+            runs: state.runs,
+            sceneId: scene.id,
+            sceneRevision: state.sceneRevision,
+          }).filter((row) => row.run.subjectId === selected.id)}
+          baseId={baseId}
+          roleLabel={messages(ROLE_LABELS[selected.role])}
+          basisLabel={messages(BASIS_LABELS[selected.basis])}
+        />
+      ) : (
+        <p className="text-sm text-muted-foreground">
+          <T>Select an object on the map to see its details.</T>
+        </p>
+      )}
+    </div>
+  );
+}
+
+function ObjectDetails(props: {
+  readonly object: NightshiftSceneObject;
+  readonly rows: ReturnType<typeof checkRows>;
+  readonly baseId: string;
+  readonly roleLabel: string;
+  readonly basisLabel: string;
+}) {
+  const { object } = props;
+  return (
+    <section className="flex min-w-0 flex-col gap-3" aria-labelledby={`${props.baseId}-name`}>
+      <h3 id={`${props.baseId}-name`} className="text-sm font-medium text-foreground">
+        {object.name}
+      </h3>
+      <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <Field label={<T>Role</T>}>{props.roleLabel}</Field>
+        <Field label={<T>ID</T>}>
+          <code>{object.id}</code>
+        </Field>
+        <Field label={<T>Position</T>}>
+          <T>
+            <Var>{object.position[0]}</Var>, <Var>{object.position[1]}</Var> studs
+          </T>
+        </Field>
+        <Field label={<T>Elevation</T>}>
+          {object.elevation === null ? (
+            <T>Not captured</T>
+          ) : (
+            <T>
+              <Var>{object.elevation}</Var> studs
+            </T>
+          )}
+        </Field>
+        <Field label={<T>Studio path</T>}>
+          {object.instancePath ? <code>{object.instancePath}</code> : <T>Not linked</T>}
+        </Field>
+        <Field label={<T>Evidence basis</T>}>{props.basisLabel}</Field>
+      </dl>
+      <div className="flex flex-col items-start gap-1">
+        <Button size="sm" variant="outline" disabled aria-describedby={`${props.baseId}-studio`}>
+          <T>Select in Studio</T>
+        </Button>
+        <p id={`${props.baseId}-studio`} className="text-xs text-muted-foreground">
+          <T>No Studio session is bound to this project</T>
+        </p>
+      </div>
+      <div className="flex flex-col gap-1">
+        <h4 className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
+          <T>Checks about this object</T>
+        </h4>
+        {props.rows.length > 0 ? (
+          <ChecksList rows={props.rows} />
+        ) : (
+          <p className="text-xs text-muted-foreground">
+            <T>No check is about this object.</T>
+          </p>
+        )}
+      </div>
+    </section>
+  );
+}

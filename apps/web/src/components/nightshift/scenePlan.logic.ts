@@ -1,0 +1,167 @@
+import type {
+  NightshiftChangeRecord,
+  NightshiftScene,
+  NightshiftSceneObject,
+} from "@t3tools/contracts";
+
+type Point = readonly [number, number];
+
+/** The plan's SVG viewBox. World x runs right and world z runs down, at one scale for both. */
+export const VIEWPORT = { width: 400, height: 300 } as const;
+
+export interface PlanBounds {
+  readonly minX: number;
+  readonly minZ: number;
+  readonly maxX: number;
+  readonly maxZ: number;
+}
+
+/** The plan's center in studs and its zoom in view units per stud. */
+export interface PlanView {
+  readonly cx: number;
+  readonly cz: number;
+  readonly scale: number;
+}
+
+export function planBounds(
+  objects: ReadonlyArray<Pick<NightshiftSceneObject, "position" | "size">>,
+  extra: ReadonlyArray<Point> = [],
+): PlanBounds {
+  const points = [
+    ...objects.flatMap(({ position: [x, z], size }): Point[] =>
+      size
+        ? [
+            [x, z],
+            [x + size[0], z + size[1]],
+          ]
+        : [[x, z]],
+    ),
+    ...extra,
+  ];
+  if (points.length === 0) return { minX: -10, minZ: -10, maxX: 10, maxZ: 10 };
+  const xs = points.map(([x]) => x);
+  const zs = points.map(([, z]) => z);
+  const [minX, maxX, minZ, maxZ] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...zs),
+    Math.max(...zs),
+  ];
+  const pad = Math.max(Math.max(maxX - minX, maxZ - minZ) * 0.1, 10);
+  return { minX: minX - pad, minZ: minZ - pad, maxX: maxX + pad, maxZ: maxZ + pad };
+}
+
+export function fitView(bounds: PlanBounds): PlanView {
+  return {
+    cx: (bounds.minX + bounds.maxX) / 2,
+    cz: (bounds.minZ + bounds.maxZ) / 2,
+    scale: Math.min(
+      VIEWPORT.width / (bounds.maxX - bounds.minX),
+      VIEWPORT.height / (bounds.maxZ - bounds.minZ),
+    ),
+  };
+}
+
+export const worldToView = (view: PlanView, [x, z]: Point): Point => [
+  (x - view.cx) * view.scale + VIEWPORT.width / 2,
+  (z - view.cz) * view.scale + VIEWPORT.height / 2,
+];
+
+export const viewToWorld = (view: PlanView, [vx, vy]: Point): Point => [
+  (vx - VIEWPORT.width / 2) / view.scale + view.cx,
+  (vy - VIEWPORT.height / 2) / view.scale + view.cz,
+];
+
+/** Keeps zoom between a quarter of the fitted scale and 40 times it. */
+export const clampScale = (scale: number, fitScale: number) =>
+  Math.min(Math.max(scale, fitScale / 4), fitScale * 40);
+
+export const centerOn = (view: PlanView, [x, z]: Point, scale = view.scale): PlanView => ({
+  cx: x,
+  cz: z,
+  scale,
+});
+
+export const panBy = (view: PlanView, dx: number, dy: number): PlanView => ({
+  ...view,
+  cx: view.cx - dx / view.scale,
+  cz: view.cz - dy / view.scale,
+});
+
+/** Zooms by `factor`, keeping the world point under `anchor` (view units) where it is. */
+export function zoomAt(view: PlanView, factor: number, anchor: Point, fitScale: number): PlanView {
+  const scale = clampScale(view.scale * factor, fitScale);
+  const [wx, wz] = viewToWorld(view, anchor);
+  return {
+    scale,
+    cx: wx - (anchor[0] - VIEWPORT.width / 2) / scale,
+    cz: wz - (anchor[1] - VIEWPORT.height / 2) / scale,
+  };
+}
+
+/** The longest 1, 2 or 5 × 10ⁿ studs that fits in `maxLength` view units. */
+export function scaleBar(scale: number, maxLength: number) {
+  const maxStuds = maxLength / scale;
+  const power = 10 ** Math.floor(Math.log10(maxStuds));
+  const studs = [5, 2, 1].map((step) => step * power).find((value) => value <= maxStuds) ?? power;
+  return { studs, length: studs * scale };
+}
+
+export function routeLegs(
+  scene: Pick<NightshiftScene, "objects" | "speed">,
+  path: ReadonlyArray<string>,
+  pickupSeconds: number,
+) {
+  const positions = new Map(scene.objects.map((o) => [o.id, o.position]));
+  const legs = path.slice(1).map((to, index) => {
+    const from = path[index]!;
+    const start = positions.get(from)!;
+    const end = positions.get(to)!;
+    return {
+      from,
+      to,
+      start,
+      end,
+      seconds: Math.hypot(end[0] - start[0], end[1] - start[1]) / scene.speed,
+    };
+  });
+  return {
+    legs,
+    pickupSeconds,
+    totalSeconds: legs.reduce((sum, leg) => sum + leg.seconds, 0) + pickupSeconds,
+  };
+}
+
+export interface ChangeGhost {
+  readonly kind: "proposed" | "applied";
+  readonly from: Point;
+  readonly to: Point;
+}
+
+/** Per object, where the newest proposed or applied change on this scene moves it. */
+export function changeGhosts(
+  changes: ReadonlyArray<NightshiftChangeRecord>,
+  scene: Pick<NightshiftScene, "id" | "objects">,
+) {
+  const at = (record: NightshiftChangeRecord) => record.appliedAt ?? record.change.createdAt;
+  const newestFirst = changes
+    .filter(
+      (record) =>
+        record.change.sceneId === scene.id &&
+        (record.status === "proposed" || record.status === "applied"),
+    )
+    .toSorted((a, b) => at(b).localeCompare(at(a)));
+  const ids = new Set(scene.objects.map((o) => o.id));
+  const ghosts = new Map<string, ChangeGhost>();
+  for (const record of newestFirst) {
+    for (const op of record.change.ops) {
+      if (!ids.has(op.objectId) || ghosts.has(op.objectId)) continue;
+      ghosts.set(op.objectId, {
+        kind: record.status === "applied" ? "applied" : "proposed",
+        from: op.from,
+        to: op.to,
+      });
+    }
+  }
+  return ghosts;
+}
