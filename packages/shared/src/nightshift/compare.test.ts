@@ -31,6 +31,16 @@ describe("compareRuns", () => {
     expect(unrelatedRegressions(rows, change)).toEqual([]);
   });
 
+  it("compares only within one environment: the name counts as much as the device", () => {
+    const [pickup] = runChecks(scene, rules, context) as [NightshiftCheckRun];
+    const studio = { ...pickup, environment: "Studio Play solo", value: 30 };
+    const phone = { ...pickup, environment: "Phone, 4G", value: 20 };
+    const [row] = compareRuns([studio], [phone]);
+    expect(row).toMatchObject({ comparable: false, verdict: "not-comparable" });
+    expect(row).not.toHaveProperty("delta");
+    expect(compareRuns([studio], [{ ...studio, value: 31 }])[0]?.delta).toBe(1);
+  });
+
   it("classifies regressions, additions and removals", () => {
     const [pickup, vent] = runChecks(scene, rules, context) as [
       NightshiftCheckRun,
