@@ -36,7 +36,9 @@ export const targetText = (target: NightshiftCheckTarget, units: string) =>
   ).trimEnd();
 
 /** The rule's target from its params, or none when the params leave it open. */
-export function ruleTarget(rule: NightshiftCheckRule): NightshiftCheckTarget | undefined {
+export function ruleTarget(
+  rule: Pick<NightshiftCheckRule, "kind" | "params">,
+): NightshiftCheckTarget | undefined {
   const { minimumSeconds, maximumSeconds, maxGapPercent, milestoneSeconds } = rule.params;
   switch (rule.kind) {
     case "earliest-pickup":

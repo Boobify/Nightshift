@@ -505,6 +505,8 @@ export const NightshiftInvalidation = Schema.Struct({
   reason: Text,
   at: IsoDateTime,
   by: Schema.Literals(["user", "agent", "scene-change"]),
+  // A scene change records the revision it produced; staleness by geometry follows revisions.
+  revision: Schema.optionalKey(Id),
 });
 export type NightshiftInvalidation = typeof NightshiftInvalidation.Type;
 
@@ -512,6 +514,9 @@ export const NightshiftBaseline = Schema.Struct({
   id: Id,
   name: Name,
   createdAt: IsoDateTime,
+  // The scene the runs belong to and its revision when the baseline was set.
+  sceneId: Schema.optionalKey(Id),
+  sceneRevision: Schema.optionalKey(Id),
   // Copies of the runs: runs never change, and the snapshot keeps only the newest.
   runs: Schema.Array(NightshiftCheckRun).check(Schema.isMaxLength(MAX_LATEST)),
 });

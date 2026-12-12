@@ -11,7 +11,14 @@ import { CHECK_KINDS, unobserved } from "./checks/kinds.ts";
 import { sceneRevision } from "./revision.ts";
 
 export { meetsTarget, ruleTarget, TARGET_MISSING, targetText } from "./checks/common.ts";
-export { CHECK_AREAS, CHECK_KINDS, ruleUnits, type NightshiftCheckArea } from "./checks/kinds.ts";
+export {
+  CHECK_AREAS,
+  CHECK_KINDS,
+  goalText,
+  paramsProblem,
+  ruleUnits,
+  type NightshiftCheckArea,
+} from "./checks/kinds.ts";
 
 export const AGENT_REPORTED = "Reported by an agent with Studio access";
 export const AGENT_CAPTURED = "Simulated on a scene an agent captured";
@@ -85,8 +92,10 @@ export interface NightshiftStaleness {
 }
 
 /**
- * A geometry-dependent run is stale at another revision, and any run is stale once something it
- * depends on was invalidated after it finished. The run itself never changes.
+ * Geometry follows the scene revision alone: a geometry-dependent run is stale exactly when it was
+ * measured at another revision, so restoring a layout makes its evidence current again. Scripts
+ * and tunables are time-based: a run is stale once one it depends on was invalidated after it
+ * finished. The run itself never changes.
  */
 export function effectiveState(
   run: NightshiftCheckRun,
@@ -99,7 +108,10 @@ export function effectiveState(
   if (dependsOn.includes("geometry") && run.sceneRevision !== currentRevision) return "stale";
   const finished = Date.parse(run.finishedAt);
   const invalidated = staleness?.invalidations.some(
-    (entry) => dependsOn.includes(entry.dependency) && Date.parse(entry.at) > finished,
+    (entry) =>
+      entry.dependency !== "geometry" &&
+      dependsOn.includes(entry.dependency) &&
+      Date.parse(entry.at) > finished,
   );
   return invalidated ? "stale" : run.state;
 }

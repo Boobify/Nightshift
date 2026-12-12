@@ -23,7 +23,7 @@ const brief = {
   importedAt: "2026-12-12T00:00:00Z",
   sections: designSections(BRIEF_HEADINGS),
 };
-const withBrief = afterHoursSuite({ kind: "brief", referenceId: brief.id });
+const withBrief = afterHoursSuite({ kind: "brief", reference: brief });
 const without = afterHoursSuite(null);
 const byId = (rules: ReadonlyArray<NightshiftCheckRule>) =>
   new Map(rules.map((rule) => [rule.id, rule]));
@@ -63,8 +63,23 @@ describe("afterHoursSuite", () => {
   });
 });
 
+describe("suite references", () => {
+  it("links only to sections the imported document has", () => {
+    const partial = {
+      ...brief,
+      sections: brief.sections.filter((s) => s.anchor !== "rebuild-the-physical-game"),
+    };
+    const rules = byId(afterHoursSuite({ kind: "brief", reference: partial }));
+    expect(rules.get("vent-continuity")?.designGoal).not.toHaveProperty("ref");
+    expect(rules.get("vent-continuity")?.designGoal.source).toBe("design-reference");
+    expect(rules.get("pair-escape")?.designGoal.ref).toBe(
+      `design:${brief.id}#four-places-worth-remembering`,
+    );
+  });
+});
+
 describe("mergeRules", () => {
-  const known = knownRules(brief.id);
+  const known = knownRules(brief);
 
   it("is idempotent and replaces only rules that still read as Nightshift wrote them", () => {
     const first = mergeRules(defaultRules(), without, { known, complete: true });

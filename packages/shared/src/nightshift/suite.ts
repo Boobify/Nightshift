@@ -32,7 +32,7 @@ export function findAfterHoursBrief(references: ReadonlyArray<NightshiftDesignRe
 
 /** Where targets come from: the imported brief, the sample, or nowhere yet. */
 type SuiteSource =
-  | { readonly kind: "brief"; readonly referenceId: string }
+  | { readonly kind: "brief"; readonly reference: NightshiftDesignReference }
   | { readonly kind: "sample" }
   | null;
 
@@ -184,7 +184,10 @@ function toRule(entry: Entry, source: SuiteSource): NightshiftCheckRule {
           ? { text: entry.goal, source: "sample" }
           : {
               text: entry.goal,
-              ref: designRef(source.referenceId, entry.anchor),
+              // Only a section the imported document has; never a dangling link.
+              ...(source.reference.sections.some((section) => section.anchor === entry.anchor)
+                ? { ref: designRef(source.reference.id, entry.anchor) }
+                : {}),
               source: "design-reference",
             },
     params: {
@@ -243,10 +246,10 @@ export function mergeRules(
 }
 
 /** Every rule as Nightshift itself writes it, for telling an unchanged rule from an edited one. */
-export const knownRules = (briefId: string | null) => [
+export const knownRules = (brief: NightshiftDesignReference | null) => [
   ...defaultRules(),
   ...defaultRules(25),
   ...afterHoursSuite(null),
   ...sampleRouteRules(),
-  ...(briefId === null ? [] : afterHoursSuite({ kind: "brief", referenceId: briefId })),
+  ...(brief === null ? [] : afterHoursSuite({ kind: "brief", reference: brief })),
 ];

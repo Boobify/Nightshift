@@ -58,7 +58,7 @@ describe("compareRuns", () => {
       environmentDetail: { ...phone.environmentDetail, emulator: true },
     };
     const [row] = compareRuns([phone], [{ ...emulated, value: 1 }]);
-    expect(row).toMatchObject({ comparable: false, verdict: "unchanged" });
+    expect(row).toMatchObject({ comparable: false, verdict: "not-comparable" });
     expect(row).not.toHaveProperty("delta");
     expect(compareRuns([phone], [{ ...phone, id: "p2" }])[0]?.comparable).toBe(true);
     const orders = compareRuns([{ ...run!, variant: "a->b" }], [{ ...run!, variant: "b->a" }]);

@@ -7,7 +7,7 @@ import type {
   NightshiftPerformanceMetric,
 } from "@t3tools/contracts";
 
-import { type KindInput, TARGET_MISSING } from "./common.ts";
+import { type KindInput, ruleTarget, TARGET_MISSING, targetText } from "./common.ts";
 import { earliestPickup } from "./earliestPickup.ts";
 import { pairEscape } from "./pairEscape.ts";
 import { routeAlternatives } from "./routeAlternatives.ts";
@@ -159,4 +159,76 @@ export function unobserved({ rule, target, base }: KindInput): NightshiftCheckRu
       ],
     },
   ];
+}
+
+const SECONDS = { max: 3600, label: "seconds" } as const;
+const PERCENT = { max: 100, label: "percent" } as const;
+/** The params each kind takes, and the range of the numeric ones. */
+const PARAM_RULES: Partial<
+  Record<
+    NightshiftCheckKind,
+    Partial<Record<keyof NightshiftCheckParams, typeof SECONDS | typeof PERCENT | "enum">>
+  >
+> = {
+  "earliest-pickup": { minimumSeconds: SECONDS },
+  "pair-escape": { minimumSeconds: SECONDS, maximumSeconds: SECONDS },
+  "route-alternatives": { maxGapPercent: PERCENT },
+  "first-session-milestone": { milestoneSeconds: SECONDS },
+  "mode-regression": { mode: "enum" },
+  performance: { metric: "enum" },
+};
+
+/** Why these params do not fit the kind, or null: only the kind's own keys, within range. */
+export function paramsProblem(kind: NightshiftCheckKind, params: NightshiftCheckParams) {
+  const allowed = PARAM_RULES[kind] ?? {};
+  for (const [key, value] of Object.entries(params) as Array<
+    [keyof NightshiftCheckParams, unknown]
+  >) {
+    const rule = allowed[key];
+    if (rule === undefined) return `A ${kind} rule does not take "${key}".`;
+    if (rule !== "enum" && typeof value === "number" && value > rule.max) {
+      return `"${key}" is at most ${rule.max} ${rule.label}.`;
+    }
+  }
+  if (
+    params.minimumSeconds !== undefined &&
+    params.maximumSeconds !== undefined &&
+    params.minimumSeconds > params.maximumSeconds
+  ) {
+    return "The lower bound is above the upper bound.";
+  }
+  return null;
+}
+
+const GOALS: Partial<
+  Record<NightshiftCheckKind, readonly [subject: string, units: string, open: string]>
+> = {
+  "earliest-pickup": [
+    "The earliest legal jewel pickup takes",
+    "seconds",
+    "Earliest legal jewel pickup: no target set yet",
+  ],
+  "pair-escape": [
+    "A clean expert two-jewel escape takes",
+    "seconds",
+    "Clean expert two-jewel escape: no target set yet",
+  ],
+  "route-alternatives": [
+    "The best route is faster than the next option by",
+    "percent",
+    "Gap between the best route and the next option: no target set yet",
+  ],
+  "first-session-milestone": [
+    "A new player reaches this milestone within",
+    "seconds",
+    "First-session milestones: no target set yet",
+  ],
+};
+
+/** The goal sentence of a targeted rule, written from its target, so the two always agree. */
+export function goalText(rule: Pick<NightshiftCheckRule, "kind" | "params">) {
+  const goal = GOALS[rule.kind];
+  if (!goal) return undefined;
+  const target = ruleTarget(rule);
+  return target ? `${goal[0]} ${targetText(target, goal[1])}` : goal[2];
 }

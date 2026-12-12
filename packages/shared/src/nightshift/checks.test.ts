@@ -130,6 +130,18 @@ describe("runChecks", () => {
     expect(effectiveState(modeRun, "other", { rules: [mode], invalidations: [] })).toBe("unknown");
   });
 
+  it("judges geometry by the scene revision alone, so restored evidence is current again", () => {
+    const [pickup] = runChecks(scene, rules, context);
+    const revision = sceneRevision(scene);
+    const moved = {
+      rules,
+      invalidations: [{ dependency: "geometry" as const, at: "2026-12-12T00:00:09Z" }],
+    };
+    // A later geometry record does not touch a run at the current revision.
+    expect(effectiveState(pickup!, revision, moved)).toBe("fail");
+    expect(effectiveState(pickup!, "other-revision", moved)).toBe("stale");
+  });
+
   it("records computed runs as the rule's and labels where their geometry came from", () => {
     const [pickup] = runChecks(scene, rules, context);
     expect(pickup?.recordedBy).toBe("rule");

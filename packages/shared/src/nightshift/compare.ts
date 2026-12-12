@@ -1,6 +1,6 @@
 import type { NightshiftCheckRun, NightshiftSceneChange } from "@t3tools/contracts";
 
-type Verdict = "improved" | "regressed" | "unchanged" | "added" | "removed";
+type Verdict = "improved" | "regressed" | "unchanged" | "added" | "removed" | "not-comparable";
 
 export interface NightshiftRunComparison {
   readonly ruleId: string;
@@ -63,7 +63,7 @@ export function compareRuns(
       ...(before ? { before } : {}),
       ...(after ? { after } : {}),
       ...(delta !== undefined ? { delta } : {}),
-      verdict: comparable ? verdictOf(before, after) : "unchanged",
+      verdict: comparable ? verdictOf(before, after) : "not-comparable",
     };
   });
 }
