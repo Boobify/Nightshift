@@ -225,6 +225,10 @@ export const stageImport = Effect.fn("NightshiftMedia.stageImport")(function* (
   if (Number(info.size) > MAX_IMPORT_BYTES) {
     return yield* fail("invalid-input", "That file is larger than 1 GiB.");
   }
+  // Checked again under the lock; this read only spares a copy that could never be recorded.
+  if ((yield* readIndexForWrite(store, root)).length >= MAX_MEDIA) {
+    return yield* fail("invalid-input", `The media library holds at most ${MAX_MEDIA} items.`);
+  }
   const id = yield* newId;
   const file = `${id}.${extension}`;
   const copied = yield* copyHashed(
@@ -370,7 +374,12 @@ export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
         Effect.flatMap((to) => fs.rename(from, to)),
         orStorage("The media file could not be moved to the trash, so it was kept."),
         Effect.tapError(() =>
-          store.writeJson(root, MEDIA_INDEX, items).pipe(Effect.ignore({ log: true })),
+          store
+            .writeJson(root, MEDIA_INDEX, items)
+            .pipe(
+              Effect.andThen(store.remove(root, `trash/media-${stamp}-${item.id}.json`)),
+              Effect.ignore({ log: true }),
+            ),
         ),
       );
       return null;

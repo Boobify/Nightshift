@@ -12,6 +12,8 @@ import * as Stream from "effect/Stream";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
+import { symlinksSupported } from "@t3tools/shared/testing/symlinks";
+
 import { enabled, layerTest, setup } from "./NightshiftService.testkit.ts";
 
 const sha256 = (bytes: Uint8Array) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
@@ -472,6 +474,8 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
         );
         expect(enabled(yield* snapshot()).media.map((m) => m.id)).toEqual([id]);
         expect(yield* fs.exists(file(`media/${id}.png`))).toBe(true);
+        // The trash holds no record for an item that was kept.
+        expect(yield* fs.readDirectory(file("trash"))).toEqual([]);
       }),
     );
 
@@ -492,26 +496,100 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
       }),
     );
 
-    it.effect("refuses a link that leads to a share before anything resolves it", () =>
+    // Skipped, and reported as skipped, where this account may not create links (Windows without
+    // Developer Mode or the privilege).
+    it.effect.skipIf(!symlinksSupported)(
+      "refuses a link that leads to a share before anything resolves it",
+      () =>
+        Effect.gen(function* () {
+          const { projectId, failure, fs, path, outside } = yield* started("link-to-share");
+          const link = path.join(outside, "clip.mp4");
+          yield* fs.symlink("//server/share/clip.mp4", link);
+          const refused = yield* failure({
+            type: "importMedia",
+            projectId,
+            sourcePath: link,
+            truth: "actual-gameplay",
+            kind: "clip",
+          });
+          expect(refused.detail).toBe(
+            "Give the full path of a file on this computer. Network and device paths are refused.",
+          );
+        }),
+    );
+
+    it.effect("refuses an import at the item cap before copying, leaving no file", () =>
       Effect.gen(function* () {
-        const { projectId, failure, fs, path, outside } = yield* started("link-to-share");
-        const link = path.join(outside, "clip.mp4");
-        // Creating links needs a privilege Windows often withholds; there is nothing to test then.
-        const made = yield* fs.symlink("//server/share/clip.mp4", link).pipe(
-          Effect.as(true),
-          Effect.orElseSucceed(() => false),
-        );
-        if (!made) return;
+        const { projectId, failure, put, fs, file } = yield* started("media-cap");
+        const full = Array.from({ length: 500 }, (_, i) => ({
+          id: `m-${i}`,
+          file: `m-${i}.png`,
+          name: `m-${i}.png`,
+          kind: "screenshot",
+          truth: "concept",
+          importedAt: "2026-12-12T00:00:00.000Z",
+          sizeBytes: 1,
+          sha256: "a".repeat(64),
+          markers: [],
+        }));
+        yield* fs.writeFileString(file("media-index.json"), JSON.stringify(full));
+        const source = yield* put("take.mp4", new Uint8Array(10));
         const refused = yield* failure({
           type: "importMedia",
           projectId,
-          sourcePath: link,
+          sourcePath: source,
           truth: "actual-gameplay",
           kind: "clip",
         });
-        expect(refused.detail).toBe(
-          "Give the full path of a file on this computer. Network and device paths are refused.",
-        );
+        expect(refused.detail).toBe("The media library holds at most 500 items.");
+        expect(yield* fs.exists(file("media"))).toBe(false);
+      }),
+    );
+
+    it.effect("keeps a recorded import's file when the state read after it fails", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        let indexWritten = false;
+        let failNextRealPath = false;
+        const flaky = FileSystem.FileSystem.of({
+          ...fs,
+          rename: (from, to) =>
+            fs.rename(from, to).pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  if (indexWritten && to.endsWith("media-index.json")) failNextRealPath = true;
+                }),
+              ),
+            ),
+          // Fails once, at the snapshot read that follows the recorded import.
+          realPath: (path) => {
+            if (!failNextRealPath) return fs.realPath(path);
+            failNextRealPath = false;
+            return Effect.fail(
+              PlatformError.systemError({
+                _tag: "Unknown",
+                module: "FileSystem",
+                method: "realPath",
+                pathOrDescriptor: path,
+              }),
+            );
+          },
+        });
+        const { projectId, service, put, file, readText } = yield* started("post-commit", flaky);
+        const source = yield* put("take.mp4", new Uint8Array(10).fill(1));
+        indexWritten = true;
+        const failed = yield* service
+          .execute({
+            type: "importMedia",
+            projectId,
+            sourcePath: source,
+            truth: "actual-gameplay",
+            kind: "clip",
+          })
+          .pipe(Effect.flip);
+        expect(failed.reason).toBe("storage");
+        const [item] = JSON.parse(yield* readText("media-index.json")) as Array<{ file: string }>;
+        expect(yield* fs.exists(file(`media/${item!.file}`))).toBe(true);
       }),
     );
   });

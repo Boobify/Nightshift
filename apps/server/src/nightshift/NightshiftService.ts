@@ -687,6 +687,8 @@ const make = Effect.gen(function* () {
         const root = yield* rootOf(command.projectId);
         yield* enabledProject(root);
         const staged = yield* stageImport(store, root, command, newId());
+        // Once the index holds the item its file stays, whatever fails after that.
+        let committed = false;
         const { state } = yield* withProject(command.projectId, (root) =>
           enabledProject(root).pipe(
             Effect.andThen(
@@ -694,8 +696,15 @@ const make = Effect.gen(function* () {
                 commitImport(store, root, command, staged, DateTime.formatIso(now)),
               ),
             ),
+            Effect.tap(() =>
+              Effect.sync(() => {
+                committed = true;
+              }),
+            ),
           ),
-        ).pipe(Effect.onError(() => discardStaged(store, root, staged)));
+        ).pipe(
+          Effect.onError(() => (committed ? Effect.void : discardStaged(store, root, staged))),
+        );
         return { state, mediaId: staged.id };
       }
       if (command.type === "exportHandoff") {
