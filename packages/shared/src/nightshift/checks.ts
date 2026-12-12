@@ -140,6 +140,9 @@ function straightLine(
   };
 }
 
+/** Rule ids were once prefixed `<sceneId>:`; scene ids hold no ':', so the rest is the rule's id. */
+export const canonicalRuleId = (id: string) => id.slice(id.indexOf(":") + 1);
+
 export function effectiveState(
   run: NightshiftCheckRun,
   currentRevision: string,

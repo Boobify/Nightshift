@@ -1,131 +1,20 @@
-import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
-import {
-  EventId,
-  ProjectId,
-  type NightshiftCommand,
-  type NightshiftProjectState,
-} from "@t3tools/contracts";
+import { ProjectId, ThreadId } from "@t3tools/contracts";
 import { effectiveState } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
-import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
-import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PlatformError from "effect/PlatformError";
 import * as Stream from "effect/Stream";
 import * as TestClock from "effect/testing/TestClock";
 
-import * as ServerConfig from "../config.ts";
-import * as RuntimeLayer from "../orchestration-v2/runtimeLayer.ts";
-import * as ProjectStore from "../orchestration-v2/ProjectStore.ts";
-import * as SqlitePersistence from "../persistence/Sqlite.ts";
-import * as ProjectEnrichmentService from "../project/ProjectEnrichmentService.ts";
-import * as ProjectFaviconResolver from "../project/ProjectFaviconResolver.ts";
-import * as RepositoryIdentityResolver from "../project/RepositoryIdentityResolver.ts";
-import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
-import * as ServerSettings from "../serverSettings.ts";
-import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
-import * as NightshiftService from "./NightshiftService.ts";
-import * as NightshiftStudio from "./NightshiftStudio.ts";
+import { enabled, layerTest, setup, startService } from "./NightshiftService.testkit.ts";
 
-const PICKUP_RULE = "zoo-sample:earliest-pickup";
+const PICKUP_RULE = "earliest-pickup";
 const CHANGE_ID = "zoo-sample.proposed-move";
-
-const layerTest = RuntimeLayer.layerProjectService.pipe(
-  Layer.provide(
-    ProjectEnrichmentService.layer.pipe(
-      Layer.provide(RepositoryIdentityResolver.layer),
-      Layer.provide(ProjectFaviconResolver.layer.pipe(Layer.provide(T3ProjectFileLoader.layer))),
-    ),
-  ),
-  Layer.provideMerge(ProjectStore.layer),
-  Layer.provideMerge(WorkspacePaths.layer),
-  Layer.provideMerge(ServerSettings.layerTest()),
-  Layer.provideMerge(SqlitePersistence.layerMemory),
-  Layer.provideMerge(
-    ServerConfig.ServerConfig.layerTest(process.cwd(), { prefix: "t3-nightshift-test-" }),
-  ),
-  Layer.provideMerge(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer)),
-);
-
-const registerProject = Effect.fn("NightshiftServiceTest.registerProject")(function* (
-  projectId: ProjectId,
-  workspaceRoot: string,
-) {
-  const at = "2026-12-12T00:00:00.000Z";
-  yield* (yield* ProjectStore.ProjectStoreV2).apply({
-    aggregateKind: "project",
-    aggregateId: projectId,
-    sequence: 1,
-    occurredAt: at,
-    eventId: EventId.make(`project:${projectId}`),
-    commandId: null,
-    causationEventId: null,
-    correlationId: null,
-    metadata: {},
-    type: "project.created",
-    payload: {
-      projectId,
-      title: "Heist",
-      workspaceRoot,
-      defaultModelSelection: null,
-      scripts: [],
-      createdAt: at,
-      updatedAt: at,
-    },
-  });
-});
-
-// A fresh instance each call, as a server restart builds one.
-const startService = Layer.build(
-  NightshiftService.layer.pipe(
-    Layer.provide(
-      Layer.effect(
-        NightshiftStudio.NightshiftStudio,
-        NightshiftStudio.make({ launcherPath: null }),
-      ),
-    ),
-  ),
-).pipe(Effect.map((context) => Context.get(context, NightshiftService.NightshiftService)));
-
-const enabled = (state: NightshiftProjectState) => {
-  if (!state.enabled) throw new Error("Expected Nightshift to be enabled");
-  return state;
-};
-
-// A temp workspace registered as a real project, with a service over it.
-const setup = Effect.fn("NightshiftServiceTest.setup")(function* (
-  name: string,
-  fileSystem?: FileSystem.FileSystem,
-) {
-  const fs = yield* FileSystem.FileSystem;
-  const path = yield* Path.Path;
-  const root = yield* fs.makeTempDirectoryScoped({ prefix: "t3code-nightshift-" });
-  const projectId = ProjectId.make(`project-${name}`);
-  yield* registerProject(projectId, root);
-  const service = yield* fileSystem
-    ? startService.pipe(Effect.provideService(FileSystem.FileSystem, fileSystem))
-    : startService;
-  const file = (relative: string) => path.join(root, ".nightshift", relative);
-  return {
-    root,
-    projectId,
-    service,
-    file,
-    readText: (relative: string) => fs.readFileString(file(relative)),
-    execute: (command: NightshiftCommand) =>
-      service.execute(command).pipe(Effect.map((result) => result.state)),
-    failure: (command: NightshiftCommand) => service.execute(command).pipe(Effect.flip),
-    snapshot: (from = service) =>
-      from.subscribe(projectId).pipe(Stream.runHead, Effect.map(Option.getOrThrow)),
-  };
-});
 
 it.layer(layerTest)("NightshiftService", (it) => {
   describe("the fixture loop on disk", () => {
@@ -177,8 +66,8 @@ it.layer(layerTest)("NightshiftService", (it) => {
             .map((run) => [run.ruleId, run.state]),
         ).toEqual(
           expect.arrayContaining([
-            ["zoo-sample:vent-continuity", "unknown"],
-            ["zoo-sample:guard-sightline", "unknown"],
+            ["vent-continuity", "unknown"],
+            ["guard-sightline", "unknown"],
           ]),
         );
         const originalScene = yield* fs.readFileString(file("scenes/zoo-sample.json"));
@@ -418,7 +307,9 @@ it.layer(layerTest)("NightshiftService", (it) => {
                 )
               : fs.rename(from, to),
         });
-        const { projectId, readText, execute, failure } = yield* setup("rollback", flaky);
+        const { projectId, readText, execute, failure } = yield* setup("rollback", {
+          fileSystem: flaky,
+        });
         yield* execute({ type: "enable", projectId, name: "Heist" });
         const loaded = enabled(yield* execute({ type: "loadSample", projectId }));
         const sceneBefore = yield* readText("scenes/zoo-sample.json");
@@ -434,6 +325,143 @@ it.layer(layerTest)("NightshiftService", (it) => {
         expect(error.reason).toBe("storage");
         expect(yield* readText("scenes/zoo-sample.json")).toBe(sceneBefore);
         expect(yield* readText(`changes/${CHANGE_ID}.json`)).toBe(recordBefore);
+      }),
+    );
+  });
+
+  describe("records beyond the fixture loop", () => {
+    it.effect("reads rules and runs recorded under scene-prefixed ids as the same rules", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { projectId, file, readText, execute, snapshot } = yield* setup("migrate");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const loaded = enabled(yield* execute({ type: "loadSample", projectId }));
+        const prefixed = (id: string) => `zoo-sample:${id}`;
+        const rules = JSON.parse(yield* readText("rules.json"));
+        yield* fs.writeFileString(
+          file("rules.json"),
+          JSON.stringify(rules.map((rule: { id: string }) => ({ ...rule, id: prefixed(rule.id) }))),
+        );
+        const pickup = loaded.runs.find((run) => run.ruleId === PICKUP_RULE)!;
+        const oldRun = JSON.stringify({ ...pickup, ruleId: prefixed(PICKUP_RULE) });
+        yield* fs.writeFileString(file(`runs/${pickup.id}.json`), oldRun);
+
+        const migrated = enabled(yield* snapshot());
+        expect(migrated.rules.map((rule) => rule.id)).toEqual([
+          "earliest-pickup",
+          "vent-continuity",
+          "guard-sightline",
+        ]);
+        expect(migrated.runs.find((run) => run.id === pickup.id)?.ruleId).toBe(PICKUP_RULE);
+        expect(migrated.recommendations[0]?.key).toBe(`check:${PICKUP_RULE}:east`);
+        // Old runs stay as written; new ones use the plain id.
+        expect(yield* readText(`runs/${pickup.id}.json`)).toBe(oldRun);
+        const rerun = enabled(yield* execute({ type: "runChecks", projectId }));
+        expect(new Set(rerun.runs.map((run) => run.ruleId))).toEqual(
+          new Set(["earliest-pickup", "vent-continuity", "guard-sightline"]),
+        );
+      }),
+    );
+
+    it.effect("imports a fixture, refuses malformed text unchanged, and exports the project", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const { root, projectId, file, execute, failure } = yield* setup("import");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+
+        const refused = yield* failure({ type: "importScene", projectId, json: "{" });
+        expect(refused).toMatchObject({
+          reason: "invalid-import",
+          detail: "The text is not valid JSON.",
+        });
+        expect(yield* fs.exists(file("scenes"))).toBe(false);
+
+        const imported = enabled(
+          yield* execute({
+            type: "importScene",
+            projectId,
+            json: JSON.stringify(ZOO_SAMPLE_FIXTURE),
+          }),
+        );
+        expect(imported.scene).toMatchObject({
+          id: "imported",
+          source: "manual-import",
+          sample: true,
+        });
+        expect(imported.runs.every((run) => run.sceneRevision === imported.sceneRevision)).toBe(
+          true,
+        );
+        expect(imported.runs.length).toBeGreaterThan(0);
+
+        const result = yield* (yield* startService).execute({ type: "exportProject", projectId });
+        expect(result.exportPath).toMatch(/^\.nightshift\/exports\/\w+\/nightshift-export\.json$/);
+        const exported = JSON.parse(yield* fs.readFileString(path.join(root, result.exportPath!)));
+        expect(Object.keys(exported).sort()).toEqual(
+          ["changes", "config", "exportedAt", "rules", "runs", "scene", "schemaVersion"].sort(),
+        );
+        expect(exported.scene.id).toBe("imported");
+        expect(exported.runs).toHaveLength(imported.runs.length);
+      }),
+    );
+
+    it.effect("lends Studio writes to one thread at a time, for 30 minutes", () =>
+      Effect.gen(function* () {
+        const { projectId, service, execute } = yield* setup("lease");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const alpha = ThreadId.make("thread-alpha");
+        const beta = ThreadId.make("thread-beta");
+        const held = enabled(
+          (yield* service.execute(
+            { type: "studioLease", projectId, action: "acquire", threadId: alpha },
+            { threadTitle: "Alpha" },
+          )).state,
+        );
+        expect(held.lease).toMatchObject({ threadId: alpha, threadTitle: "Alpha" });
+
+        const conflict = yield* service
+          .submit(
+            projectId,
+            { kind: "lease", action: "acquire" },
+            { threadId: beta, threadTitle: "Beta" },
+          )
+          .pipe(Effect.flip);
+        expect(conflict.reason).toBe("lease-held");
+        expect(conflict.detail).toContain('"Alpha" (thread thread-alpha)');
+        // An agent cannot release another thread's lease; the person in the app can.
+        expect(
+          (yield* service
+            .submit(
+              projectId,
+              { kind: "lease", action: "release" },
+              { threadId: beta, threadTitle: "Beta" },
+            )
+            .pipe(Effect.flip)).reason,
+        ).toBe("lease-held");
+
+        yield* TestClock.adjust("31 minutes");
+        const taken = yield* service.submit(
+          projectId,
+          { kind: "lease", action: "acquire" },
+          { threadId: beta, threadTitle: "Beta" },
+        );
+        expect(enabled(taken.state).lease?.threadId).toBe(beta);
+        expect(taken.message).toContain("You hold the Studio lease until");
+
+        const released = enabled(
+          yield* execute({ type: "studioLease", projectId, action: "release", threadId: alpha }),
+        );
+        // The person released Beta's lease from the app.
+        expect(released.lease).toBeNull();
+      }),
+    );
+
+    it.effect("refuses to disconnect Studio for a project that has not enabled Nightshift", () =>
+      Effect.gen(function* () {
+        const { projectId, failure } = yield* setup("disconnect");
+        expect((yield* failure({ type: "disconnectStudio", projectId })).reason).toBe(
+          "not-enabled",
+        );
       }),
     );
   });

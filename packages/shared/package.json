@@ -803,6 +803,14 @@
     "./nightshift/changeDiff": {
       "types": "./src/nightshift/changeDiff.ts",
       "import": "./src/nightshift/changeDiff.ts"
+    },
+    "./nightshift/sceneImport": {
+      "types": "./src/nightshift/sceneImport.ts",
+      "import": "./src/nightshift/sceneImport.ts"
+    },
+    "./nightshift/scopedTask": {
+      "types": "./src/nightshift/scopedTask.ts",
+      "import": "./src/nightshift/scopedTask.ts"
     }
   },
   "scripts": {

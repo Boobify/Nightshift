@@ -1,7 +1,6 @@
 import {
   NIGHTSHIFT_SCHEMA_VERSION,
   NightshiftChangeRecord,
-  NightshiftCheckRule,
   NightshiftCheckRun,
   NightshiftError,
   NightshiftOverrides,
@@ -10,14 +9,17 @@ import {
   type NightshiftCommand,
   type NightshiftCommandResult,
   type NightshiftProjectState,
+  type NightshiftSubmission,
   type ProjectId,
+  type ThreadId,
 } from "@t3tools/contracts";
 import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
-import { runChecks } from "@t3tools/shared/nightshift/checks";
+import { canonicalRuleId, runChecks } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "@t3tools/shared/nightshift/fixture";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
+import { decodeSceneImport, sceneProblem } from "@t3tools/shared/nightshift/sceneImport";
 import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
@@ -27,7 +29,6 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
 import * as Result from "effect/Result";
-import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
 import * as ProjectService from "../project/ProjectService.ts";
@@ -36,6 +37,16 @@ import * as NightshiftStudio from "./NightshiftStudio.ts";
 import { MAPPING_FILE, runStudioCommand } from "./studioCommands.ts";
 import { NightshiftRoleMapping } from "./studioScene.ts";
 import { FILE_ID, fail, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
+import {
+  changeLease,
+  exportProject,
+  readLease,
+  readRules,
+  samePlace,
+  storeObservation,
+  storeProposal,
+  storeScene,
+} from "./nightshiftRecords.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const MAX_RUNS = 100;
@@ -56,19 +67,34 @@ export class NightshiftService extends Context.Service<
     readonly subscribe: (
       projectId: ProjectId,
     ) => Stream.Stream<NightshiftProjectState, NightshiftError>;
+    /** `threadTitle` names the thread a `studioLease` acquire is for. */
     readonly execute: (
       command: NightshiftCommand,
+      options?: { readonly threadTitle?: string },
     ) => Effect.Effect<NightshiftCommandResult, NightshiftError>;
+    readonly status: (
+      projectId: ProjectId,
+    ) => Effect.Effect<NightshiftProjectState, NightshiftError>;
+    /** Stores what an agent hands back. Each kind stores its own record and nothing else. */
+    readonly submit: (
+      projectId: ProjectId,
+      submission: NightshiftSubmission,
+      caller: { readonly threadId: ThreadId; readonly threadTitle: string },
+    ) => Effect.Effect<
+      { readonly state: NightshiftProjectState; readonly message: string },
+      NightshiftError
+    >;
   }
 >()("t3/nightshift/NightshiftService") {}
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
+  const random = yield* SecureRandom.SecureRandom;
   const store = yield* NightshiftStore.make;
   const { resolve, readJson, readAll, writeText, writeJson, readScene } = store;
+  const newId = () => random.uuidV4();
   const studio = yield* NightshiftStudio.NightshiftStudio;
   const projects = yield* ProjectService.ProjectService;
-  const random = yield* SecureRandom.SecureRandom;
   const lock = yield* KeyedLock.make<ProjectId>();
   // Only touched while holding the project's lock.
   const signals = new Map<ProjectId, PubSub.PubSub<void>>();
@@ -100,9 +126,9 @@ const make = Effect.gen(function* () {
     if (!project?.enabled) return { enabled: false } as const;
 
     const activeSceneId = project.activeSceneId;
-    const [rules, overrides, mapping, scene, runs, changes] = yield* Effect.all(
+    const [rules, overrides, mapping, scene, runs, changes, lease] = yield* Effect.all(
       [
-        readJson(root, "rules.json", Schema.Array(NightshiftCheckRule)),
+        readRules(store, root),
         readJson(root, "overrides.json", NightshiftOverrides),
         readJson(root, MAPPING_FILE, NightshiftRoleMapping),
         activeSceneId !== undefined && FILE_ID.test(activeSceneId)
@@ -110,6 +136,7 @@ const make = Effect.gen(function* () {
           : Effect.succeed({} as Read<NightshiftScene>),
         readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
         readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
+        readLease(store, root),
       ],
       { concurrency: "unbounded" },
     );
@@ -118,7 +145,10 @@ const make = Effect.gen(function* () {
       .slice(0, MAX_PROBLEMS);
     const values = <A>(reads: ReadonlyArray<Read<A>>) =>
       reads.flatMap((read) => (read.value ? [read.value] : []));
-    const allRuns = values(runs).sort(newestRunFirst);
+    // Runs recorded under a `<sceneId>:` rule id still belong to that rule.
+    const allRuns = values(runs)
+      .map((run) => ({ ...run, ruleId: canonicalRuleId(run.ruleId) }))
+      .sort(newestRunFirst);
     const allChanges = values(changes).sort(newestChangeFirst);
     const revision = scene.value ? sceneRevision(scene.value) : null;
     const { recommendations, hidden, hiddenCount } = recommend({
@@ -151,6 +181,7 @@ const make = Effect.gen(function* () {
           : "Nightshift cannot restore changes to this scene yet.",
       problems,
       studio: yield* studio.describe(project.studioBinding),
+      lease,
     } satisfies NightshiftProjectState;
   });
 
@@ -164,7 +195,7 @@ const make = Effect.gen(function* () {
     const scene = yield* readScene(root, sceneId);
     if (scene.problem) return yield* fail("storage", "The active scene could not be read.");
     if (!scene.value) return yield* fail("no-scene", "The active scene no longer exists.");
-    const rules = yield* readJson(root, "rules.json", Schema.Array(NightshiftCheckRule));
+    const rules = yield* readRules(store, root);
     if (rules.problem) return yield* fail("storage", "The check rules could not be read.");
     const batch = yield* random.uuidV4();
     let count = 0;
@@ -235,9 +266,21 @@ const make = Effect.gen(function* () {
       : fail("stale-change", `${applied.failure.reason} Refresh and re-plan the change.`);
   };
 
+  const enabledProject = Effect.fn("NightshiftService.enabledProject")(function* (root: string) {
+    const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
+    if (config.problem) {
+      return yield* fail("storage", `project.json could not be read: ${config.problem.reason}`);
+    }
+    if (!config.value?.enabled) {
+      return yield* fail("not-enabled", "Nightshift is not enabled for this project.");
+    }
+    return config.value;
+  });
+
   const run = Effect.fn("NightshiftService.run")(function* (
     root: string,
     command: NightshiftCommand,
+    options: { readonly threadTitle?: string } | undefined,
   ) {
     const now = DateTime.formatIso(yield* DateTime.now);
     const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
@@ -342,8 +385,32 @@ const make = Effect.gen(function* () {
       case "refreshStudios":
       case "bindStudio":
       case "unbindStudio":
-      case "captureScene":
         return yield* runStudioCommand(store, studio, root, project, command, now);
+      case "captureScene": {
+        const sceneId = yield* runStudioCommand(store, studio, root, project, command, now);
+        // A new scene is measured once, so it never sits without checks.
+        if (typeof sceneId === "string") yield* measure(root, sceneId, now);
+        return;
+      }
+      case "importScene": {
+        const imported = decodeSceneImport(command.json, {
+          fixtureSceneId: "imported",
+          capturedAt: now,
+        });
+        if (Result.isFailure(imported)) return yield* fail("invalid-import", imported.failure);
+        const { scene, rules, proposedChange } = imported.success;
+        yield* storeScene(store, root, project, scene, { now, rules, proposedChange });
+        return yield* measure(root, scene.id, now);
+      }
+      case "exportProject":
+        return { exportPath: yield* exportProject(store, root, project, now) };
+      case "studioLease":
+        return yield* changeLease(store, root, {
+          action: command.action,
+          threadId: command.threadId,
+          threadTitle: options?.threadTitle ?? command.threadId,
+          force: true,
+        });
       case "setRecommendationOverride": {
         const current = yield* readJson(root, "overrides.json", NightshiftOverrides);
         if (current.problem) {
@@ -371,27 +438,95 @@ const make = Effect.gen(function* () {
     }
   });
 
+  /** Runs `body` under the project's lock, tells subscribers, and returns the fresh state. */
+  const withProject = <A>(
+    projectId: ProjectId,
+    body: (root: string) => Effect.Effect<A, NightshiftError>,
+  ) =>
+    lock.withLock(
+      projectId,
+      Effect.gen(function* () {
+        const root = yield* rootOf(projectId);
+        const signal = yield* signalFor(projectId);
+        const result = yield* body(root).pipe(Effect.ensuring(PubSub.publish(signal, undefined)));
+        return { result, state: yield* readState(projectId) };
+      }),
+    );
+
   const execute: NightshiftService["Service"]["execute"] = Effect.fn("NightshiftService.execute")(
-    function* (command) {
+    function* (command, options) {
       yield* Effect.annotateCurrentSpan({ "nightshift.command": command.type });
       if (command.type === "applyChange" || command.type === "revertChange") {
         yield* requireFileId(command.changeId);
       }
       // Outside the project lock, so it can stop a capture running under that lock.
       if (command.type === "disconnectStudio") {
-        yield* rootOf(command.projectId);
+        yield* enabledProject(yield* rootOf(command.projectId));
         yield* studio.disconnect;
-        return { state: yield* lock.withLock(command.projectId, readState(command.projectId)) };
+        const { state } = yield* withProject(command.projectId, () => Effect.void);
+        return { state };
       }
-      return yield* lock.withLock(
-        command.projectId,
+      const { result, state } = yield* withProject(command.projectId, (root) =>
+        run(root, command, options),
+      );
+      return typeof result === "object" && "exportPath" in result
+        ? { state, exportPath: result.exportPath }
+        : { state };
+    },
+  );
+
+  const status: NightshiftService["Service"]["status"] = (projectId) =>
+    lock.withLock(projectId, readState(projectId));
+
+  const submit: NightshiftService["Service"]["submit"] = Effect.fn("NightshiftService.submit")(
+    function* (projectId, submission, caller) {
+      yield* Effect.annotateCurrentSpan({ "nightshift.submission": submission.kind });
+      const { result: message, state } = yield* withProject(projectId, (root) =>
         Effect.gen(function* () {
-          const root = yield* rootOf(command.projectId);
-          const signal = yield* signalFor(command.projectId);
-          yield* run(root, command).pipe(Effect.ensuring(PubSub.publish(signal, undefined)));
-          return { state: yield* readState(command.projectId) };
+          const project = yield* enabledProject(root);
+          const now = DateTime.formatIso(yield* DateTime.now);
+          switch (submission.kind) {
+            case "scene": {
+              const binding = project.studioBinding;
+              if (binding && !samePlace(binding, submission.scene.place)) {
+                return yield* fail(
+                  "wrong-place",
+                  `This project is bound to "${binding.name}" (${binding.placeId === undefined ? `session ${binding.studioId}` : `place ${binding.placeId}`}). Capture that place and set scene.place to it.`,
+                );
+              }
+              const problem = sceneProblem(submission.scene);
+              if (problem)
+                return yield* fail("invalid-import", `${problem}. Fix it and send again.`);
+              const scene = { ...submission.scene, source: "studio-agent" as const, sample: false };
+              yield* storeScene(store, root, project, scene, { now });
+              yield* measure(root, scene.id, now);
+              return `Stored scene "${scene.id}" at revision ${sceneRevision(scene).slice(0, 8)} and ran the checks.`;
+            }
+            case "observation": {
+              const run = yield* storeObservation(store, root, project, submission.observation, {
+                runId: yield* newId(),
+                now,
+              });
+              return `Stored run ${run.id} for rule "${run.ruleId}".`;
+            }
+            case "proposal": {
+              const change = yield* storeProposal(store, root, project, submission.change);
+              return `Stored proposal "${change.id}". It is not applied: the user reviews it in the Changes tab.`;
+            }
+            case "lease": {
+              yield* changeLease(store, root, {
+                ...caller,
+                action: submission.action,
+                force: false,
+              });
+              if (submission.action === "release") return "Released the Studio lease.";
+              const lease = yield* readLease(store, root);
+              return `You hold the Studio lease until ${lease?.expiresAt}. Acquire again to renew it; release it when done.`;
+            }
+          }
         }),
       );
+      return { state, message };
     },
   );
 
@@ -415,7 +550,7 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  return NightshiftService.of({ subscribe, execute });
+  return NightshiftService.of({ subscribe, execute, status, submit });
 });
 
 export const layer = Layer.effect(NightshiftService, make);

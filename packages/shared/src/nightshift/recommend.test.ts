@@ -50,6 +50,8 @@ describe("recommend", () => {
     ]);
     expect(recommendations[0]).toMatchObject({
       title: "The east jewel is reachable in 12.4 s. Your goal is at least 25 s.",
+      reason:
+        "Simulated from the walkable graph at the current revision. Design goal: Earliest legal jewel pickup takes at least 25 seconds",
       nextExperiment: "Compare two layout alternatives on the sample and rerun this check.",
       wouldChange: "A passing rerun at the current revision.",
       runIds: [base.runs[0]!.id],
@@ -165,5 +167,74 @@ describe("recommend", () => {
     );
     expect(new Set(pairs).size).toBe(pairs.length);
     expect(recommendations).toHaveLength(3);
+  });
+
+  it("names a straight-line bound as one in the reason", () => {
+    const [pickup, ...rest] = base.runs;
+    const bound = { ...pickup!, estimateKind: "straight-line-lower-bound" as const };
+    const { recommendations } = recommend({ ...base, runs: [bound, ...rest] });
+    expect(recommendations[0]?.reason).toBe(
+      "Straight-line lower bound at the current revision. Design goal: Earliest legal jewel pickup takes at least 25 seconds",
+    );
+  });
+
+  it("sends an empty capture to the Studio tab, naming what was read", () => {
+    const empty = {
+      ...scene,
+      objects: [],
+      edges: [],
+      place: { dataModel: "Server" as const, instancesSeen: 42 },
+    };
+    const { recommendations } = recommend({
+      ...base,
+      scene: empty,
+      sceneRevision: sceneRevision(empty),
+      runs: [],
+    });
+    expect(recommendations[0]).toMatchObject({
+      key: "setup:empty-scene",
+      tier: "goal-blocker",
+      title: "The capture found no gameplay objects.",
+      reason:
+        "The capture read the Server data model and saw 42 instances, but none matched a gameplay role.",
+      nextExperiment:
+        "Edit .nightshift/mapping.json to match your object names, or tag instances with a NightshiftRole attribute, then capture again.",
+      action: { kind: "open-studio" },
+    });
+  });
+
+  it("flags two proposals for one object, and proposals on an older revision", () => {
+    const other = {
+      ...change,
+      id: "agent.move-east",
+      title: "Move east north",
+      proposedBy: "agent" as const,
+    };
+    const stale = { ...change, id: "agent.old", title: "Old plan", baseRevision: "0123456789" };
+    const { recommendations } = recommend({
+      ...base,
+      changes: [change, other, stale].map((c) => ({ change: c, status: "proposed" as const })),
+    });
+    expect(recommendations.find((r) => r.key === "conflict:east")).toMatchObject({
+      tier: "goal-blocker",
+      title: "Two proposals change the east jewel. Compare them before applying either.",
+      changeIds: [change.id, other.id, stale.id],
+      action: { kind: "review-change", changeId: change.id },
+    });
+    expect(recommendations.find((r) => r.key === "stale-plans")).toMatchObject({
+      tier: "untested-change",
+      title: "Plans written against an older scene need a refresh",
+      reason: 'Written before the scene changed: "Old plan".',
+      changeIds: [stale.id],
+    });
+    // Applied or reverted changes are not proposals.
+    const settled = recommend({
+      ...base,
+      changes: [
+        { change, status: "proposed" },
+        { change: other, status: "reverted" },
+      ],
+    });
+    expect(settled.recommendations.map((r) => r.key)).not.toContain("conflict:east");
   });
 });

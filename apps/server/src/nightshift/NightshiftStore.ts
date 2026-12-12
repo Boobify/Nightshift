@@ -164,6 +164,14 @@ export const make = Effect.gen(function* () {
   const writeJson = (root: string, relativePath: string, value: unknown) =>
     writeText(root, relativePath, `${JSON.stringify(value, null, 2)}\n`);
 
+  const remove = Effect.fn("NightshiftStore.remove")(
+    function* (root: string, relativePath: string) {
+      yield* fs.remove(yield* resolve(root, relativePath), { force: true });
+    },
+    (effect, _root, relativePath) =>
+      orStorage(`Could not remove .nightshift/${relativePath}.`)(effect),
+  );
+
   const readScene = (root: string, sceneId: string) =>
     requireFileId(sceneId).pipe(
       Effect.andThen(
@@ -171,5 +179,5 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-  return { resolve, readJson, readAll, writeText, writeJson, readScene };
+  return { resolve, readJson, readAll, writeText, writeJson, remove, readScene };
 });

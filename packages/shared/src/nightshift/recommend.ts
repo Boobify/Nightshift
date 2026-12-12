@@ -28,6 +28,31 @@ interface Candidate {
 const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
   b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
+/** How the newest run was obtained, in words, then the goal it is held against. */
+function evidenceReason(run: NightshiftCheckRun, rule: NightshiftCheckRule) {
+  const how =
+    run.method === "manual"
+      ? "Recorded manually at the current revision."
+      : run.method === "measured"
+        ? "Measured at the current revision."
+        : run.estimateKind === "straight-line-lower-bound"
+          ? "Straight-line lower bound at the current revision."
+          : run.estimateKind === "navigable-estimate"
+            ? "Simulated from the walkable graph at the current revision."
+            : "Simulated at the current revision.";
+  return `${how} Design goal: ${rule.designGoal.text}`;
+}
+
+function emptySceneReason(scene: NightshiftScene) {
+  const { dataModel, instancesSeen } = scene.place ?? {};
+  if (dataModel === undefined) return `The scene "${scene.venue}" has no objects.`;
+  const seen =
+    instancesSeen === undefined
+      ? "an unknown number of instances"
+      : `${instancesSeen} instance${instancesSeen === 1 ? "" : "s"}`;
+  return `The capture read the ${dataModel} data model and saw ${seen}, but none matched a gameplay role.`;
+}
+
 function shortfallOf(run: NightshiftCheckRun) {
   if (run.value === undefined || !run.target || run.target.value === 0) return undefined;
   const gap = run.target.op === ">=" ? run.target.value - run.value : run.value - run.target.value;
@@ -101,6 +126,74 @@ export function recommend(input: {
       },
     });
   } else {
+    if (scene.objects.length === 0) {
+      candidates.push({
+        recommendation: {
+          key: "setup:empty-scene",
+          tier: "goal-blocker",
+          title: "The capture found no gameplay objects.",
+          reason: emptySceneReason(scene),
+          runIds: [],
+          changeIds: [],
+          effort: "small",
+          nextExperiment:
+            "Edit .nightshift/mapping.json to match your object names, or tag instances with a NightshiftRole attribute, then capture again.",
+          wouldChange: "A capture that finds the spawn, jewels and vents.",
+          action: { kind: "open-studio" },
+        },
+      });
+    }
+    const proposed = input.changes.filter(
+      (r) => r.status === "proposed" && r.change.sceneId === scene.id,
+    );
+    const byObject = new Map<string, NightshiftChangeRecord[]>();
+    for (const record of proposed) {
+      for (const objectId of new Set(record.change.ops.map((op) => op.objectId))) {
+        byObject.set(objectId, [...(byObject.get(objectId) ?? []), record]);
+      }
+    }
+    for (const [objectId, records] of byObject) {
+      if (records.length < 2) continue;
+      const name = scene.objects.find((o) => o.id === objectId)?.name ?? objectId;
+      candidates.push({
+        recommendation: {
+          key: `conflict:${objectId}`.slice(0, 512),
+          tier: "goal-blocker",
+          title: `Two proposals change ${name}. Compare them before applying either.`,
+          reason: `${records.length} proposed changes move ${name}: ${records
+            .slice(0, 5)
+            .map((r) => `"${r.change.title}"`)
+            .join(", ")}.`,
+          runIds: [],
+          changeIds: records.slice(0, 100).map((r) => r.change.id),
+          effort: "small",
+          nextExperiment: "Compare their consequences in the Changes tab and keep one.",
+          wouldChange: "At most one proposal per object.",
+          action: { kind: "review-change", changeId: records[0]!.change.id },
+        },
+      });
+    }
+    const stalePlans = proposed.filter((r) => r.change.baseRevision !== sceneRevision);
+    if (stalePlans.length > 0) {
+      candidates.push({
+        recommendation: {
+          key: "stale-plans",
+          tier: "untested-change",
+          title: "Plans written against an older scene need a refresh",
+          reason: `Written before the scene changed: ${stalePlans
+            .slice(0, 5)
+            .map((r) => `"${r.change.title}"`)
+            .join(", ")}${stalePlans.length > 5 ? ` and ${stalePlans.length - 5} more` : ""}.`,
+          runIds: [],
+          changeIds: stalePlans.slice(0, 100).map((r) => r.change.id),
+          effort: "small",
+          nextExperiment: "Re-plan each one against the current scene, or dismiss it.",
+          wouldChange: "Every proposal based on the current revision.",
+          action: { kind: "review-change", changeId: stalePlans[0]!.change.id },
+        },
+      });
+    }
+
     const rulesById = new Map(input.rules.map((rule) => [rule.id, rule]));
     const pairs = new Map<string, NightshiftCheckRun[]>();
     for (const run of input.runs) {
@@ -142,7 +235,7 @@ export function recommend(input: {
               tier === "regression"
                 ? `${rule.title} passed before and is now ${state}.`
                 : newest.summary,
-            reason: `Measured ${newest.method}${newest.estimateKind ? ` (${newest.estimateKind})` : ""} at the current revision against the design goal: ${rule.designGoal.text}.`,
+            reason: evidenceReason(newest, rule),
             effort: "medium",
             nextExperiment: "Compare two layout alternatives on the sample and rerun this check.",
             wouldChange: "A passing rerun at the current revision.",

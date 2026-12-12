@@ -1,8 +1,15 @@
+import { NightshiftCheckRule, NightshiftCheckRun, NightshiftScene } from "@t3tools/contracts";
 import * as Result from "effect/Result";
+import * as Schema from "effect/Schema";
 import { describe, expect, it } from "vite-plus/test";
 
+import { runChecks } from "./checks.ts";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
 import { sceneRevision } from "./revision.ts";
+import { decodeSceneImport } from "./sceneImport.ts";
+
+const roundTrips = <S extends Schema.Codec<unknown, unknown>>(schema: S, value: S["Type"]) =>
+  expect(Schema.decodeUnknownSync(schema)(Schema.encodeSync(schema)(value))).toEqual(value);
 
 const options = { sceneId: "zoo", capturedAt: "2026-12-12T00:00:00.000Z" };
 
@@ -62,8 +69,80 @@ describe("sceneFromFixture", () => {
       "an edge naming an unknown point",
       { ...ZOO_SAMPLE_FIXTURE, edges: [...ZOO_SAMPLE_FIXTURE.edges, ["spawn", "roof"]] },
     ],
+    [
+      "a move that does not start where its point is",
+      { ...ZOO_SAMPLE_FIXTURE, proposedMove: { id: "east", from: [0, 0], to: [210, 160] } },
+    ],
+    [
+      "5000 points plus an obstruction",
+      {
+        ...ZOO_SAMPLE_FIXTURE,
+        points: Object.fromEntries(Array.from({ length: 5000 }, (_, i) => [`p${i}`, [i, 0]])),
+        edges: [],
+        proposedMove: undefined,
+      },
+    ],
   ])("rejects a fixture with %s as a typed error", (_, fixture) => {
     const result = sceneFromFixture(fixture, options);
     expect(Result.isFailure(result) && result.failure._tag).toBe("NightshiftInvalidFixture");
+  });
+
+  it("produces a scene, rules and runs that round-trip through their own schemas", () => {
+    const { scene, rules } = Result.getOrThrow(sceneFromFixture(ZOO_SAMPLE_FIXTURE, options));
+    roundTrips(NightshiftScene, scene);
+    for (const rule of rules) roundTrips(NightshiftCheckRule, rule);
+    let n = 0;
+    for (const run of runChecks(scene, rules, {
+      now: options.capturedAt,
+      newId: () => `r${++n}`,
+    })) {
+      roundTrips(NightshiftCheckRun, run);
+    }
+    expect(rules.map((rule) => rule.id)).toEqual([
+      "earliest-pickup",
+      "vent-continuity",
+      "guard-sightline",
+    ]);
+  });
+});
+
+describe("decodeSceneImport", () => {
+  const scene = Result.getOrThrow(sceneFromFixture(ZOO_SAMPLE_FIXTURE, options)).scene;
+  const read = (value: unknown) =>
+    decodeSceneImport(typeof value === "string" ? value : JSON.stringify(value), {
+      fixtureSceneId: "imported",
+      capturedAt: options.capturedAt,
+    });
+
+  it("reads a scene or a fixture as a manual import, keeping a fixture's sample flag", () => {
+    expect(Result.getOrThrow(read(scene)).scene).toEqual({ ...scene, source: "manual-import" });
+    const fixture = Result.getOrThrow(read(ZOO_SAMPLE_FIXTURE));
+    expect(fixture.scene).toMatchObject({ id: "imported", source: "manual-import", sample: true });
+    expect(fixture.rules).toHaveLength(3);
+  });
+
+  it.each([
+    ["not JSON", "{", "The text is not valid JSON."],
+    [
+      "a duplicate object id",
+      { ...scene, objects: [...scene.objects, scene.objects[0]] },
+      'Object id "spawn" is used twice',
+    ],
+    [
+      "an edge to a missing object",
+      { ...scene, edges: [{ from: "spawn", to: "roof", kind: "walk", inferred: false }] },
+      "Edge spawn - roof names an object that is not in the scene",
+    ],
+  ])("refuses %s with its first problem", (_, value, reason) => {
+    expect(read(value)).toEqual(Result.fail(reason));
+  });
+
+  it("keeps a decode error to one bounded line", () => {
+    const result = read({ ...scene, venue: "x".repeat(10_000) });
+    expect(Result.isFailure(result)).toBe(true);
+    if (Result.isFailure(result)) {
+      expect(result.failure.length).toBeLessThanOrEqual(4000);
+      expect(result.failure).not.toContain("\n");
+    }
   });
 });

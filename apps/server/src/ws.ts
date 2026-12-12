@@ -3219,7 +3219,15 @@ export const layerWsRpc = (
             Effect.andThen(scheduledTasks.rotateWebhookToken(input)),
           ),
         [WS_METHODS.nightshiftSubscribe]: (input) => nightshift.subscribe(input.projectId),
-        [WS_METHODS.nightshiftExecute]: (input) => nightshift.execute(input),
+        [WS_METHODS.nightshiftExecute]: (input) =>
+          input.type === "studioLease" && input.action === "acquire"
+            ? threadManagement.getThreadShell(input.threadId).pipe(
+                Effect.orElseSucceed(() => null),
+                Effect.flatMap((shell) =>
+                  nightshift.execute(input, { threadTitle: shell?.title || input.threadId }),
+                ),
+              )
+            : nightshift.execute(input),
         [WS_METHODS.guestShareCreate]: (input) =>
           Effect.annotateCurrentSpan({ "orchestration_v2.thread_id": input.threadId }).pipe(
             Effect.andThen(guestShares.create(input)),

@@ -287,6 +287,19 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           file: "Heist.rbxl",
         });
 
+        // A state reply alone does not verify reading, even when it is read successfully.
+        yield* writeScenario({ states: { [S1]: studioState("Edit", "", "") } });
+        expect(yield* failure({ type: "captureScene", projectId })).toMatchObject({
+          reason: "studio-failed",
+        });
+        const stateOnly = yield* snapshot();
+        expect(stateOnly.studio.liveVerified).toBe(true);
+        expect(
+          stateOnly.studio.capabilities.find((row) => row.capability === "reading")?.verified,
+        ).toBe(false);
+        expect(yield* fs.exists(file("scenes"))).toBe(false);
+        yield* writeScenario();
+
         const captured = yield* run({ type: "captureScene", projectId, maxObjects: 3 });
         const scene = captured.scene!;
         expect(scene).toMatchObject({
@@ -294,8 +307,17 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           source: "studio-native",
           sample: false,
           edges: [],
-          place: { studioId: S1, placeName: "Heist", dataModel: "Edit" },
+          place: { studioId: S1, placeName: "Heist", dataModel: "Edit", instancesSeen: 7 },
         });
+        // A new capture is measured once, against the default rules it created.
+        expect(captured.rules.map((rule) => rule.id)).toEqual([
+          "earliest-pickup",
+          "vent-continuity",
+          "guard-sightline",
+        ]);
+        expect(
+          captured.runs.filter((r) => r.sceneRevision === captured.sceneRevision).length,
+        ).toBeGreaterThan(0);
         expect(scene.objects.map((o) => [o.id, o.role, o.position, o.elevation])).toEqual([
           ["RBX-S", "spawn", [0, 0], 3],
           ["RBX-J", "jewel", [200, 300], 1],
@@ -324,7 +346,12 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           "Some instances have no usable unique id; they are tracked by path and will not survive a rename",
         );
         yield* run({ type: "captureScene", projectId });
-        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
+        yield* run({ type: "captureScene", projectId });
+        const history = yield* fs.readDirectory(file("scenes/history"));
+        expect(history).toHaveLength(3);
+        const revisionOf = (name: string) => name.slice(name.lastIndexOf("-") + 1);
+        // The second and third captures read the same geometry and are both kept.
+        expect(new Set(history.map(revisionOf)).size).toBe(2);
         const sceneText = yield* fs.readFileString(file("scenes/studio-Heist.json"));
 
         // The bound session ends; the other "Heist" is never used in its place.
@@ -355,7 +382,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           reason: "binding-mismatch",
         });
         expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
-        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
+        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(3);
 
         // Disconnect stops a capture that is still running in the same project.
         yield* writeScenario({ hangOn: "inspect_instance" });
@@ -421,7 +448,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
           "Capture stopped while inspecting instances, after reading 1 of 4 instances. Nothing was written.",
         );
         expect(yield* fs.readFileString(file("scenes/studio-Heist.json"))).toBe(sceneText);
-        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(2);
+        expect(yield* fs.readDirectory(file("scenes/history"))).toHaveLength(3);
         const after = yield* snapshot();
         expect(after.studio.status).toBe("disconnected");
         expect(after.studio.lastError).toMatch(/exited|closed/);

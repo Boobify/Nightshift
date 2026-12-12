@@ -1,7 +1,7 @@
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime, ProjectId } from "./baseSchemas.ts";
+import { IsoDateTime, ProjectId, ThreadId } from "./baseSchemas.ts";
 
 export const NIGHTSHIFT_SCHEMA_VERSION = 1;
 
@@ -15,6 +15,7 @@ const MAX_OBJECTS = 5000;
 const MAX_EDGES = 20000;
 const MAX_OPS = 500;
 const MAX_LINES = 100;
+const MAX_IMPORT_CHARS = 8_000_000;
 
 export const NightshiftEvidenceBasis = Schema.Literals([
   "design-goal",
@@ -93,6 +94,8 @@ export const NightshiftScenePlace = Schema.Struct({
   placeId: Schema.optionalKey(Id),
   placeName: Schema.optionalKey(Name),
   dataModel: Schema.optionalKey(Schema.Literals(["Edit", "Server", "Client"])),
+  // How many instances the capture listed, matched or not.
+  instancesSeen: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
 export type NightshiftScenePlace = typeof NightshiftScenePlace.Type;
 
@@ -285,6 +288,15 @@ export const NightshiftStudioState = Schema.Struct({
 });
 export type NightshiftStudioState = typeof NightshiftStudioState.Type;
 
+/** Advisory: which thread agents agreed may change the bound place. Nothing enforces it. */
+export const NightshiftStudioLease = Schema.Struct({
+  threadId: ThreadId,
+  threadTitle: Name,
+  acquiredAt: IsoDateTime,
+  expiresAt: IsoDateTime,
+});
+export type NightshiftStudioLease = typeof NightshiftStudioLease.Type;
+
 export const NightshiftProjectConfig = Schema.Struct({
   schemaVersion: Schema.Literal(NIGHTSHIFT_SCHEMA_VERSION),
   enabled: Schema.Boolean,
@@ -344,6 +356,7 @@ export const NightshiftRecommendation = Schema.Struct({
       "record-observation",
       "load-sample",
       "review-change",
+      "open-studio",
     ]),
     ruleId: Schema.optionalKey(Id),
     subjectId: Schema.optionalKey(Id),
@@ -393,6 +406,10 @@ export const NightshiftProjectState = Schema.Union([
         } as const),
       ),
     ),
+    // Older servers had no lease.
+    lease: Schema.NullOr(NightshiftStudioLease).pipe(
+      Schema.withDecodingDefault(Effect.succeed(null)),
+    ),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -433,10 +450,18 @@ export const NightshiftCommand = Schema.Union([
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(300)),
     ),
   }),
+  command("importScene", { json: Schema.String.check(Schema.isMaxLength(MAX_IMPORT_CHARS)) }),
+  command("exportProject", {}),
+  // From a client, `release` clears any holder: the person outranks an agent's claim.
+  command("studioLease", { action: Schema.Literals(["acquire", "release"]), threadId: ThreadId }),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
-export const NightshiftCommandResult = Schema.Struct({ state: NightshiftProjectState });
+export const NightshiftCommandResult = Schema.Struct({
+  state: NightshiftProjectState,
+  // `exportProject` only: the export's path relative to the workspace root.
+  exportPath: Schema.optionalKey(Text),
+});
 export type NightshiftCommandResult = typeof NightshiftCommandResult.Type;
 
 export const NightshiftSubscribeInput = Schema.Struct({ projectId: ProjectId });
@@ -457,6 +482,10 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     "binding-mismatch",
     "studio-failed",
     "tool-not-allowed",
+    "invalid-import",
+    "wrong-place",
+    "stale-scene",
+    "lease-held",
   ]),
   detail: Schema.String.check(Schema.isMaxLength(500)),
 }) {
@@ -464,3 +493,28 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     return this.detail;
   }
 }
+
+/** A check result an agent observed, for the scene revision it observed. */
+export const NightshiftObservation = Schema.Struct({
+  sceneRevision: Id,
+  ruleId: Id,
+  subjectId: Schema.optionalKey(Id),
+  state: Schema.Literals(["pass", "fail", "unknown", "blocked"]),
+  method: NightshiftResultMethod,
+  estimateKind: Schema.optionalKey(NightshiftEstimateKind),
+  value: Schema.optionalKey(Schema.Finite),
+  units: Schema.optionalKey(Name),
+  environment: Name,
+  summary: Text,
+  missing: Schema.optionalKey(Schema.Array(Text).check(Schema.isMaxLength(MAX_LINES))),
+});
+export type NightshiftObservation = typeof NightshiftObservation.Type;
+
+/** What an agent may hand back. Each kind only ever stores its own record. */
+export const NightshiftSubmission = Schema.Union([
+  Schema.Struct({ kind: Schema.Literal("scene"), scene: NightshiftScene }),
+  Schema.Struct({ kind: Schema.Literal("observation"), observation: NightshiftObservation }),
+  Schema.Struct({ kind: Schema.Literal("proposal"), change: NightshiftSceneChange }),
+  Schema.Struct({ kind: Schema.Literal("lease"), action: Schema.Literals(["acquire", "release"]) }),
+]);
+export type NightshiftSubmission = typeof NightshiftSubmission.Type;

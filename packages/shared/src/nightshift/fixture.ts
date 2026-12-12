@@ -2,8 +2,8 @@ import {
   NIGHTSHIFT_SCHEMA_VERSION,
   NightshiftFixtureImport,
   NightshiftInvalidFixture,
+  NightshiftScene,
   type NightshiftCheckRule,
-  type NightshiftScene,
   type NightshiftSceneChange,
   type NightshiftSceneObject,
 } from "@t3tools/contracts";
@@ -39,6 +39,44 @@ export const ZOO_SAMPLE_FIXTURE: NightshiftFixtureImport = {
 const OBSTRUCTION_ID = "obstruction";
 
 const decodeFixture = Schema.decodeUnknownExit(NightshiftFixtureImport);
+const decodeScene = Schema.decodeUnknownExit(NightshiftScene);
+
+/** A decode failure as one line within the error schema's bound. */
+export const firstIssue = (cause: unknown) =>
+  (String(cause).split("\n")[0] ?? "Does not match the expected shape.").slice(0, 4000);
+
+const invalid = (reason: string) =>
+  Result.fail(new NightshiftInvalidFixture({ reason: reason.slice(0, 4000) }));
+
+/** The three checks every scene gets, independent of which scene is active. */
+export const defaultRules = (minimumSeconds: number): NightshiftCheckRule[] => [
+  {
+    id: "earliest-pickup",
+    kind: "earliest-pickup",
+    title: "Earliest jewel pickup",
+    designGoal: {
+      text: `Earliest legal jewel pickup takes at least ${minimumSeconds} seconds`,
+    },
+    params: { minimumSeconds },
+    enabled: true,
+  },
+  {
+    id: "vent-continuity",
+    kind: "vent-continuity",
+    title: "Vent continuity",
+    designGoal: { text: "Vents are continuous, clear at both ends and can be crawled both ways" },
+    params: {},
+    enabled: true,
+  },
+  {
+    id: "guard-sightline",
+    kind: "guard-sightline",
+    title: "Guard sightlines",
+    designGoal: { text: "No single guard position covers two objectives" },
+    params: {},
+    enabled: true,
+  },
+];
 
 function roleOf(id: string, jewelId: string): NightshiftSceneObject["role"] {
   if (id === jewelId) return "jewel";
@@ -52,30 +90,24 @@ export function sceneFromFixture(
   { sceneId, capturedAt }: { readonly sceneId: string; readonly capturedAt: string },
 ) {
   const decoded = decodeFixture(input);
-  if (Exit.isFailure(decoded)) {
-    return Result.fail(new NightshiftInvalidFixture({ reason: String(decoded.cause) }));
-  }
+  if (Exit.isFailure(decoded)) return invalid(firstIssue(decoded.cause));
   const fixture = decoded.value;
   const ids = Object.keys(fixture.points);
   const unknownEdge = fixture.edges.find((edge) =>
     edge.some((id) => !Object.hasOwn(fixture.points, id)),
   );
-  if (unknownEdge) {
-    return Result.fail(
-      new NightshiftInvalidFixture({
-        reason: `Edge ${unknownEdge.join(" - ")} names an unknown point`,
-      }),
-    );
-  }
+  if (unknownEdge) return invalid(`Edge ${unknownEdge.join(" - ")} names an unknown point`);
   if (fixture.obstruction && ids.includes(OBSTRUCTION_ID)) {
-    return Result.fail(
-      new NightshiftInvalidFixture({ reason: `A point may not be named "${OBSTRUCTION_ID}"` }),
-    );
+    return invalid(`A point may not be named "${OBSTRUCTION_ID}"`);
   }
   const move = fixture.proposedMove;
   if (move && !Object.hasOwn(fixture.points, move.id)) {
-    return Result.fail(
-      new NightshiftInvalidFixture({ reason: `Proposed move names an unknown point "${move.id}"` }),
+    return invalid(`Proposed move names an unknown point "${move.id}"`);
+  }
+  const start = move && fixture.points[move.id]!;
+  if (move && start && (start[0] !== move.from[0] || start[1] !== move.from[1])) {
+    return invalid(
+      `Proposed move starts at (${move.from.join(", ")}), but "${move.id}" is at (${start.join(", ")})`,
     );
   }
 
@@ -129,34 +161,10 @@ export function sceneFromFixture(
     ],
   };
 
-  const rules: NightshiftCheckRule[] = [
-    {
-      id: `${sceneId}:earliest-pickup`,
-      kind: "earliest-pickup",
-      title: "Earliest jewel pickup",
-      designGoal: {
-        text: `Earliest legal jewel pickup takes at least ${fixture.minimumSeconds} seconds`,
-      },
-      params: { minimumSeconds: fixture.minimumSeconds },
-      enabled: true,
-    },
-    {
-      id: `${sceneId}:vent-continuity`,
-      kind: "vent-continuity",
-      title: "Vent continuity",
-      designGoal: { text: "Vents are continuous, clear at both ends and can be crawled both ways" },
-      params: {},
-      enabled: true,
-    },
-    {
-      id: `${sceneId}:guard-sightline`,
-      kind: "guard-sightline",
-      title: "Guard sightlines",
-      designGoal: { text: "No single guard position covers two objectives" },
-      params: {},
-      enabled: true,
-    },
-  ];
+  // The obstruction adds an object, so a fixture at the point limit can still overflow the scene's.
+  const bounded = decodeScene(scene);
+  if (Exit.isFailure(bounded)) return invalid(firstIssue(bounded.cause));
+  const rules = defaultRules(fixture.minimumSeconds);
 
   const proposedChange: NightshiftSceneChange | null = move
     ? {

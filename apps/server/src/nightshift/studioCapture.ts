@@ -149,6 +149,7 @@ export const captureStudioScene = Effect.fn("NightshiftStudio.captureScene")(fun
         studioId: bound.id.slice(0, 128),
         ...(bound.placeId === undefined ? {} : { placeId: bound.placeId.slice(0, 128) }),
         placeName: bound.name,
+        instancesSeen: rows.length,
       },
       dataModel,
       speed: STUDIO_LIMITS.walkSpeed,
