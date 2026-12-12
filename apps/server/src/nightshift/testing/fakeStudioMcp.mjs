@@ -1,0 +1,66 @@
+// Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
+// Keys: tools, studios, state, trees[studioId], instances[studioId][path], log (request log file),
+// exitOn { tool, after }, and hangOn, oversizeOn, errorOn (a tool name each).
+import * as NodeFS from "node:fs";
+import * as NodeReadline from "node:readline";
+
+const scenarioPath = process.argv[2];
+const scenario = () => JSON.parse(NodeFS.readFileSync(scenarioPath, "utf8"));
+const counts = new Map();
+
+const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
+const text = (value) => ({ content: [{ type: "text", text: JSON.stringify(value) }] });
+
+function toolResult(current, name, args) {
+  const studio = args?.studio_id;
+  switch (name) {
+    case "list_roblox_studios":
+      return text({ studios: current.studios ?? [] });
+    case "get_studio_state":
+      return text(current.state ?? {});
+    case "search_game_tree":
+      return text(current.trees?.[studio] ?? []);
+    case "inspect_instance": {
+      const found = current.instances?.[studio]?.[args?.path];
+      return found
+        ? text(found)
+        : { content: [{ type: "text", text: "Instance not found" }], isError: true };
+    }
+    default:
+      return { content: [{ type: "text", text: `Unknown tool ${name}` }], isError: true };
+  }
+}
+
+NodeReadline.createInterface({ input: process.stdin }).on("line", (line) => {
+  if (!line.trim()) return;
+  const message = JSON.parse(line);
+  const current = scenario();
+  if (current.log) NodeFS.appendFileSync(current.log, `${line}\n`);
+  if (message.id === undefined) return;
+  const reply = (result) => send({ jsonrpc: "2.0", id: message.id, result });
+  if (message.method === "initialize") {
+    return reply({
+      protocolVersion: message.params.protocolVersion,
+      capabilities: { tools: {} },
+      serverInfo: { name: "fake-studio", version: "0" },
+    });
+  }
+  if (message.method === "tools/list") {
+    return reply({ tools: (current.tools ?? []).map((name) => ({ name, inputSchema: {} })) });
+  }
+  if (message.method !== "tools/call") {
+    return send({ jsonrpc: "2.0", id: message.id, error: { code: -32601, message: "No method" } });
+  }
+  const { name, arguments: args } = message.params;
+  const count = counts.get(name) ?? 0;
+  counts.set(name, count + 1);
+  if (current.exitOn?.tool === name && count >= (current.exitOn.after ?? 0)) process.exit(3);
+  if (current.hangOn === name) return;
+  if (current.oversizeOn === name) {
+    return reply({ content: [{ type: "text", text: "x".repeat(3 * 1024 * 1024) }] });
+  }
+  if (current.errorOn === name) {
+    return reply({ content: [{ type: "text", text: "Studio said no" }], isError: true });
+  }
+  reply(toolResult(current, name, args));
+});
