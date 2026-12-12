@@ -10,6 +10,7 @@ import type {
 
 import { ruleTarget } from "./checks/common.ts";
 import { CHECK_KINDS, unobserved } from "./checks/kinds.ts";
+import type { ScriptScan } from "./checks/launchReadiness.ts";
 import {
   checkKey,
   isPlaceholder,
@@ -29,6 +30,15 @@ export {
   type NightshiftCheckArea,
 } from "./checks/kinds.ts";
 export { checkKey, environmentKey, newestFirst, values } from "./checks/latest.ts";
+export {
+  hitFromLines,
+  launchItem,
+  launchPatterns,
+  NO_SCRIPTS,
+  scanFiles,
+  type ScriptHit,
+  type ScriptScan,
+} from "./checks/launchReadiness.ts";
 
 export const AGENT_REPORTED = "Reported by an agent with Studio access";
 export const AGENT_CAPTURED = "Simulated on a scene an agent captured";
@@ -65,7 +75,11 @@ export const designGoalLabel = (
 export function runChecks(
   scene: NightshiftScene,
   rules: ReadonlyArray<NightshiftCheckRule>,
-  { now, newId }: { readonly now: string; readonly newId: () => string },
+  {
+    now,
+    newId,
+    scripts,
+  }: { readonly now: string; readonly newId: () => string; readonly scripts?: ScriptScan },
 ): NightshiftCheckRun[] {
   const revision = sceneRevision(scene);
   return rules
@@ -75,6 +89,7 @@ export function runChecks(
         scene,
         rule,
         target: ruleTarget(rule),
+        scripts,
         base: () => ({
           id: newId(),
           ruleId: rule.id,

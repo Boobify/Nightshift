@@ -26,6 +26,7 @@ import {
   TARGET_MISSING,
 } from "./checks.ts";
 import { CHECK_KINDS } from "./checks/kinds.ts";
+import { launchRecommendations } from "./checks/launchReadiness.ts";
 
 const TIERS: ReadonlyArray<NightshiftRecommendationTier> = [
   "data-loss",
@@ -264,12 +265,18 @@ export function recommend(input: {
     const staleByRule = new Map<string, NightshiftRecommendation & { runIds: string[] }>();
     // Plain failures by rule, held back until it is known whether the rule has too many.
     const failing = new Map<string, Array<Candidate & { readonly run: NightshiftCheckRun }>>();
+    const launch: Parameters<typeof launchRecommendations>[0][number][] = [];
 
     for (const [key, runs] of [...pairs].sort(([a], [b]) => a.localeCompare(b))) {
       const [newest, previous] = runs;
       if (!newest) continue;
       const rule = rulesById.get(newest.ruleId)!;
       const state = effectiveState(newest, sceneRevision, staleness);
+      // Launch items are grouped by theme below, in the lowest tier.
+      if (rule.kind === "launch-readiness") {
+        if (rule.enabled) launch.push({ rule, run: newest, state });
+        continue;
+      }
       const target = {
         ruleId: newest.ruleId,
         ...(newest.subjectId === undefined ? {} : { subjectId: newest.subjectId }),
@@ -398,6 +405,7 @@ export function recommend(input: {
       }
     }
 
+    candidates.push(...launchRecommendations(launch).map((recommendation) => ({ recommendation })));
     for (const recommendation of staleByRule.values()) {
       candidates.push({
         recommendation: { ...recommendation, runIds: recommendation.runIds.slice(0, 100) },

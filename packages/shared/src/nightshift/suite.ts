@@ -9,6 +9,7 @@ import {
 } from "@t3tools/contracts";
 
 import { CHECK_KINDS } from "./checks/kinds.ts";
+import { LAUNCH_ITEMS } from "./checks/launchItems.ts";
 import { designRef } from "./designReference.ts";
 import { defaultRules } from "./fixture.ts";
 
@@ -171,6 +172,16 @@ const TAIL: ReadonlyArray<Entry> = [
   })),
 ];
 
+// No section of the brief: the goal is the reason Roblox gives, not a design goal of the brief.
+const LAUNCH: ReadonlyArray<Entry> = LAUNCH_ITEMS.map((item) => ({
+  id: `launch-${item.id}`,
+  kind: "launch-readiness",
+  title: item.title,
+  anchor: "",
+  goal: item.why,
+  params: { launchItem: item.id },
+}));
+
 function toRule(entry: Entry, source: SuiteSource): NightshiftCheckRule {
   const targeted = source !== null && entry.targets !== undefined;
   return {
@@ -178,7 +189,7 @@ function toRule(entry: Entry, source: SuiteSource): NightshiftCheckRule {
     kind: entry.kind,
     title: entry.title,
     designGoal:
-      source === null
+      source === null || entry.anchor === ""
         ? { text: entry.openGoal ?? entry.goal }
         : source.kind === "sample"
           ? { text: entry.goal, source: "sample" }
@@ -215,7 +226,9 @@ export function afterHoursSuite(source: SuiteSource): NightshiftCheckRule[] {
           goal: `${seconds} s: ${goal}`,
           targets: { milestoneSeconds: seconds },
         }));
-  return [...ROUTES, ...OBSERVED, ...milestones, ...TAIL].map((entry) => toRule(entry, source));
+  return [...ROUTES, ...OBSERVED, ...milestones, ...TAIL, ...LAUNCH].map((entry) =>
+    toRule(entry, source),
+  );
 }
 
 /** The computed route rules with the sample's targets, for the five-jewel sample. */
