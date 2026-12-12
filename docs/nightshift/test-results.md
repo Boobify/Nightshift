@@ -11,11 +11,11 @@ Run each from the named package folder. `vp` is the repo's `node_modules/.bin/vp
 | Server (store, Studio client and fake Studio, playtests, media, memory, agent tools, permissions) | `apps/server`        | `../../node_modules/.bin/vp test run src/nightshift src/mcp/toolkits/nightshift src/auth/RpcAuthorization.test.ts` |
 | Inspector UI (logic and real-Chromium browser tests)                                              | `apps/web`           | `../../node_modules/.bin/vp test run src/components/nightshift`                                                    |
 
-Latest results, 2026-12-12, after the final fix wave, at commit `44965f58` with a clean working tree:
+Latest results, 2026-12-12, after the final fix wave, at commit `62842897` with a clean working tree:
 
 | Area                 | Result                                                       |
 | -------------------- | ------------------------------------------------------------ |
-| `packages/shared`    | Test Files 22 passed (22); Tests 173 passed (173)            |
+| `packages/shared`    | Test Files 22 passed (22); Tests 177 passed (177)            |
 | `packages/contracts` | Test Files 1 passed (1); Tests 4 passed (4)                  |
 | `apps/server`        | Test Files 14 passed (14); Tests 113 passed, 1 skipped (114) |
 | `apps/web`           | Test Files 12 passed (12); Tests 68 passed (68)              |
