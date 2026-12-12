@@ -9,6 +9,7 @@ import * as PlatformError from "effect/PlatformError";
 
 import type * as Electron from "electron";
 
+import { NIGHTSHIFT_DISCLOSURE } from "@t3tools/shared/nightshift/identity";
 import * as ElectronApp from "../electron/ElectronApp.ts";
 import * as DesktopAppIdentity from "./DesktopAppIdentity.ts";
 import * as DesktopAssets from "./DesktopAssets.ts";
@@ -160,9 +161,9 @@ describe("DesktopAppIdentity", () => {
     ),
   );
 
-  it.effect.each([{ stage: "Beta", environment: {} }])(
+  it.effect.each([{ stage: "Latest", environment: {} }])(
     "uses a valid native User-Agent product name for $stage",
-    ({ stage, environment }) => {
+    ({ environment }) => {
       const calls: ElectronAppCalls = {
         setAboutPanelOptions: [],
         setDockIcon: [],
@@ -176,9 +177,10 @@ describe("DesktopAppIdentity", () => {
 
           const runtimeName = calls.setName[0];
           assert.isDefined(runtimeName);
-          assert.equal(runtimeName, `Nightshift ${stage}`);
+          assert.equal(runtimeName, "Nightshift");
           assert.match(runtimeName.replaceAll(" ", ""), /^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$/);
-          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, `Nightshift (${stage})`);
+          assert.equal(calls.setAboutPanelOptions[0]?.applicationName, "Nightshift");
+          assert.equal(calls.setAboutPanelOptions[0]?.credits, NIGHTSHIFT_DISCLOSURE);
         }),
         { calls, environment },
       );
