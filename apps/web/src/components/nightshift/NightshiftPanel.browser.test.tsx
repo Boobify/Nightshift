@@ -12,6 +12,7 @@ import { recommend } from "@t3tools/shared/nightshift/recommend";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
+import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { NightshiftInspector } from "./NightshiftPanel";
@@ -56,6 +57,7 @@ function sampleState(): NightshiftProjectState {
     changes: [],
     recommendations,
     hiddenRecommendationCount: hiddenCount,
+    hiddenRecommendations: [],
     overrides: {},
     restoreBoundary: "Nothing to restore yet.",
     problems: [],
@@ -109,5 +111,16 @@ describe("NightshiftInspector", () => {
       "A real crawl through each vent in both directions in Play mode",
     );
     for (const row of unknownRows) expect(row.textContent).not.toMatch(/pass/i);
+  });
+
+  it("moves focus and selection to the next tab with ArrowRight", async () => {
+    await using screen = await renderInspector(sampleState());
+    const today = screen.getByRole("tab", { name: "Today" });
+    await userEvent.click(today);
+    await userEvent.keyboard("{ArrowRight}");
+    const map = screen.getByRole("tab", { name: "Map" });
+    await expect.element(map).toHaveAttribute("aria-selected", "true");
+    await expect.element(map).toHaveFocus();
+    await expect.element(today).toHaveAttribute("tabindex", "-1");
   });
 });

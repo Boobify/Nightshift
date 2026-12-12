@@ -371,12 +371,14 @@ it.layer(layerTest)("NightshiftService", (it) => {
         yield* override(pickup!, "snoozed");
         const hidden = yield* override(guard!, "dismissed");
         expect(hidden.hiddenRecommendationCount).toBe(2);
+        expect(hidden.hiddenRecommendations.map((r) => r.key)).toEqual([guard, pickup].sort());
         expect(hidden.recommendations.map((r) => r.key)).toEqual([vent]);
 
         yield* override(vent!, "clear");
         yield* override(pickup!, "clear");
         const cleared = yield* override(guard!, "clear");
         expect(cleared.overrides).toEqual({});
+        expect(cleared.hiddenRecommendations).toEqual([]);
         expect(cleared.recommendations.map((r) => r.key)).toEqual([pickup, guard, vent]);
 
         yield* override(vent!, "pinned");

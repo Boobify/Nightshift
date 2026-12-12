@@ -25028,8 +25028,6 @@
   "857d494364bcd859": "Not built yet",
   "5ac29aa29ef0c494": "Focus",
   "e8f157086d2c344c": [["count"], " hidden"],
-  "585495d0803ea810": "dismissed",
-  "2e576f2c5e408f96": "snoozed",
   "3c208d40af92f421": "No change has been applied yet.",
   "f3cb35aed87a8ab9": ["Applied \"", ["title"], "\" ", ["time"], "."],
   "b740555b39c4562e": ["Reverted \"", ["title"], "\" ", ["time"], "."],
@@ -25054,5 +25052,7 @@
   "e35c8eb7bc7f516b": "Show again",
   "63793e941ce016f1": "Checks",
   "ac663cf80dea63b5": "Since you last worked",
-  "6dba7d3e11222c3d": "Nightshift: Toggle inspector"
+  "6dba7d3e11222c3d": "Nightshift: Toggle inspector",
+  "f4a3927a0d56af89": "(dismissed)",
+  "d941bb18ae412612": "(snoozed)"
 }

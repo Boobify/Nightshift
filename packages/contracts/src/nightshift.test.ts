@@ -1,10 +1,15 @@
 import { describe, expect, it } from "vite-plus/test";
 import * as Schema from "effect/Schema";
 
-import { NightshiftCheckRun, NightshiftFixtureImport } from "./nightshift.ts";
+import {
+  NightshiftCheckRun,
+  NightshiftFixtureImport,
+  NightshiftProjectState,
+} from "./nightshift.ts";
 
 const decodeRun = Schema.decodeUnknownSync(NightshiftCheckRun);
 const decodeFixture = Schema.decodeUnknownSync(NightshiftFixtureImport);
+const decodeState = Schema.decodeSync(NightshiftProjectState);
 
 const run = {
   id: "run-1",
@@ -47,5 +52,33 @@ describe("NightshiftFixtureImport", () => {
     expect(() => decodeFixture({ ...fixture, points: { spawn: [0, Infinity] } })).toThrow();
     const points = Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [`p${i}`, [0, 0]]));
     expect(() => decodeFixture({ ...fixture, points })).toThrow();
+  });
+});
+
+describe("NightshiftProjectState", () => {
+  it("decodes a snapshot from a server that did not send hidden recommendations", () => {
+    const at = "2026-12-12T00:00:00.000Z";
+    const state = decodeState({
+      enabled: true,
+      project: {
+        schemaVersion: 1,
+        enabled: true,
+        name: "p",
+        focus: "explore",
+        createdAt: at,
+        updatedAt: at,
+      },
+      scene: null,
+      sceneRevision: null,
+      rules: [],
+      runs: [],
+      changes: [],
+      recommendations: [],
+      hiddenRecommendationCount: 0,
+      overrides: {},
+      restoreBoundary: "Nothing to restore yet.",
+      problems: [],
+    });
+    expect(state.enabled && state.hiddenRecommendations).toEqual([]);
   });
 });

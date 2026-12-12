@@ -1,10 +1,11 @@
 import type { NightshiftCommand } from "@t3tools/contracts";
-import { useGT } from "gt-react";
+import { useMessages } from "gt-react";
 import type { ComponentProps } from "react";
 
 import { Button } from "../ui/button";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Spinner } from "../ui/spinner";
+import { WRITE_SCOPE_REASON } from "./nightshiftLabels";
 
 export interface NightshiftCommands {
   /** False when this client lacks the scope to change project files. */
@@ -33,7 +34,7 @@ export function NightshiftCommandButton({
   /** Completes the command at click time, such as a snooze's end. */
   readonly prepare?: ((command: NightshiftCommand) => NightshiftCommand) | undefined;
 }) {
-  const gt = useGT();
+  const messages = useMessages();
   const running = isPendingCommand(commands, command);
   const button = (
     <Button
@@ -52,10 +53,17 @@ export function NightshiftCommandButton({
   );
   if (commands.canWrite) return button;
   return (
-    <SharedTooltipTrigger
-      render={button}
-      disabled={false}
-      label={gt`This connection can read the project but cannot change its files.`}
-    />
+    <SharedTooltipTrigger render={button} disabled={false} label={messages(WRITE_SCOPE_REASON)} />
+  );
+}
+
+/** A menu's first line when its commands are unavailable: menu items cannot show a tooltip. */
+export function WriteScopeMenuNote(props: { readonly commands: NightshiftCommands }) {
+  const messages = useMessages();
+  if (props.commands.canWrite) return null;
+  return (
+    <p className="max-w-64 px-2 py-1 text-xs text-muted-foreground">
+      {messages(WRITE_SCOPE_REASON)}
+    </p>
   );
 }

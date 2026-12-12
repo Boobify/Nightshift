@@ -13,7 +13,7 @@ import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
 import { Collapsible, CollapsiblePanel, CollapsibleTrigger } from "../ui/collapsible";
 import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
-import { NightshiftCommandButton } from "./NightshiftCommandButton";
+import { NightshiftCommandButton, WriteScopeMenuNote } from "./NightshiftCommandButton";
 import {
   ACTION_LABELS,
   EFFORT_LABELS,
@@ -264,6 +264,7 @@ export function UpNextItem(
           <EllipsisIcon aria-hidden />
         </MenuTrigger>
         <MenuPopup align="end">
+          <WriteScopeMenuNote commands={commands} />
           <MenuItem
             disabled={primary.command !== null && writeBlocked}
             onClick={() => (primary.command ? run(primary.command) : primary.open())}

@@ -116,7 +116,7 @@ const make = Effect.gen(function* () {
     const allRuns = values(runs).sort(newestRunFirst);
     const allChanges = values(changes).sort(newestChangeFirst);
     const revision = scene.value ? sceneRevision(scene.value) : null;
-    const { recommendations, hiddenCount } = recommend({
+    const { recommendations, hidden, hiddenCount } = recommend({
       focus: project.focus,
       scene: scene.value ?? null,
       sceneRevision: revision,
@@ -137,6 +137,7 @@ const make = Effect.gen(function* () {
       changes: allChanges.slice(0, MAX_CHANGES),
       recommendations,
       hiddenRecommendationCount: hiddenCount,
+      hiddenRecommendations: hidden,
       overrides: overrides.value ?? {},
       restoreBoundary: !scene.value
         ? "Nothing to restore yet."

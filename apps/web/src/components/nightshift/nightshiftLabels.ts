@@ -16,6 +16,10 @@ export const NIGHTSHIFT_DISCLOSURE = msg(
   "Nightshift is an unofficial fork based on the T3 Code source code. It is not affiliated with, endorsed by, or maintained by T3 Tools, Inc. or Roblox Corporation.",
 );
 
+export const WRITE_SCOPE_REASON = msg(
+  "This connection can read the project but cannot change its files.",
+);
+
 export const CHECK_STATE_LABELS = {
   pass: msg({ context: "check state" })`Pass`,
   fail: msg({ context: "check state" })`Fail`,

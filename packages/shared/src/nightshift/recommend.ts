@@ -190,7 +190,7 @@ export function recommend(input: {
     }
   }
 
-  let hiddenCount = 0;
+  const hidden: NightshiftRecommendation[] = [];
   const visible: Candidate[] = [];
   for (const candidate of candidates) {
     const override = input.overrides[candidate.recommendation.key];
@@ -199,7 +199,7 @@ export function recommend(input: {
       override?.state === "snoozed" &&
       (override.until === undefined || Date.parse(override.until) > Date.parse(input.now));
     if (override?.state === "dismissed" || snoozed) {
-      hiddenCount += 1;
+      hidden.push(candidate.recommendation);
     } else if (override?.state === "pinned") {
       visible.push({
         ...candidate,
@@ -223,5 +223,6 @@ export function recommend(input: {
       return a.recommendation.key.localeCompare(b.recommendation.key);
     })
     .map((c) => c.recommendation);
-  return { recommendations, hiddenCount };
+  hidden.sort((a, b) => a.key.localeCompare(b.key));
+  return { recommendations, hidden, hiddenCount: hidden.length };
 }

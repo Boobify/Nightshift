@@ -2,7 +2,6 @@ import type {
   NightshiftChangeRecord,
   NightshiftCheckRule,
   NightshiftCheckRun,
-  NightshiftOverrides,
 } from "@t3tools/contracts";
 import { effectiveState } from "@t3tools/shared/nightshift/checks";
 
@@ -79,19 +78,4 @@ export function latestChange(changes: ReadonlyArray<NightshiftChangeRecord>) {
     if (event && (latest === null || event.at > latest.at)) latest = { record, ...event };
   }
   return latest;
-}
-
-/** Overrides that keep a recommendation off the list right now. */
-export function hiddenOverrides(
-  overrides: NightshiftOverrides,
-  now: string = new Date().toISOString(),
-) {
-  return Object.entries(overrides)
-    .filter(
-      ([, override]) =>
-        override.state === "dismissed" ||
-        (override.state === "snoozed" && (override.until === undefined || override.until > now)),
-    )
-    .map(([key, override]) => ({ key, override }))
-    .sort((a, b) => a.key.localeCompare(b.key));
 }

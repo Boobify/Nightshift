@@ -4,8 +4,10 @@ import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
 import { resolveStorage } from "../../lib/storage";
+import { setBounded } from "./panel.logic";
 import type { NightshiftSeenMarker } from "./today.logic";
 
+const MAX_ENTRIES = 200;
 const NIGHTSHIFT_TABS = ["today", "map", "changes"] as const;
 export type NightshiftTab = (typeof NIGHTSHIFT_TABS)[number];
 
@@ -65,16 +67,17 @@ export const useNightshiftPanelStore = create<NightshiftPanelState>()(
       setView: (ref, patch) =>
         set((state) => {
           const key = scopedThreadKey(ref);
-          return {
-            byThreadKey: {
-              ...state.byThreadKey,
-              [key]: { ...(state.byThreadKey[key] ?? DEFAULT_VIEW), ...patch },
-            },
-          };
+          const view = { ...(state.byThreadKey[key] ?? DEFAULT_VIEW), ...patch };
+          return { byThreadKey: setBounded(state.byThreadKey, key, view, MAX_ENTRIES) };
         }),
       markSeen: (projectKey, marker) =>
         set((state) => ({
-          lastSeenByProjectKey: { ...state.lastSeenByProjectKey, [projectKey]: marker },
+          lastSeenByProjectKey: setBounded(
+            state.lastSeenByProjectKey,
+            projectKey,
+            marker,
+            MAX_ENTRIES,
+          ),
         })),
     }),
     {

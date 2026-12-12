@@ -1,19 +1,19 @@
 import { NightshiftFocus } from "@t3tools/contracts";
 import { part, plural, T, useGT, useMessages } from "gt-react";
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
-import { useOwnerWindow } from "../../lib/ownerWindow";
 import { formatRelativeTimeLabel } from "../../timestampFormat";
 import { Alert, AlertDescription, AlertTitle } from "../ui/alert";
 import { Button } from "../ui/button";
+import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { ChecksList } from "./ChecksList";
 import { DecisionCard, UpNextItem } from "./DecisionCard";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
-import { FOCUS_LABELS } from "./nightshiftLabels";
+import { FOCUS_LABELS, WRITE_SCOPE_REASON } from "./nightshiftLabels";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftPanelStore } from "./nightshiftPanelStore";
-import { checkRows, hiddenOverrides, latestChange, runsSince, seenMarker } from "./today.logic";
+import { checkRows, latestChange, runsSince } from "./today.logic";
 
 const isFocus = (value: unknown): value is NightshiftFocus =>
   NightshiftFocus.literals.some((focus) => focus === value);
@@ -32,34 +32,14 @@ function Section(props: { readonly title: ReactNode; readonly children: ReactNod
 export function TodayView(props: NightshiftTabProps) {
   const gt = useGT();
   const messages = useMessages();
-  const view = useOwnerWindow();
   const { state, commands, projectId, projectKey } = props;
   const [showHidden, setShowHidden] = useState(false);
   const lastSeen = useNightshiftPanelStore(
     (store) => store.lastSeenByProjectKey[projectKey] ?? null,
   );
 
-  const markSeen = useEffectEvent(() =>
-    useNightshiftPanelStore
-      .getState()
-      .markSeen(projectKey, seenMarker(state.runs, new Date().toISOString())),
-  );
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the persisted "last worked" marker when the view stops being seen: hidden, unmounted, or its window hidden
-  useEffect(() => {
-    if (!props.visible) return;
-    const doc = view.document;
-    const onVisibilityChange = () => {
-      if (doc.visibilityState === "hidden") markSeen();
-    };
-    doc.addEventListener("visibilitychange", onVisibilityChange);
-    return () => {
-      doc.removeEventListener("visibilitychange", onVisibilityChange);
-      markSeen();
-    };
-  }, [props.visible, view]);
-
   const [decision, ...upNext] = state.recommendations;
-  const hidden = showHidden ? hiddenOverrides(state.overrides) : [];
+  const hidden = showHidden ? state.hiddenRecommendations : [];
   const rows = checkRows({
     rules: state.rules,
     runs: state.runs,
@@ -69,6 +49,27 @@ export function TodayView(props: NightshiftTabProps) {
   const change = latestChange(state.changes);
   const newRuns = runsSince(state.runs, lastSeen);
   const focusBlocked = !commands.canWrite || commands.pending !== null;
+
+  const focusSwitch = (
+    <ToggleGroup
+      aria-label={gt`Focus`}
+      className="w-full flex-wrap"
+      value={[state.project.focus]}
+      disabled={focusBlocked}
+      onValueChange={(values) => {
+        const focus = values[0];
+        if (isFocus(focus) && focus !== state.project.focus) {
+          void commands.run({ type: "setFocus", projectId, focus });
+        }
+      }}
+    >
+      {NightshiftFocus.literals.map((focus) => (
+        <Toggle key={focus} value={focus}>
+          {messages(FOCUS_LABELS[focus])}
+        </Toggle>
+      ))}
+    </ToggleGroup>
+  );
 
   return (
     <div className="flex min-w-0 flex-col gap-5 p-3">
@@ -89,24 +90,23 @@ export function TodayView(props: NightshiftTabProps) {
         </Alert>
       ) : null}
 
-      <ToggleGroup
-        aria-label={gt`Focus`}
-        className="w-full flex-wrap"
-        value={[state.project.focus]}
-        disabled={focusBlocked}
-        onValueChange={(values) => {
-          const focus = values[0];
-          if (isFocus(focus) && focus !== state.project.focus) {
-            void commands.run({ type: "setFocus", projectId, focus });
+      {commands.canWrite ? (
+        focusSwitch
+      ) : (
+        // A disabled group takes no hover or focus, so the wrapper carries the reason.
+        <SharedTooltipTrigger
+          render={
+            <div
+              tabIndex={0}
+              className="w-full rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            />
           }
-        }}
-      >
-        {NightshiftFocus.literals.map((focus) => (
-          <Toggle key={focus} value={focus}>
-            {messages(FOCUS_LABELS[focus])}
-          </Toggle>
-        ))}
-      </ToggleGroup>
+          disabled={false}
+          label={messages(WRITE_SCOPE_REASON)}
+        >
+          {focusSwitch}
+        </SharedTooltipTrigger>
+      )}
 
       {decision ? (
         <DecisionCard
@@ -159,11 +159,15 @@ export function TodayView(props: NightshiftTabProps) {
               </div>
               {hidden.length > 0 ? (
                 <ul className="flex flex-col gap-1">
-                  {hidden.map(({ key, override }) => (
+                  {hidden.map(({ key, title }) => (
                     <li key={key} className="flex min-w-0 items-center gap-2 text-xs">
-                      <span className="min-w-0 flex-1 wrap-anywhere text-muted-foreground">
-                        <code>{key}</code>{" "}
-                        {override.state === "dismissed" ? gt`dismissed` : gt`snoozed`}
+                      <span className="min-w-0 flex-1 wrap-anywhere text-foreground">
+                        {title}{" "}
+                        <span className="text-muted-foreground">
+                          {state.overrides[key]?.state === "dismissed"
+                            ? gt`(dismissed)`
+                            : gt`(snoozed)`}
+                        </span>
                       </span>
                       <NightshiftCommandButton
                         size="xs"

@@ -1,3 +1,4 @@
+import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId } from "./baseSchemas.ts";
@@ -307,6 +308,10 @@ export const NightshiftProjectState = Schema.Union([
     changes: Schema.Array(NightshiftChangeRecord),
     recommendations: Schema.Array(NightshiftRecommendation),
     hiddenRecommendationCount: Schema.Number,
+    // Older servers did not send the hidden items themselves.
+    hiddenRecommendations: Schema.Array(NightshiftRecommendation).pipe(
+      Schema.withDecodingDefault(Effect.succeed([])),
+    ),
     overrides: NightshiftOverrides,
     restoreBoundary: Text,
     problems: Schema.Array(NightshiftProblem).check(Schema.isMaxLength(MAX_LINES)),

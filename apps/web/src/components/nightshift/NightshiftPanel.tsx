@@ -14,6 +14,8 @@ import type {
 import { msg, T, useGT, useMessages, Var, type Msg } from "gt-react";
 import { EllipsisIcon, Maximize2Icon, Minimize2Icon, MoonStarIcon } from "lucide-react";
 import {
+  useEffect,
+  useEffectEvent,
   useId,
   useRef,
   useState,
@@ -23,6 +25,7 @@ import {
 } from "react";
 
 import { m } from "../../i18n/messages";
+import { useOwnerWindow } from "../../lib/ownerWindow";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useEnvironmentQuery } from "../../state/query";
 import { serverEnvironment } from "../../state/server";
@@ -35,7 +38,12 @@ import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../ui/menu";
 import { Spinner } from "../ui/spinner";
 import { stackedThreadToast, toastManager } from "../ui/toast";
 import { Toggle } from "../ui/toggle";
-import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
+import {
+  NightshiftCommandButton,
+  type NightshiftCommands,
+  WriteScopeMenuNote,
+} from "./NightshiftCommandButton";
+import { MapView } from "./MapView";
 import { DATA_SOURCE_LABELS, NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
   nightshiftProjectKey,
@@ -44,6 +52,8 @@ import {
   useNightshiftPanelStore,
   useNightshiftView,
 } from "./nightshiftPanelStore";
+import { subscriptionInput } from "./panel.logic";
+import { seenMarker } from "./today.logic";
 import { TodayView } from "./TodayView";
 
 export type NightshiftEnabledState = Extract<NightshiftProjectState, { enabled: true }>;
@@ -71,7 +81,7 @@ const TABS: ReadonlyArray<{
   readonly Body: ComponentType<NightshiftTabProps> | null;
 }> = [
   { id: "today", label: msg({ context: "Nightshift tab" })`Today`, Body: TodayView },
-  { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: null },
+  { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: MapView },
   { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: null },
 ];
 
@@ -84,12 +94,14 @@ export function NightshiftPanel(props: {
 }) {
   const messages = useMessages();
   const { environmentId, projectId } = props;
+  const input = subscriptionInput(props.visible, projectId);
   const query = useEnvironmentQuery(
-    props.visible && projectId !== null
-      ? serverEnvironment.nightshiftLive({ environmentId, input: { projectId } })
-      : null,
+    input ? serverEnvironment.nightshiftLive({ environmentId, input }) : null,
     messages,
   );
+  // While hidden there is no subscription; the last state keeps the view mounted for its return.
+  const [lastState, setLastState] = useState<NightshiftProjectState | null>(null);
+  if (query.data !== null && query.data !== lastState) setLastState(query.data);
   const canWrite = useAtomValue(serverEnvironment.executeNightshift.permissionAtom(environmentId));
   const execute = useAtomCommand(serverEnvironment.executeNightshift, {
     label: "nightshift execute",
@@ -125,7 +137,7 @@ export function NightshiftPanel(props: {
       projectId={projectId}
       projectName={props.projectName}
       visible={props.visible}
-      state={query.data}
+      state={query.data ?? lastState}
       error={query.error}
       commands={{ canWrite, pending, run }}
     />
@@ -214,6 +226,26 @@ function EnabledInspector(
   const openTab: NightshiftTabProps["openTab"] = (tab, selection) =>
     useNightshiftPanelStore.getState().setView(threadRef, { tab, ...selection });
 
+  const ownerWindow = useOwnerWindow();
+  const markSeen = useEffectEvent(() =>
+    useNightshiftPanelStore
+      .getState()
+      .markSeen(props.projectKey, seenMarker(state.runs, new Date().toISOString())),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the persisted "last worked" marker when the panel stops being seen: hidden, unmounted, or its window hidden
+  useEffect(() => {
+    if (!props.visible) return;
+    const doc = ownerWindow.document;
+    const onVisibilityChange = () => {
+      if (doc.visibilityState === "hidden") markSeen();
+    };
+    doc.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      doc.removeEventListener("visibilitychange", onVisibilityChange);
+      markSeen();
+    };
+  }, [props.visible, ownerWindow]);
+
   const onTabKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     const index = TABS.indexOf(active);
     const next =
@@ -268,6 +300,7 @@ function EnabledInspector(
             <EllipsisIcon aria-hidden />
           </MenuTrigger>
           <MenuPopup align="end">
+            <WriteScopeMenuNote commands={commands} />
             <MenuItem
               variant="destructive"
               disabled={!commands.canWrite || commands.pending !== null}
@@ -329,7 +362,15 @@ function EnabledInspector(
         className="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto"
       >
         {Body ? (
-          <Body {...props} openTab={openTab} />
+          <Body
+            state={state}
+            projectId={props.projectId}
+            projectKey={props.projectKey}
+            threadRef={threadRef}
+            visible={props.visible}
+            commands={commands}
+            openTab={openTab}
+          />
         ) : (
           <p className="p-4 text-sm text-muted-foreground">
             <T>Not built yet</T>

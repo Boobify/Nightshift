@@ -5,7 +5,7 @@ import type {
 } from "@t3tools/contracts";
 import { describe, expect, it } from "vite-plus/test";
 
-import { checkRows, hiddenOverrides, latestChange, runsSince } from "./today.logic";
+import { checkRows, latestChange, runsSince } from "./today.logic";
 
 const rule = (id: string, title: string): NightshiftCheckRule => ({
   id,
@@ -140,24 +140,5 @@ describe("latestChange", () => {
       ]),
     ).toMatchObject({ kind: "reverted", at: "2026-01-03T00:00:00.000Z" });
     expect(latestChange([record("proposed", { status: "proposed" })])).toBeNull();
-  });
-});
-
-describe("hiddenOverrides", () => {
-  it("lists dismissed and unexpired snoozes, not pins or expired snoozes", () => {
-    const now = "2026-01-02T00:00:00.000Z";
-    const updatedAt = "2026-01-01T00:00:00.000Z";
-    expect(
-      hiddenOverrides(
-        {
-          pinned: { state: "pinned", updatedAt },
-          dismissed: { state: "dismissed", updatedAt },
-          "snoozed-forever": { state: "snoozed", updatedAt },
-          "snoozed-later": { state: "snoozed", until: "2026-01-03T00:00:00.000Z", updatedAt },
-          "snooze-expired": { state: "snoozed", until: "2026-01-01T12:00:00.000Z", updatedAt },
-        },
-        now,
-      ).map((entry) => entry.key),
-    ).toEqual(["dismissed", "snoozed-forever", "snoozed-later"]);
   });
 });

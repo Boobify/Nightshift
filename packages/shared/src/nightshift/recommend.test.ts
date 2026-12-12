@@ -135,6 +135,7 @@ describe("recommend", () => {
       },
     });
     expect(hidden.hiddenCount).toBe(2);
+    expect(hidden.hidden.map((r) => r.key)).toEqual([pickupKey, ventKey].sort());
     expect(hidden.recommendations.map((r) => r.key)).toEqual([`check:${rules[2]!.id}`]);
 
     const forever = recommend({ ...base, overrides: { [ventKey]: { state: "snoozed", ...at } } });
