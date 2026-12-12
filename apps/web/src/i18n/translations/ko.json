@@ -23138,5 +23138,9 @@
   ],
   "8f02d8341ba65f40": "Up to date.",
   "b45e6c27ad59750f": ["Up to date. Last checked ", ["lastChecked"], "."],
-  "764bba4145271698": "This copy has no GitHub remote to update from."
+  "764bba4145271698": "This copy has no GitHub remote to update from.",
+  "96848156578c9b61": "Why it matters:",
+  "9a1c5f074e49ff81": "Roblox docs",
+  "7184c2f3fddf261d": "Static code check: the call exists, not proof it runs",
+  "66d8259129b642b8": "Launch"
 }

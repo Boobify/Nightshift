@@ -25,6 +25,7 @@ import {
   checksByArea,
   environmentText,
   evidenceLabel,
+  launchDetails,
   sceneBaselines,
 } from "./checks.logic";
 import { ValueAgainstTarget } from "./ChecksList";
@@ -274,11 +275,12 @@ function RuleCard(props: {
   const shown = showAll ? latest : latest.slice(0, SHOWN_RESULTS);
   const kind = CHECK_KINDS[rule.kind];
   const target = ruleTarget(rule);
+  const launch = launchDetails(rule);
   return (
     <li className="flex min-w-0 flex-col gap-2 py-3" data-rule-id={rule.id}>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <h4 className="min-w-0 flex-1 text-sm font-medium text-foreground">{rule.title}</h4>
-        {kind.compute ? null : (
+        {kind.compute && !launch?.manual ? null : (
           <Badge variant="outline" size="sm">
             <T>Manual</T>
           </Badge>
@@ -301,7 +303,25 @@ function RuleCard(props: {
           />
         </label>
       </div>
-      <DesignGoal rule={rule} state={props.state} />
+      {launch ? (
+        <p className="text-xs text-foreground">
+          <span className="text-muted-foreground">
+            <T>Why it matters:</T>{" "}
+          </span>
+          {launch.why}{" "}
+          <a
+            href={launch.docs}
+            target="_blank"
+            rel="noreferrer noopener"
+            className="text-muted-foreground underline underline-offset-4"
+          >
+            <T>Roblox docs</T>
+          </a>
+        </p>
+      ) : (
+        <DesignGoal rule={rule} state={props.state} />
+      )}
+      {launch?.manual ? <p className="text-xs text-muted-foreground">{launch.manual}</p> : null}
       {kind.instruction ? (
         <p className="text-xs text-muted-foreground">{kind.instruction}</p>
       ) : null}

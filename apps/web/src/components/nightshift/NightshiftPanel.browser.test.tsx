@@ -335,6 +335,53 @@ describe("NightshiftInspector", () => {
     ]);
   });
 
+  it("shows a launch item with its why line, a plain docs link and the static check label", async () => {
+    const state = sampleState();
+    if (!state.enabled) throw new Error("expected an enabled state");
+    const rule = {
+      id: "launch-invite-prompt",
+      kind: "launch-readiness" as const,
+      title: "Invite prompt",
+      designGoal: { text: "Playing with friends is a ranking signal." },
+      params: { launchItem: "invite-prompt" },
+      enabled: true,
+    };
+    const { estimateKind: _e, value: _v, target: _t, subjectId: _s, ...base } = state.runs[0]!;
+    const found = {
+      ...base,
+      id: "launch-run",
+      ruleId: rule.id,
+      state: "pass" as const,
+      method: "static" as const,
+      environment: "Project scripts",
+      summary: "Found in src/Invite.luau:2 (1 match in 1 Luau file on disk): <b>x</b>.",
+      missing: [],
+    };
+    await using screen = await renderInspector({
+      ...state,
+      rules: [...state.rules, rule],
+      latestByCheck: [found, ...state.runs],
+    });
+    await userEvent.click(screen.getByRole("tab", { name: "Checks" }));
+    await expect.element(screen.getByRole("heading", { name: "Launch" })).toBeVisible();
+    await expect
+      .element(screen.getByText("Playing with friends is a ranking signal.", { exact: false }))
+      .toBeVisible();
+    const docs = screen.getByRole("link", { name: "Roblox docs" });
+    await expect
+      .element(docs)
+      .toHaveAttribute(
+        "href",
+        "https://create.roblox.com/docs/production/promotion/invite-prompts",
+      );
+    await expect.element(docs).toHaveAttribute("rel", "noreferrer noopener");
+    await expect
+      .element(screen.getByText("Static code check: the call exists, not proof it runs").first())
+      .toBeVisible();
+    // Script text is shown as text, never as markup.
+    await expect.element(screen.getByText("<b>x</b>", { exact: false })).toBeVisible();
+  });
+
   it("opens the Checks tab at the target field from a rule with no target", async () => {
     await using screen = await renderInspector(sampleState({ targets: false }));
     await userEvent.click(screen.getByRole("tab", { name: "Today" }));
