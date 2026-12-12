@@ -17,6 +17,7 @@
     "start:marketing": "vp run --filter @t3tools/marketing preview",
     "start:mock-update-server": "node scripts/mock-update-server.ts",
     "screenshots:mobile": "node scripts/mobile-showcase.ts",
+    "nightshift": "node scripts/nightshift-launch.ts",
     "icons:export": "node scripts/nightshift-export-icons.ts",
     "icons:check": "node scripts/nightshift-export-icons.ts --check",
     "i18n:check": "node scripts/i18n-check.ts",
