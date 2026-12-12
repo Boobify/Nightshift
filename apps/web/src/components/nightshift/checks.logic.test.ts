@@ -66,6 +66,8 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     invalidations: [],
     baselines: [],
     briefAvailable: false,
+    scenarios: [],
+    playtests: [],
     ...overrides,
   };
 }

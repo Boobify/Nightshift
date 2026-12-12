@@ -823,6 +823,10 @@
     "./nightshift/fiveJewel": {
       "types": "./src/nightshift/fixtures/fiveJewel.ts",
       "import": "./src/nightshift/fixtures/fiveJewel.ts"
+    },
+    "./nightshift/playtest": {
+      "types": "./src/nightshift/playtest.ts",
+      "import": "./src/nightshift/playtest.ts"
     }
   },
   "scripts": {

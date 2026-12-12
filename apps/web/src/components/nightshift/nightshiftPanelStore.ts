@@ -9,7 +9,7 @@ import { keepNewest, setBounded } from "./panel.logic";
 import type { NightshiftSeenMarker } from "./today.logic";
 
 const MAX_ENTRIES = 200;
-const NIGHTSHIFT_TABS = ["today", "checks", "map", "changes", "studio"] as const;
+const NIGHTSHIFT_TABS = ["today", "checks", "map", "changes", "studio", "playtest"] as const;
 export type NightshiftTab = (typeof NIGHTSHIFT_TABS)[number];
 
 export interface NightshiftThreadView {
@@ -18,6 +18,8 @@ export interface NightshiftThreadView {
   readonly selectedRunId: string | null;
   /** The rule the Checks tab opens at, such as one that needs a target. */
   readonly selectedRuleId: string | null;
+  /** The playtest session the Playtest tab shows. */
+  readonly selectedPlaytestId: string | null;
 }
 
 const DEFAULT_VIEW: NightshiftThreadView = {
@@ -25,6 +27,7 @@ const DEFAULT_VIEW: NightshiftThreadView = {
   selectedObjectId: null,
   selectedRunId: null,
   selectedRuleId: null,
+  selectedPlaytestId: null,
 };
 
 interface NightshiftPanelState {
@@ -46,6 +49,7 @@ function readView(value: unknown): NightshiftThreadView {
     selectedObjectId: isString(view.selectedObjectId) ? view.selectedObjectId : null,
     selectedRunId: isString(view.selectedRunId) ? view.selectedRunId : null,
     selectedRuleId: isString(view.selectedRuleId) ? view.selectedRuleId : null,
+    selectedPlaytestId: isString(view.selectedPlaytestId) ? view.selectedPlaytestId : null,
   };
 }
 

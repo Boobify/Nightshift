@@ -97,6 +97,8 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     invalidations: [],
     baselines: [],
     briefAvailable: false,
+    scenarios: [],
+    playtests: [],
   };
 }
 

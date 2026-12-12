@@ -60,6 +60,8 @@ const state = {
   invalidations: [],
   baselines: [],
   briefAvailable: false,
+  scenarios: [],
+  playtests: [],
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

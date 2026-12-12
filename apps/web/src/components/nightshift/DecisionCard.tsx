@@ -53,7 +53,9 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
       ? "checks"
       : action.kind === "open-studio"
         ? "studio"
-        : "changes";
+        : action.kind === "open-playtest"
+          ? "playtest"
+          : "changes";
   return {
     command,
     open: () =>
@@ -63,6 +65,7 @@ function primaryAction(recommendation: NightshiftRecommendation, context: Action
             selectedObjectId: action.subjectId ?? null,
             selectedRunId: recommendation.runIds[0] ?? null,
             selectedRuleId: action.ruleId ?? null,
+            selectedPlaytestId: action.playtestId ?? null,
           }),
   };
 }

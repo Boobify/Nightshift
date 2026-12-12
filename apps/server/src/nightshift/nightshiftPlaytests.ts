@@ -33,7 +33,7 @@ type PlaytestCommand = Extract<
       | "cancelPlaytest";
   }
 >;
-export type PlaytestEventInput = Omit<NightshiftPlaytestEvent, "t" | "at">;
+type PlaytestEventInput = Omit<NightshiftPlaytestEvent, "t" | "at">;
 
 const MAX_LISTED = 50;
 const MAX_EVIDENCE = 100;
@@ -45,14 +45,14 @@ const scenarioPath = (id: string) => `scenarios/${id}.json`;
 const playtestPath = (id: string) => `playtests/${id}.json`;
 
 /** The run's environment name, from the detail a person gave when starting. */
-export const environmentLabel = (detail: NightshiftEnvironmentDetail) =>
+const environmentLabel = (detail: NightshiftEnvironmentDetail) =>
   [detail.device, detail.network, detail.build].filter(Boolean).join(" · ") || "Playtest";
 
 /**
  * How a finished session ends: any failure fails it, a pass needs every step marked and every
  * assertion passing, and anything less is incomplete, never a pass.
  */
-export function finishStatus(playtest: NightshiftPlaytest): NightshiftPlaytest["status"] {
+function finishStatus(playtest: NightshiftPlaytest): NightshiftPlaytest["status"] {
   if (
     playtest.steps.some((step) => step.outcome === "failed") ||
     playtest.assertions.some((assertion) => assertion.outcome === "fail")

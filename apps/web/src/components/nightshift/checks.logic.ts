@@ -96,7 +96,9 @@ export const evidenceLabel = (evidence: NightshiftEvidence) =>
       ? `Run ${evidence.ref.slice(0, 8)}`
       : evidence.kind === "thread"
         ? `Thread ${evidence.ref}`
-        : `Note: ${evidence.ref}`;
+        : evidence.kind === "playtest"
+          ? `Playtest ${evidence.ref.slice(0, 8)}`
+          : `Note: ${evidence.ref}`;
 
 const EVIDENCE_KINDS = ["media", "note", "run", "thread"] as const;
 

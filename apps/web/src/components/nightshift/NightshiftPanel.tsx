@@ -59,6 +59,7 @@ import {
   useNightshiftView,
 } from "./nightshiftPanelStore";
 import { subscriptionInput } from "./panel.logic";
+import { PlaytestView } from "./PlaytestView";
 import { StudioView } from "./StudioView";
 import { seenMarker } from "./today.logic";
 import { TodayView } from "./TodayView";
@@ -80,7 +81,10 @@ export interface NightshiftTabProps {
   readonly openTab: (
     tab: NightshiftTab,
     selection?: Partial<
-      Pick<NightshiftThreadView, "selectedObjectId" | "selectedRunId" | "selectedRuleId">
+      Pick<
+        NightshiftThreadView,
+        "selectedObjectId" | "selectedRunId" | "selectedRuleId" | "selectedPlaytestId"
+      >
     >,
   ) => void;
 }
@@ -95,6 +99,7 @@ const TABS: ReadonlyArray<{
   { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: MapView },
   { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: ChangesView },
   { id: "studio", label: msg({ context: "Nightshift tab" })`Studio`, Body: StudioView },
+  { id: "playtest", label: msg({ context: "Nightshift tab" })`Playtest`, Body: PlaytestView },
 ];
 
 const isNightshiftError = Schema.is(NightshiftError);
