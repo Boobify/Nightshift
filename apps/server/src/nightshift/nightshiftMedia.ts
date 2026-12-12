@@ -9,6 +9,7 @@ import {
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import { isNetworkPath } from "@t3tools/shared/path";
 import * as Effect from "effect/Effect";
+import * as Option from "effect/Option";
 import * as Schema from "effect/Schema";
 import * as Stream from "effect/Stream";
 
@@ -18,8 +19,9 @@ import { fail, FILE_ID, orStorage, requireFileId } from "./NightshiftStore.ts";
 type Store = Effect.Success<typeof NightshiftStore.make>;
 type MediaCommand = Extract<
   NightshiftCommand,
-  { type: "importMedia" | "saveMediaBytes" | "updateMedia" | "removeMedia" }
+  { type: "saveMediaBytes" | "updateMedia" | "removeMedia" }
 >;
+type ImportCommand = Extract<NightshiftCommand, { type: "importMedia" }>;
 
 const MEDIA_INDEX = "media-index.json";
 const MEDIA_EXTENSIONS = [
@@ -43,6 +45,26 @@ const MAX_MEDIA = 500;
 const COPY_CHUNK_BYTES = 1024 * 1024;
 
 const MediaIndex = Schema.Array(NightshiftMediaItem);
+const MAX_LINK_HOPS = 40;
+
+/** The folders of real media and generated output; none belongs in Git. */
+const IGNORED_FOLDERS = ["media/", "cache/", "trash/", "exports/"];
+
+/** Adds any missing folder line to `.nightshift/.gitignore`, keeping every line already there. */
+export const ensureIgnored = Effect.fn("NightshiftMedia.ensureIgnored")(function* (
+  store: Store,
+  root: string,
+) {
+  const file = yield* store.resolve(root, ".gitignore");
+  const current = (yield* store.fs.exists(file).pipe(orStorage("Could not read .nightshift/.")))
+    ? yield* store.fs.readFileString(file).pipe(orStorage("Could not read .nightshift/.gitignore."))
+    : "";
+  const lines = new Set(current.split(/\r?\n/).map((line) => line.trim()));
+  const missing = IGNORED_FOLDERS.filter((folder) => !lines.has(folder));
+  if (missing.length === 0) return;
+  const separator = current === "" || current.endsWith("\n") ? "" : "\n";
+  yield* store.writeText(root, ".gitignore", `${current}${separator}${missing.join("\n")}\n`);
+});
 
 export const readMediaIndex = (store: Store, root: string) =>
   store.readJson(root, MEDIA_INDEX, MediaIndex);
@@ -126,7 +148,130 @@ const findItem = Effect.fn("NightshiftMedia.findItem")(function* (
 const cannotRead = () =>
   fail("invalid-input", "There is no file at that path, or Nightshift cannot read it.");
 
-/** Media commands for one enabled project. Returns the new item's id for an import or a save. */
+const refuseNetwork = () =>
+  fail(
+    "invalid-input",
+    "Give the full path of a file on this computer. Network and device paths are refused.",
+  );
+
+/**
+ * Follows links one at a time, refusing a link whose target is a network or device path before
+ * anything resolves it: resolving a share path makes Windows sign in to that host.
+ */
+const followLinks = Effect.fn("NightshiftMedia.followLinks")(function* (
+  store: Store,
+  start: string,
+) {
+  const { fs, path } = store;
+  let current = path.resolve(start);
+  for (let hop = 0; hop < MAX_LINK_HOPS; hop++) {
+    const { root } = path.parse(current);
+    const segments = current
+      .slice(root.length)
+      .split(/[\\/]+/)
+      .filter(Boolean);
+    let prefix = root;
+    let next: string | null = null;
+    for (const [index, segment] of segments.entries()) {
+      prefix = path.join(prefix, segment);
+      const target = yield* fs.readLink(prefix).pipe(Effect.option);
+      if (Option.isNone(target)) continue;
+      if (isNetworkPath(target.value)) return yield* refuseNetwork();
+      next = path.resolve(path.dirname(prefix), target.value, ...segments.slice(index + 1));
+      break;
+    }
+    if (next === null) return current;
+    current = next;
+  }
+  return yield* fail("invalid-input", "That path goes through too many links.");
+});
+
+export interface StagedImport {
+  readonly id: string;
+  readonly file: string;
+  readonly name: string;
+  readonly sizeBytes: number;
+  readonly sha256: string;
+}
+
+/**
+ * Checks the source and copies it into `media/<id>.<ext>`. It takes no project lock, so a long copy
+ * stalls nothing; `commitImport` then records it under the lock.
+ */
+export const stageImport = Effect.fn("NightshiftMedia.stageImport")(function* (
+  store: Store,
+  root: string,
+  command: ImportCommand,
+  newId: Effect.Effect<string>,
+) {
+  const { fs, path } = store;
+  const source = command.sourcePath.trim();
+  // UNC and device paths (\\server\share, \\?\, \\.\) reach other machines or raw devices.
+  if (!path.isAbsolute(source) || isNetworkPath(source)) return yield* refuseNetwork();
+  const extension = path.extname(source).slice(1).toLowerCase();
+  if (!MEDIA_EXTENSIONS.includes(extension)) {
+    return yield* fail(
+      "invalid-input",
+      `Nightshift imports only ${MEDIA_EXTENSIONS.join(", ")} files.`,
+    );
+  }
+  const linkFree = yield* followLinks(store, source);
+  const real = yield* fs.realPath(linkFree).pipe(Effect.catch(cannotRead));
+  if (isNetworkPath(real)) return yield* refuseNetwork();
+  const info = yield* fs.stat(real).pipe(Effect.catch(cannotRead));
+  if (info.type !== "File") {
+    return yield* fail("invalid-input", "That path is a folder or a device, not a file.");
+  }
+  if (Number(info.size) > MAX_IMPORT_BYTES) {
+    return yield* fail("invalid-input", "That file is larger than 1 GiB.");
+  }
+  const id = yield* newId;
+  const file = `${id}.${extension}`;
+  const copied = yield* copyHashed(
+    store,
+    real,
+    yield* prepareTarget(store, root, `media/${file}`),
+    MAX_IMPORT_BYTES,
+  );
+  return { id, file, name: path.basename(source).slice(0, 256), ...copied } satisfies StagedImport;
+});
+
+/** Removes a staged copy that was not recorded. */
+export const discardStaged = (store: Store, root: string, staged: StagedImport) =>
+  store.remove(root, `media/${staged.file}`).pipe(Effect.ignore({ log: true }));
+
+/** Records a staged copy in the index, under the project lock. */
+export const commitImport = Effect.fn("NightshiftMedia.commitImport")(function* (
+  store: Store,
+  root: string,
+  command: ImportCommand,
+  staged: StagedImport,
+  now: string,
+) {
+  const items = yield* readIndexForWrite(store, root);
+  if (items.length >= MAX_MEDIA) {
+    return yield* fail("invalid-input", `The media library holds at most ${MAX_MEDIA} items.`);
+  }
+  yield* ensureIgnored(store, root);
+  yield* store.writeJson(root, MEDIA_INDEX, [
+    ...items,
+    {
+      id: staged.id,
+      file: staged.file,
+      name: staged.name,
+      kind: command.kind,
+      truth: command.truth,
+      ...(command.capturedAt === undefined ? {} : { capturedAt: command.capturedAt }),
+      importedAt: now,
+      sizeBytes: staged.sizeBytes,
+      sha256: staged.sha256,
+      ...(command.note?.trim() ? { note: command.note.trim() } : {}),
+      markers: [],
+    } satisfies NightshiftMediaItem,
+  ]);
+});
+
+/** Media commands for one enabled project, under its lock. Returns a saved image's id. */
 export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
   store: Store,
   root: string,
@@ -137,65 +282,11 @@ export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
   const { fs, path } = store;
   const { now } = context;
   const items = yield* readIndexForWrite(store, root);
-  const addItem = (item: NightshiftMediaItem) =>
-    store.writeJson(root, MEDIA_INDEX, [...items, item]).pipe(Effect.as({ mediaId: item.id }));
-  if (
-    (command.type === "importMedia" || command.type === "saveMediaBytes") &&
-    items.length >= MAX_MEDIA
-  ) {
-    return yield* fail("invalid-input", `The media library holds at most ${MAX_MEDIA} items.`);
-  }
-
   switch (command.type) {
-    case "importMedia": {
-      const source = command.sourcePath.trim();
-      // UNC and device paths (\\server\share, \\?\, \\.\) reach other machines or raw devices.
-      if (!path.isAbsolute(source) || isNetworkPath(source)) {
-        return yield* fail(
-          "invalid-input",
-          "Give the full path of a file on this computer. Network and device paths are refused.",
-        );
-      }
-      const extension = path.extname(source).slice(1).toLowerCase();
-      if (!MEDIA_EXTENSIONS.includes(extension)) {
-        return yield* fail(
-          "invalid-input",
-          `Nightshift imports only ${MEDIA_EXTENSIONS.join(", ")} files.`,
-        );
-      }
-      const real = yield* fs.realPath(source).pipe(Effect.catch(cannotRead));
-      if (isNetworkPath(real)) {
-        return yield* fail("invalid-input", "That path leads to a network share or a device.");
-      }
-      const info = yield* fs.stat(real).pipe(Effect.catch(cannotRead));
-      if (info.type !== "File") {
-        return yield* fail("invalid-input", "That path is a folder or a device, not a file.");
-      }
-      if (Number(info.size) > MAX_IMPORT_BYTES) {
-        return yield* fail("invalid-input", "That file is larger than 1 GiB.");
-      }
-      const id = yield* context.newId;
-      const file = `${id}.${extension}`;
-      const copied = yield* copyHashed(
-        store,
-        real,
-        yield* prepareTarget(store, root, `media/${file}`),
-        MAX_IMPORT_BYTES,
-      );
-      return yield* addItem({
-        id,
-        file,
-        name: path.basename(source).slice(0, 256),
-        kind: command.kind,
-        truth: command.truth,
-        ...(command.capturedAt === undefined ? {} : { capturedAt: command.capturedAt }),
-        importedAt: now,
-        ...copied,
-        ...(command.note?.trim() ? { note: command.note.trim() } : {}),
-        markers: [],
-      });
-    }
     case "saveMediaBytes": {
+      if (items.length >= MAX_MEDIA) {
+        return yield* fail("invalid-input", `The media library holds at most ${MAX_MEDIA} items.`);
+      }
       const extension = path.extname(command.name).slice(1).toLowerCase();
       if (!IMAGE_EXTENSIONS.includes(extension)) {
         return yield* fail(
@@ -214,6 +305,7 @@ export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
         project.activeSceneId !== undefined && FILE_ID.test(project.activeSceneId)
           ? (yield* store.readScene(root, project.activeSceneId)).value
           : undefined;
+      yield* ensureIgnored(store, root);
       const id = yield* context.newId;
       const file = `${id}.${extension}`;
       const target = yield* prepareTarget(store, root, `media/${file}`);
@@ -222,18 +314,22 @@ export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
         Effect.onError(() => fs.remove(`${target}.part`, { force: true }).pipe(Effect.ignore)),
         orStorage("The image could not be saved."),
       );
-      return yield* addItem({
-        id,
-        file,
-        name: path.basename(command.name).slice(0, 256),
-        kind: "screenshot",
-        truth: command.truth,
-        importedAt: now,
-        sizeBytes: bytes.length,
-        sha256: NodeCrypto.createHash("sha256").update(bytes).digest("hex"),
-        ...(scene ? { sceneRevision: sceneRevision(scene) } : {}),
-        markers: [],
-      });
+      yield* store.writeJson(root, MEDIA_INDEX, [
+        ...items,
+        {
+          id,
+          file,
+          name: path.basename(command.name).slice(0, 256),
+          kind: "screenshot",
+          truth: command.truth,
+          importedAt: now,
+          sizeBytes: bytes.length,
+          sha256: NodeCrypto.createHash("sha256").update(bytes).digest("hex"),
+          ...(scene ? { sceneRevision: sceneRevision(scene) } : {}),
+          markers: [],
+        } satisfies NightshiftMediaItem,
+      ]);
+      return { mediaId: id };
     }
     case "updateMedia": {
       const item = yield* findItem(items, command.mediaId);
@@ -256,21 +352,26 @@ export const runMediaCommand = Effect.fn("NightshiftMedia.run")(function* (
     }
     case "removeMedia": {
       const item = yield* findItem(items, command.mediaId);
+      yield* ensureIgnored(store, root);
       // Kept in the trash with its record, so a removal can be undone by hand.
       const stamp = now.replace(/[^0-9A-Za-z]/g, "");
-      const relative = mediaPath(item);
-      if (relative !== null) {
-        const from = yield* store.resolve(root, relative);
-        if (yield* fs.exists(from).pipe(Effect.orElseSucceed(() => false))) {
-          const to = yield* prepareTarget(store, root, `trash/media-${stamp}-${item.file}`);
-          yield* fs.rename(from, to).pipe(orStorage("The media file could not be moved."));
-        }
-      }
       yield* store.writeJson(root, `trash/media-${stamp}-${item.id}.json`, item);
       yield* store.writeJson(
         root,
         MEDIA_INDEX,
         items.filter((entry) => entry.id !== item.id),
+      );
+      const relative = mediaPath(item);
+      if (relative === null) return null;
+      const from = yield* store.resolve(root, relative);
+      if (!(yield* fs.exists(from).pipe(Effect.orElseSucceed(() => false)))) return null;
+      // The index already lets go of the item; if the file cannot move, it gets it back.
+      yield* prepareTarget(store, root, `trash/media-${stamp}-${item.file}`).pipe(
+        Effect.flatMap((to) => fs.rename(from, to)),
+        orStorage("The media file could not be moved to the trash, so it was kept."),
+        Effect.tapError(() =>
+          store.writeJson(root, MEDIA_INDEX, items).pipe(Effect.ignore({ log: true })),
+        ),
       );
       return null;
     }

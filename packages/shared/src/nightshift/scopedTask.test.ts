@@ -64,7 +64,7 @@ const state = {
   playtests: [],
   media: [],
   mediaFolder: "",
-  demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
+  demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

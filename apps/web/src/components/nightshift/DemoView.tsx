@@ -6,7 +6,12 @@ import type {
   NightshiftMediaTruth,
   NightshiftRunSheet,
 } from "@t3tools/contracts";
-import { markerLinks, runSheetTotal, DEMO_BUDGET_SECONDS } from "@t3tools/shared/nightshift/demo";
+import {
+  DEMO_BUDGET_SECONDS,
+  markerLinks,
+  referencedMedia,
+  runSheetTotal,
+} from "@t3tools/shared/nightshift/demo";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { PlusIcon, Trash2Icon, XIcon } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
@@ -113,8 +118,9 @@ export function DemoView(props: NightshiftTabProps) {
         </NightshiftCommandButton>
         <p className="text-xs text-muted-foreground">
           <T>
-            Writes the media files, the run sheet, the checklist, a contact sheet and a manifest
-            with every file's hash and what is missing into .nightshift/exports/.
+            Writes the media the demo uses and the media you include, the run sheet, the checklist,
+            a contact sheet and a manifest with every file's hash and what is missing into
+            .nightshift/exports/.
           </T>
         </p>
       </Section>
@@ -534,11 +540,35 @@ function ContactSheet(props: NightshiftTabProps) {
     );
   }
   const busy = !commands.canWrite || commands.pending !== null;
+  const { include } = state.demo;
+  // What the handoff carries anyway: checklist evidence, marked clips and the fallback take.
+  const used = referencedMedia({ ...state.demo, include: [] }, state.media);
   return (
     <ul className="grid min-w-0 grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
       {state.media.map((item) => (
         <li key={item.id} className="flex min-w-0 flex-col gap-1">
           <MediaThumb item={item} />
+          <label className="flex items-center gap-2 text-xs">
+            <Checkbox
+              checked={used.has(item.id) || include.includes(item.id)}
+              disabled={busy || used.has(item.id)}
+              onCheckedChange={(checked) =>
+                void commands.run({
+                  type: "saveDemo",
+                  projectId,
+                  include:
+                    checked === true
+                      ? [...include, item.id]
+                      : include.filter((id) => id !== item.id),
+                })
+              }
+            />
+            {used.has(item.id) ? (
+              <T>In the handoff: the demo uses it</T>
+            ) : (
+              <T>Include in the handoff</T>
+            )}
+          </label>
           <Select
             value={item.truth}
             disabled={busy}

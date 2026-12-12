@@ -3,8 +3,12 @@ import * as NodeCrypto from "node:crypto";
 
 import { describe, expect, it } from "@effect/vitest";
 import type { NightshiftChecklistItem } from "@t3tools/contracts";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
+import * as PlatformError from "effect/PlatformError";
+import * as Stream from "effect/Stream";
 import * as Path from "effect/Path";
 import * as Schema from "effect/Schema";
 
@@ -12,8 +16,11 @@ import { enabled, layerTest, setup } from "./NightshiftService.testkit.ts";
 
 const sha256 = (bytes: Uint8Array) => NodeCrypto.createHash("sha256").update(bytes).digest("hex");
 
-const started = Effect.fn("NightshiftDemoTest.started")(function* (name: string) {
-  const project = yield* setup(name);
+const started = Effect.fn("NightshiftDemoTest.started")(function* (
+  name: string,
+  fileSystem?: FileSystem.FileSystem,
+) {
+  const project = yield* setup(name, fileSystem ? { fileSystem } : {});
   yield* project.execute({ type: "enable", projectId: project.projectId, name: "Heist" });
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
@@ -32,6 +39,58 @@ const Manifest = Schema.Struct({
     Schema.Struct({ what: Schema.String, label: Schema.String, reason: Schema.String }),
   ),
   posted: Schema.Boolean,
+  notIncluded: Schema.Array(Schema.Struct({ mediaId: Schema.String, name: Schema.String })),
+});
+
+const savePng = (
+  service: Effect.Success<ReturnType<typeof setup>>["service"],
+  projectId: Effect.Success<ReturnType<typeof setup>>["projectId"],
+  name: string,
+  truth: "simulation" | "actual-gameplay" | "draft-copy" = "actual-gameplay",
+) =>
+  service
+    .execute({
+      type: "saveMediaBytes",
+      projectId,
+      name,
+      base64: Buffer.from([1, 2, 3]).toString("base64"),
+      truth,
+    })
+    .pipe(Effect.map((result) => result.mediaId!));
+
+/** A file system whose reads of one file wait until released: a copy in flight, without sleeps. */
+const slowReads = Effect.fn("NightshiftDemoTest.slowReads")(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  let gate: {
+    readonly name: string;
+    readonly started: Deferred.Deferred<void>;
+    readonly release: Deferred.Deferred<void>;
+  } | null = null;
+  const slow = FileSystem.FileSystem.of({
+    ...fs,
+    stream: (path, options) => {
+      const current = gate;
+      return current !== null && path.endsWith(current.name)
+        ? Stream.unwrap(
+            Deferred.succeed(current.started, undefined).pipe(
+              Effect.andThen(Deferred.await(current.release)),
+              Effect.as(fs.stream(path, options)),
+            ),
+          )
+        : fs.stream(path, options);
+    },
+  });
+  /** Holds the next read of a file ending in `name` until `release` completes. */
+  const slowDown = Effect.fn("NightshiftDemoTest.slowDown")(function* (name: string) {
+    const next = {
+      name,
+      started: yield* Deferred.make<void>(),
+      release: yield* Deferred.make<void>(),
+    };
+    gate = next;
+    return next;
+  });
+  return { slow, slowDown };
 });
 const decodeManifest = Schema.decodeUnknownEffect(Schema.fromJsonString(Manifest));
 
@@ -52,6 +111,8 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
         });
         const state = enabled(result.state);
         const item = state.media[0]!;
+        // Nothing keeps the source open once the import returns.
+        yield* fs.remove(source);
         expect(result.mediaId).toBe(item.id);
         expect(item).toMatchObject({
           file: `${item.id}.mp4`,
@@ -155,7 +216,8 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
   describe("demo", () => {
     it.effect("never ticks an item without evidence and says why linked evidence fails", () =>
       Effect.gen(function* () {
-        const { projectId, service, execute } = yield* started("demo-checklist");
+        const { projectId, service, execute, failure, snapshot, fs, file } =
+          yield* started("demo-checklist");
         yield* execute({ type: "setFocus", projectId, focus: "demo-tonight" });
         const save = (name: string, truth: "simulation" | "actual-gameplay") =>
           service
@@ -204,6 +266,20 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
           title: "ticked has no evidence yet. Capture ticked.",
           action: { kind: "open-demo" },
         });
+        // Footage whose file is gone is no evidence.
+        const footageFile = state.media.find((m) => m.id === footage)!.file;
+        yield* fs.remove(file(`media/${footageFile}`));
+        const gone = enabled(yield* snapshot());
+        expect(gone.demo.checklist.find((e) => e.item.id === "footage")!.status).toBe("missing");
+        // A starter item about play cannot be loosened to accept written material.
+        const loosen = yield* failure({
+          type: "saveDemo",
+          projectId,
+          checklist: [{ ...item("grille-slam", []), label: "Grille slam", gameplay: false }],
+        });
+        expect(loosen.detail).toBe(
+          '"Grille slam" is about play, so only actual gameplay footage can prove it.',
+        );
       }),
     );
 
@@ -245,9 +321,15 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
             fallbackMediaId: mediaId,
           },
         });
+        const spare = yield* savePng(service, projectId, "spare.png", "simulation");
+        const picked = yield* savePng(service, projectId, "picked.png", "simulation");
+        yield* service.execute({ type: "saveDemo", projectId, include: [picked] });
         const result = yield* service.execute({ type: "exportHandoff", projectId });
         const folder = path.join(root, result.exportPath!);
-        expect(result.exportPath).toMatch(/^\.nightshift\/exports\/[0-9A-Za-z]+-handoff$/);
+        expect(result.exportPath).toMatch(
+          /^\.nightshift\/exports\/[0-9A-Za-z]+-[0-9a-f-]{8}-handoff$/,
+        );
+        expect(yield* fs.exists(path.join(folder, "media", `${spare}.png`))).toBe(false);
         const copied = yield* fs.readFile(path.join(folder, "media", `${mediaId}.webm`));
         expect(sha256(copied)).toBe(sha256(bytes));
 
@@ -255,12 +337,17 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
           yield* fs.readFileString(path.join(folder, "manifest.json")),
         );
         expect(manifest.posted).toBe(false);
-        expect(manifest.files.map((f) => f.path)).toEqual([
-          "checklist.md",
-          "contact-sheet.html",
-          `media/${mediaId}.webm`,
-          "runsheet.md",
-        ]);
+        // The manifest sorts by path; the two media ids are random, so compare as sorted lists.
+        expect(manifest.files.map((f) => f.path)).toEqual(
+          [
+            "checklist.md",
+            "contact-sheet.html",
+            `media/${mediaId}.webm`,
+            `media/${picked}.png`,
+            "runsheet.md",
+          ].sort((a, b) => a.localeCompare(b)),
+        );
+        expect(manifest.notIncluded).toEqual([{ mediaId: spare, name: "spare.png" }]);
         for (const entry of manifest.files) {
           const onDisk = yield* fs.readFile(path.join(folder, entry.path));
           expect([entry.sizeBytes, entry.sha256]).toEqual([onDisk.length, sha256(onDisk)]);
@@ -276,6 +363,155 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
         const sheet = yield* fs.readFileString(path.join(folder, "contact-sheet.html"));
         expect(sheet).toContain(`href="media/${mediaId}.webm"`);
         expect(sheet).toContain("Captured 2026-12-11T21:00:00.000Z");
+      }),
+    );
+  });
+
+  describe("fix round", () => {
+    it.effect("keeps real media out of Git, adding lines to an existing ignore file", () =>
+      Effect.gen(function* () {
+        const fresh = yield* started("ignore-fresh");
+        expect(yield* fresh.readText(".gitignore")).toBe("media/\ncache/\ntrash/\nexports/\n");
+
+        const older = yield* started("ignore-existing");
+        const { fs, file } = older;
+        // An ignore file from an older build, with the person's own line and no final newline.
+        yield* fs.writeFileString(file(".gitignore"), "media/\ncache/\nmy-notes.txt");
+        yield* savePng(older.service, older.projectId, "plan.png", "simulation");
+        expect(yield* older.readText(".gitignore")).toBe(
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\n",
+        );
+        // A second media command adds nothing more.
+        yield* savePng(older.service, older.projectId, "again.png", "simulation");
+        expect(yield* older.readText(".gitignore")).toBe(
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\n",
+        );
+      }),
+    );
+
+    it.effect("runs another command while an import or an export is still copying", () =>
+      Effect.gen(function* () {
+        const reads = yield* slowReads();
+        const { projectId, service, execute, put, fs, file } = yield* started(
+          "unlocked-copy",
+          reads.slow,
+        );
+        const source = yield* put("slow.mp4", new Uint8Array(1000).fill(7));
+        const importGate = yield* reads.slowDown("slow.mp4");
+        const importing = yield* service
+          .execute({
+            type: "importMedia",
+            projectId,
+            sourcePath: source,
+            truth: "actual-gameplay",
+            kind: "clip",
+          })
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(importGate.started);
+        // The copy is in flight and holds no lock: the project still answers.
+        const meanwhile = enabled(
+          yield* execute({ type: "setFocus", projectId, focus: "explore" }),
+        );
+        expect(meanwhile.project.focus).toBe("explore");
+        expect(meanwhile.media).toEqual([]);
+        yield* Deferred.succeed(importGate.release, undefined);
+        const imported = yield* Fiber.join(importing);
+        const item = enabled(imported.state).media[0]!;
+        expect(item.id).toBe(imported.mediaId);
+
+        // The export copies the referenced clip without the lock, too.
+        yield* execute({
+          type: "saveDemo",
+          projectId,
+          runSheet: { rows: [], resetSteps: "", fallbackMediaId: item.id },
+        });
+        const exportGate = yield* reads.slowDown(item.file);
+        const exporting = yield* service
+          .execute({ type: "exportHandoff", projectId })
+          .pipe(Effect.forkChild);
+        yield* Deferred.await(exportGate.started);
+        const during = enabled(
+          yield* execute({ type: "setFocus", projectId, focus: "demo-tonight" }),
+        );
+        expect(during.project.focus).toBe("demo-tonight");
+        yield* Deferred.succeed(exportGate.release, undefined);
+        const exported = yield* Fiber.join(exporting);
+        const folder = exported.exportPath!.slice(".nightshift/".length);
+        expect(yield* fs.exists(file(`${folder}/media/${item.file}`))).toBe(true);
+        expect(yield* fs.exists(file(`${folder}/manifest.json`))).toBe(true);
+      }),
+    );
+
+    it.effect("keeps a media item in the index when its file cannot move to the trash", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        let failTrash = false;
+        const flaky = FileSystem.FileSystem.of({
+          ...fs,
+          rename: (from, to) =>
+            failTrash && to.includes("trash") && to.endsWith(".png")
+              ? Effect.fail(
+                  PlatformError.systemError({
+                    _tag: "Unknown",
+                    module: "FileSystem",
+                    method: "rename",
+                    pathOrDescriptor: to,
+                  }),
+                )
+              : fs.rename(from, to),
+        });
+        const { projectId, service, failure, snapshot, file } = yield* started(
+          "trash-fails",
+          flaky,
+        );
+        const id = yield* savePng(service, projectId, "plan.png", "simulation");
+        failTrash = true;
+        const refused = yield* failure({ type: "removeMedia", projectId, mediaId: id });
+        expect(refused.detail).toBe(
+          "The media file could not be moved to the trash, so it was kept.",
+        );
+        expect(enabled(yield* snapshot()).media.map((m) => m.id)).toEqual([id]);
+        expect(yield* fs.exists(file(`media/${id}.png`))).toBe(true);
+      }),
+    );
+
+    it.effect("leaves no handle open: the source and the copy can be deleted right away", () =>
+      Effect.gen(function* () {
+        const { projectId, service, put, fs, file } = yield* started("no-handles");
+        const source = yield* put("take.webm", new Uint8Array(300_000).fill(3));
+        const result = yield* service.execute({
+          type: "importMedia",
+          projectId,
+          sourcePath: source,
+          truth: "actual-gameplay",
+          kind: "clip",
+        });
+        yield* fs.remove(source);
+        yield* fs.remove(file(`media/${result.mediaId}.webm`));
+        expect(yield* fs.exists(source)).toBe(false);
+      }),
+    );
+
+    it.effect("refuses a link that leads to a share before anything resolves it", () =>
+      Effect.gen(function* () {
+        const { projectId, failure, fs, path, outside } = yield* started("link-to-share");
+        const link = path.join(outside, "clip.mp4");
+        // Creating links needs a privilege Windows often withholds; there is nothing to test then.
+        const made = yield* fs.symlink("//server/share/clip.mp4", link).pipe(
+          Effect.as(true),
+          Effect.orElseSucceed(() => false),
+        );
+        if (!made) return;
+        const refused = yield* failure({
+          type: "importMedia",
+          projectId,
+          sourcePath: link,
+          truth: "actual-gameplay",
+          kind: "clip",
+        });
+        expect(refused.detail).toBe(
+          "Give the full path of a file on this computer. Network and device paths are refused.",
+        );
       }),
     );
   });

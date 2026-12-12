@@ -167,7 +167,9 @@ export const readPlaytestSummaries = Effect.fn("NightshiftPlaytests.readSummarie
   return {
     reads: [...scenarioReads, ...playtestReads],
     // Every session's status, beyond the listed 50, for evidence that links to one.
-    statuses: new Map(playtests.map((p) => [p.id, p.status])),
+    statuses: new Map(
+      playtests.map((p) => [p.id, { status: p.status, sceneRevision: p.sceneRevision }]),
+    ),
     // Scenarios carry no time, so they are listed by name.
     scenarios: values(scenarioReads)
       .sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))

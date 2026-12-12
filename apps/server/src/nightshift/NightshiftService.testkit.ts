@@ -1,3 +1,6 @@
+// oxlint-disable effecttsgo/node-builtin-import -- Node's own retrying rm runs on real timers, which a TestClock-driven Effect retry cannot.
+import * as NodeFSP from "node:fs/promises";
+
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import {
@@ -99,9 +102,14 @@ export const setup = Effect.fn("NightshiftServiceTest.setup")(function* (
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const root = yield* fs.makeTempDirectory({ prefix: "t3code-nightshift-" });
-  // shortcut: Windows can hold a just-written file (indexer, antivirus) as the folder is removed;
-  // a leftover temp folder must not fail the test. Retry the removal if leftovers pile up.
-  yield* Effect.addFinalizer(() => fs.remove(root, { recursive: true }).pipe(Effect.ignore));
+  // On Windows, on-access antivirus scanning can still hold a file the test just read or wrote as
+  // the tree is removed (EBUSY). Node retries only that removal, on real timers (the tests run on
+  // a TestClock); a failure after the last attempt fails the test.
+  yield* Effect.addFinalizer(() =>
+    Effect.promise(() =>
+      NodeFSP.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }),
+    ),
+  );
   const projectId = options.projectId ?? ProjectId.make(`project-${name}`);
   yield* registerProject(projectId, root);
   const service = yield* fileSystem

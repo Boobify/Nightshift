@@ -78,8 +78,15 @@ const CHECKLIST_STATUS_TEXT: Record<NightshiftChecklistStatus, string> = {
 export interface EvidenceLookup {
   /** The run's effective state, staleness included. */
   readonly runState: (id: string) => NightshiftCheckState | undefined;
-  readonly playtestStatus: (id: string) => NightshiftPlaytestStatus | undefined;
+  readonly playtest: (
+    id: string,
+  ) =>
+    | { readonly status: NightshiftPlaytestStatus; readonly sceneRevision: string | null }
+    | undefined;
+  /** The item's truth, or `undefined` when it left the library or its file is gone. */
   readonly mediaTruth: (id: string) => NightshiftMediaTruth | undefined;
+  /** The active scene's revision: a playtest played on another one is stale. */
+  readonly currentRevision: string | null;
 }
 
 function linkStatus(
@@ -94,21 +101,27 @@ function linkStatus(
       return state === "pass" ? "ready" : state === "stale" ? "stale" : "did-not-pass";
     }
     case "playtest": {
-      const status = lookup.playtestStatus(link.ref);
-      if (status === undefined) return "missing";
-      return status === "passed" ? "ready" : "did-not-pass";
+      const playtest = lookup.playtest(link.ref);
+      if (playtest === undefined) return "missing";
+      if (playtest.sceneRevision === null || playtest.sceneRevision !== lookup.currentRevision) {
+        return "stale";
+      }
+      return playtest.status === "passed" ? "ready" : "did-not-pass";
     }
     case "media": {
       const truth = lookup.mediaTruth(link.ref);
       if (truth === undefined) return "missing";
-      return !gameplay || truth === "actual-gameplay" ? "ready" : "not-gameplay";
+      // Written material such as reset steps may be draft copy; concepts and simulations never count.
+      return truth === "actual-gameplay" || (!gameplay && truth === "draft-copy")
+        ? "ready"
+        : "not-gameplay";
     }
   }
 }
 
 /**
  * Ready only when a linked record exists and proves the item: a passing current run, a passed
- * playtest, or footage labelled actual gameplay. Otherwise the first link's reason. A person's
+ * playtest at the current revision, or footage labelled actual gameplay. Otherwise the first link's reason. A person's
  * tick never makes an item ready.
  */
 export function checklistStatus(
@@ -272,6 +285,8 @@ export function buildManifest(input: {
   readonly media: ReadonlyArray<NightshiftMediaItem>;
   readonly runSheet: NightshiftRunSheet;
   readonly extraMissing: ReadonlyArray<ManifestMissing>;
+  /** Library items the handoff left out: the demo does not reference them. */
+  readonly notIncluded: ReadonlyArray<NightshiftMediaItem>;
 }) {
   const missing: ManifestMissing[] = [
     ...input.checklist
@@ -309,5 +324,28 @@ export function buildManifest(input: {
     retentionAndReach: "unknown",
     files: [...input.files].sort((a, b) => a.path.localeCompare(b.path)),
     missing,
+    notIncluded: input.notIncluded.map((item) => ({
+      mediaId: item.id,
+      name: item.name,
+      truth: item.truth,
+    })),
   };
+}
+
+/**
+ * The media a handoff carries: checklist evidence, marked clips, the fallback take and the
+ * person's own picks. The rest of the library stays out.
+ */
+export function referencedMedia(
+  demo: Pick<NightshiftDemoState, "checklist" | "runSheet" | "include">,
+  media: ReadonlyArray<NightshiftMediaItem>,
+) {
+  return new Set([
+    ...demo.checklist.flatMap(({ item }) =>
+      item.evidence.filter((link) => link.kind === "media").map((link) => link.ref),
+    ),
+    ...markerLinks(media).flatMap((link) => (link.media ? [link.media.id] : [])),
+    ...(demo.runSheet.fallbackMediaId === undefined ? [] : [demo.runSheet.fallbackMediaId]),
+    ...demo.include,
+  ]);
 }

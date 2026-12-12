@@ -753,6 +753,7 @@ export const NightshiftRunSheet = Schema.Struct({
 export type NightshiftRunSheet = typeof NightshiftRunSheet.Type;
 
 const MAX_DEMO_ITEMS = 50;
+const MAX_DEMO_MEDIA = 500;
 
 export const NightshiftDemoState = Schema.Struct({
   checklist: Schema.Array(
@@ -760,6 +761,8 @@ export const NightshiftDemoState = Schema.Struct({
   ).check(Schema.isMaxLength(MAX_DEMO_ITEMS)),
   runSheet: NightshiftRunSheet,
   drafts: Text,
+  // Library items the person picked for the handoff besides those the demo references.
+  include: Schema.Array(Id).check(Schema.isMaxLength(MAX_DEMO_MEDIA)),
 });
 export type NightshiftDemoState = typeof NightshiftDemoState.Type;
 
@@ -817,7 +820,12 @@ export const NightshiftProjectState = Schema.Union([
     mediaFolder: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
     demo: NightshiftDemoState.pipe(
       Schema.withDecodingDefault(
-        Effect.succeed({ checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" }),
+        Effect.succeed({
+          checklist: [],
+          runSheet: { rows: [], resetSteps: "" },
+          drafts: "",
+          include: [],
+        }),
       ),
     ),
   }),
@@ -975,6 +983,7 @@ export const NightshiftCommand = Schema.Union([
     ),
     runSheet: Schema.optionalKey(NightshiftRunSheet),
     drafts: Schema.optionalKey(Text),
+    include: Schema.optionalKey(Schema.Array(Id).check(Schema.isMaxLength(MAX_DEMO_MEDIA))),
   }),
   command("exportHandoff", {}),
 ]);

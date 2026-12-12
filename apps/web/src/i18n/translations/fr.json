@@ -24268,7 +24268,6 @@
   "09083ccc5932d8c6": "Drafts (not posted)",
   "e40e55e96d17b5fa": "Handoff",
   "e9e7b893c2ae3c41": "Export handoff folder",
-  "76e6863ff5645cb8": "Writes the media files, the run sheet, the checklist, a contact sheet and a manifest with every file's hash and what is missing into .nightshift/exports/.",
   "7db8c85ead786f87": ["Smallest next capture: ", { "i": 1, "v": "v" }],
   "b59e51f3f99c5c18": "Ticked without evidence",
   "474244526c61468d": "Ticked by you (never counts as evidence)",
@@ -24324,5 +24323,8 @@
     "/",
     { "i": 2, "v": "v" },
     " items. Retention is unknown."
-  ]
+  ],
+  "335405ff0c94b667": "Writes the media the demo uses and the media you include, the run sheet, the checklist, a contact sheet and a manifest with every file's hash and what is missing into .nightshift/exports/.",
+  "21ca0b50d2bcc086": "In the handoff: the demo uses it",
+  "16100b4f0a6dc90d": "Include in the handoff"
 }

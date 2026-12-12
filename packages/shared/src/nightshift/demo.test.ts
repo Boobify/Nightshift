@@ -7,6 +7,7 @@ import {
   checklistStatus,
   contactSheetHtml,
   markerLinks,
+  referencedMedia,
   runSheetMarkdown,
   runSheetTotal,
   STARTER_CHECKLIST,
@@ -32,9 +33,21 @@ const media = (
 
 const lookup: EvidenceLookup = {
   runState: (id) => ({ "run-pass": "pass", "run-stale": "stale", "run-fail": "fail" })[id] as never,
-  playtestStatus: (id) => ({ "pt-passed": "passed", "pt-failed": "failed" })[id] as never,
+  playtest: (id) =>
+    ({
+      "pt-passed": { status: "passed", sceneRevision: "rev-now" },
+      "pt-failed": { status: "failed", sceneRevision: "rev-now" },
+      "pt-old": { status: "passed", sceneRevision: "rev-old" },
+      "pt-no-scene": { status: "passed", sceneRevision: null },
+    })[id] as never,
   mediaTruth: (id) =>
-    ({ "m-game": "actual-gameplay", "m-sim": "simulation", "m-concept": "concept" })[id] as never,
+    ({
+      "m-game": "actual-gameplay",
+      "m-sim": "simulation",
+      "m-concept": "concept",
+      "m-draft": "draft-copy",
+    })[id] as never,
+  currentRevision: "rev-now",
 };
 
 const item = (
@@ -83,10 +96,20 @@ describe("checklistStatus", () => {
     ).toBe("ready");
   });
 
-  it("lets any media count for an item that does not ask for gameplay", () => {
-    expect(
-      checklistStatus(item([{ kind: "media", ref: "m-concept" }], { gameplay: false }), lookup),
-    ).toBe("ready");
+  it("reads a passed playtest from another scene revision, or none, as stale", () => {
+    expect(checklistStatus(item([{ kind: "playtest", ref: "pt-old" }]), lookup)).toBe("stale");
+    expect(checklistStatus(item([{ kind: "playtest", ref: "pt-no-scene" }]), lookup)).toBe("stale");
+  });
+
+  it("lets draft copy, but never a concept or a simulation, prove a written item", () => {
+    const written = (ref: string) =>
+      checklistStatus(item([{ kind: "media", ref }], { gameplay: false }), lookup);
+    expect(written("m-draft")).toBe("ready");
+    expect(written("m-game")).toBe("ready");
+    expect(written("m-concept")).toBe("not-gameplay");
+    expect(written("m-sim")).toBe("not-gameplay");
+    // A gameplay item takes only gameplay footage.
+    expect(checklistStatus(item([{ kind: "media", ref: "m-draft" }]), lookup)).toBe("not-gameplay");
   });
 
   it("starts with the nine demo items, each with a next capture", () => {
@@ -207,7 +230,11 @@ describe("handoff documents", () => {
       extraMissing: [
         { what: "media-file", label: "m-lost", reason: "The file is not in .nightshift/media." },
       ],
+      notIncluded: [media("m-spare", "concept")],
     });
+    expect(manifest.notIncluded).toEqual([
+      { mediaId: "m-spare", name: "m-spare.png", truth: "concept" },
+    ]);
     expect(manifest.files.map((f) => f.path)).toEqual(["media/m-game.png", "runsheet.md"]);
     expect(manifest.missing).toEqual([
       { what: "checklist-item", label: "Tiger tell", reason: "Missing (Ticked without evidence)" },
@@ -220,5 +247,24 @@ describe("handoff documents", () => {
     ]);
     expect(manifest.posted).toBe(false);
     expect(manifest.retentionAndReach).toBe("unknown");
+  });
+
+  it("carries only the media the demo references, plus the person's picks", () => {
+    const library = [
+      media("m-evidence", "actual-gameplay"),
+      media("m-marked", "actual-gameplay", { markers: [{ label: "Tiger" }] }),
+      media("m-fallback", "actual-gameplay"),
+      media("m-picked", "concept"),
+      media("m-spare", "concept"),
+    ];
+    const picked = referencedMedia(
+      {
+        checklist: [{ item: item([{ kind: "media", ref: "m-evidence" }]), status: "ready" }],
+        runSheet: { rows: [], resetSteps: "", fallbackMediaId: "m-fallback" },
+        include: ["m-picked"],
+      },
+      library,
+    );
+    expect([...picked].sort()).toEqual(["m-evidence", "m-fallback", "m-marked", "m-picked"]);
   });
 });

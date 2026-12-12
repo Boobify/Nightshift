@@ -70,7 +70,7 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     playtests: [],
     media: [],
     mediaFolder: "",
-    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
+    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
     ...overrides,
   };
 }

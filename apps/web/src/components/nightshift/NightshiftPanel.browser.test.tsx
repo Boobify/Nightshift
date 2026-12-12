@@ -101,7 +101,7 @@ function sampleState({ targets = true } = {}): NightshiftProjectState {
     playtests: [],
     media: [],
     mediaFolder: "",
-    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
+    demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "", include: [] },
   };
 }
 
@@ -411,6 +411,7 @@ describe("NightshiftInspector", () => {
         ],
         runSheet: { rows: [], resetSteps: "" },
         drafts: "",
+        include: [],
       },
     });
     await userEvent.click(screen.getByRole("tab", { name: "Demo" }));

@@ -28,7 +28,6 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as PubSub from "effect/PubSub";
@@ -72,7 +71,14 @@ import {
 } from "./nightshiftPlaytests.ts";
 import { lineEvent, logLines } from "./playtestLog.ts";
 import * as PlaytestLive from "./playtestLive.ts";
-import { readMediaIndex, runMediaCommand } from "./nightshiftMedia.ts";
+import {
+  commitImport,
+  discardStaged,
+  ensureIgnored,
+  readMediaIndex,
+  runMediaCommand,
+  stageImport,
+} from "./nightshiftMedia.ts";
 import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
@@ -123,10 +129,9 @@ export class NightshiftService extends Context.Service<
 >()("t3/nightshift/NightshiftService") {}
 
 const make = Effect.gen(function* () {
-  const fs = yield* FileSystem.FileSystem;
   const random = yield* SecureRandom.SecureRandom;
   const store = yield* NightshiftStore.make;
-  const { resolve, readJson, readAll, writeText, writeJson, readScene } = store;
+  const { resolve, readJson, readAll, writeJson, readScene } = store;
   const newId = () => random.uuidV4();
   const studio = yield* NightshiftStudio.NightshiftStudio;
   const projects = yield* ProjectService.ProjectService;
@@ -193,20 +198,25 @@ const make = Effect.gen(function* () {
       (a, b) => b.importedAt.localeCompare(a.importedAt) || b.id.localeCompare(a.id),
     );
     const runsById = new Map(allRuns.map((run) => [run.id, run]));
-    const demo = yield* readDemo(store, root, {
-      runState: (id) => {
-        const run = runsById.get(id);
-        if (!run) return undefined;
-        return revision === null
-          ? "stale"
-          : effectiveState(run, revision, {
-              rules: rules.value ?? [],
-              invalidations: extras.invalidations,
-            });
+    const demo = yield* readDemo(
+      store,
+      root,
+      {
+        runState: (id) => {
+          const run = runsById.get(id);
+          if (!run) return undefined;
+          return revision === null
+            ? "stale"
+            : effectiveState(run, revision, {
+                rules: rules.value ?? [],
+                invalidations: extras.invalidations,
+              });
+        },
+        playtest: (id) => playtests.statuses.get(id),
+        currentRevision: revision,
       },
-      playtestStatus: (id) => playtests.statuses.get(id),
-      mediaTruth: (id) => mediaItems.find((item) => item.id === id)?.truth,
-    });
+      mediaItems,
+    );
     const problems = [
       rules,
       overrides,
@@ -397,10 +407,7 @@ const make = Effect.gen(function* () {
       return yield* fail("storage", `project.json could not be read: ${config.problem.reason}`);
     }
     if (command.type === "enable") {
-      const gitignore = yield* resolve(root, ".gitignore");
-      if (!(yield* fs.exists(gitignore).pipe(orStorage("Could not read .nightshift/.")))) {
-        yield* writeText(root, ".gitignore", "media/\ncache/\n");
-      }
+      yield* ensureIgnored(store, root);
       return yield* writeJson(
         root,
         "project.json",
@@ -611,17 +618,15 @@ const make = Effect.gen(function* () {
         });
         return;
       case "importMedia":
+      case "exportHandoff":
+        // `execute` runs these in two phases, so their copies never hold the project lock.
+        return yield* fail("invalid-input", `${command.type} cannot run under the project lock.`);
       case "saveMediaBytes":
       case "updateMedia":
       case "removeMedia":
         return yield* runMediaCommand(store, root, project, command, { now, newId: newId() });
       case "saveDemo":
         return yield* saveDemo(store, root, command);
-      case "exportHandoff": {
-        const state = yield* readState(command.projectId);
-        if (!state.enabled) return yield* fail("not-enabled", "Nightshift is not enabled.");
-        return { exportPath: yield* exportHandoff(store, root, state, now) };
-      }
       case "setRecommendationOverride": {
         const current = yield* readOverrides(store, root);
         if (current.problem) {
@@ -676,6 +681,34 @@ const make = Effect.gen(function* () {
         yield* studio.disconnect;
         const { state } = yield* withProject(command.projectId, () => Effect.void);
         return { state };
+      }
+      // Copies run without the project lock; only reading and recording take it.
+      if (command.type === "importMedia") {
+        const root = yield* rootOf(command.projectId);
+        yield* enabledProject(root);
+        const staged = yield* stageImport(store, root, command, newId());
+        const { state } = yield* withProject(command.projectId, (root) =>
+          enabledProject(root).pipe(
+            Effect.andThen(
+              Effect.flatMap(DateTime.now, (now) =>
+                commitImport(store, root, command, staged, DateTime.formatIso(now)),
+              ),
+            ),
+          ),
+        ).pipe(Effect.onError(() => discardStaged(store, root, staged)));
+        return { state, mediaId: staged.id };
+      }
+      if (command.type === "exportHandoff") {
+        const { state } = yield* withProject(command.projectId, (root) =>
+          enabledProject(root).pipe(Effect.andThen(ensureIgnored(store, root))),
+        );
+        if (!state.enabled) return yield* fail("not-enabled", "Nightshift is not enabled.");
+        const root = yield* rootOf(command.projectId);
+        const exportPath = yield* exportHandoff(store, root, state, {
+          now: DateTime.formatIso(yield* DateTime.now),
+          suffix: (yield* newId()).slice(0, 8),
+        });
+        return { state, exportPath };
       }
       const { result, state } = yield* withProject(command.projectId, (root) =>
         run(root, command, options),
