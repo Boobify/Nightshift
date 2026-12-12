@@ -48,35 +48,48 @@ export const firstIssue = (cause: unknown) =>
 const invalid = (reason: string) =>
   Result.fail(new NightshiftInvalidFixture({ reason: reason.slice(0, 4000) }));
 
-/** The three checks every scene gets, independent of which scene is active. */
-export const defaultRules = (minimumSeconds: number): NightshiftCheckRule[] => [
-  {
-    id: "earliest-pickup",
-    kind: "earliest-pickup",
-    title: "Earliest jewel pickup",
-    designGoal: {
-      text: `Earliest legal jewel pickup takes at least ${minimumSeconds} seconds`,
+/**
+ * The three checks every scene gets, independent of which scene is active. Only a synthetic
+ * fixture brings a pickup target, marked as the sample's; a real scene starts with none.
+ */
+export const defaultRules = (sampleMinimumSeconds?: number): NightshiftCheckRule[] => {
+  const sample = sampleMinimumSeconds !== undefined;
+  const source = sample ? { source: "sample" as const } : {};
+  return [
+    {
+      id: "earliest-pickup",
+      kind: "earliest-pickup",
+      title: "Earliest jewel pickup",
+      designGoal: {
+        text: sample
+          ? `Earliest legal jewel pickup takes at least ${sampleMinimumSeconds} seconds`
+          : "Earliest legal jewel pickup: no target set yet",
+        ...source,
+      },
+      params: sample ? { minimumSeconds: sampleMinimumSeconds } : {},
+      enabled: true,
     },
-    params: { minimumSeconds },
-    enabled: true,
-  },
-  {
-    id: "vent-continuity",
-    kind: "vent-continuity",
-    title: "Vent continuity",
-    designGoal: { text: "Vents are continuous, clear at both ends and can be crawled both ways" },
-    params: {},
-    enabled: true,
-  },
-  {
-    id: "guard-sightline",
-    kind: "guard-sightline",
-    title: "Guard sightlines",
-    designGoal: { text: "No single guard position covers two objectives" },
-    params: {},
-    enabled: true,
-  },
-];
+    {
+      id: "vent-continuity",
+      kind: "vent-continuity",
+      title: "Vent continuity",
+      designGoal: {
+        text: "Vents are continuous, clear at both ends and can be crawled both ways",
+        ...source,
+      },
+      params: {},
+      enabled: true,
+    },
+    {
+      id: "guard-sightline",
+      kind: "guard-sightline",
+      title: "Guard sightlines",
+      designGoal: { text: "No single guard position covers two objectives", ...source },
+      params: {},
+      enabled: true,
+    },
+  ];
+};
 
 function roleOf(id: string, jewelId: string): NightshiftSceneObject["role"] {
   if (id === jewelId) return "jewel";

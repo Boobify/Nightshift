@@ -93,6 +93,7 @@ export const NightshiftScenePlace = Schema.Struct({
   studioId: Schema.optionalKey(Id),
   placeId: Schema.optionalKey(Id),
   placeName: Schema.optionalKey(Name),
+  file: Schema.optionalKey(Text),
   dataModel: Schema.optionalKey(Schema.Literals(["Edit", "Server", "Client"])),
   // How many instances the capture listed, matched or not.
   instancesSeen: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
@@ -141,7 +142,12 @@ export const NightshiftCheckRule = Schema.Struct({
   id: Id,
   kind: Schema.Literals(["earliest-pickup", "vent-continuity", "guard-sightline"]),
   title: Name,
-  designGoal: Schema.Struct({ text: Text, ref: Schema.optionalKey(Text) }),
+  designGoal: Schema.Struct({
+    text: Text,
+    ref: Schema.optionalKey(Text),
+    // Where the goal came from; a sample's target is not the user's design goal.
+    source: Schema.optionalKey(Schema.Literals(["sample", "user", "design-reference"])),
+  }),
   params: Schema.Struct({ minimumSeconds: Schema.optionalKey(NonNegative) }),
   enabled: Schema.Boolean,
 });
@@ -176,6 +182,8 @@ export const NightshiftCheckRun = Schema.Struct({
   finishedAt: IsoDateTime,
   summary: Text,
   missing: Schema.Array(Text).check(Schema.isMaxLength(MAX_LINES)),
+  // An agent reported this result; nothing in Nightshift measured it.
+  recordedBy: Schema.optionalKey(Schema.Literal("agent")),
 });
 export type NightshiftCheckRun = typeof NightshiftCheckRun.Type;
 
@@ -357,6 +365,7 @@ export const NightshiftRecommendation = Schema.Struct({
       "load-sample",
       "review-change",
       "open-studio",
+      "set-target",
     ]),
     ruleId: Schema.optionalKey(Id),
     subjectId: Schema.optionalKey(Id),

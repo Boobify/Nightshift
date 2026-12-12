@@ -340,8 +340,22 @@ it.layer(layerTest)("NightshiftService", (it) => {
         const rules = JSON.parse(yield* readText("rules.json"));
         yield* fs.writeFileString(
           file("rules.json"),
-          JSON.stringify(rules.map((rule: { id: string }) => ({ ...rule, id: prefixed(rule.id) }))),
+          // As the sample wrote them before goals carried a source.
+          JSON.stringify(
+            rules.map((rule: { id: string; designGoal: { text: string } }) => ({
+              ...rule,
+              id: prefixed(rule.id),
+              designGoal: { text: rule.designGoal.text },
+            })),
+          ),
         );
+        const oldOverrides = JSON.stringify({
+          [`check:zoo-sample:${PICKUP_RULE}:east`]: {
+            state: "dismissed",
+            updatedAt: "2026-12-12T00:00:00.000Z",
+          },
+        });
+        yield* fs.writeFileString(file("overrides.json"), oldOverrides);
         const pickup = loaded.runs.find((run) => run.ruleId === PICKUP_RULE)!;
         const oldRun = JSON.stringify({ ...pickup, ruleId: prefixed(PICKUP_RULE) });
         yield* fs.writeFileString(file(`runs/${pickup.id}.json`), oldRun);
@@ -353,7 +367,13 @@ it.layer(layerTest)("NightshiftService", (it) => {
           "guard-sightline",
         ]);
         expect(migrated.runs.find((run) => run.id === pickup.id)?.ruleId).toBe(PICKUP_RULE);
-        expect(migrated.recommendations[0]?.key).toBe(`check:${PICKUP_RULE}:east`);
+        expect(migrated.rules.every((rule) => rule.designGoal.source === "sample")).toBe(true);
+        // The dismissal saved under the old key still hides the pickup; the file is not rewritten.
+        expect(migrated.hiddenRecommendations.map((r) => r.key)).toEqual([
+          `check:${PICKUP_RULE}:east`,
+        ]);
+        expect(Object.keys(migrated.overrides)).toEqual([`check:${PICKUP_RULE}:east`]);
+        expect(yield* readText("overrides.json")).toBe(oldOverrides);
         // Old runs stay as written; new ones use the plain id.
         expect(yield* readText(`runs/${pickup.id}.json`)).toBe(oldRun);
         const rerun = enabled(yield* execute({ type: "runChecks", projectId }));
@@ -462,6 +482,102 @@ it.layer(layerTest)("NightshiftService", (it) => {
         expect((yield* failure({ type: "disconnectStudio", projectId })).reason).toBe(
           "not-enabled",
         );
+      }),
+    );
+
+    it.effect("gives a real scene no target, and marks the sample's target as the sample's", () =>
+      Effect.gen(function* () {
+        const realScene = (id: string) =>
+          JSON.stringify({
+            schemaVersion: 1,
+            id,
+            venue: "Gallery",
+            source: "studio-native",
+            sample: false,
+            units: "studs",
+            speed: 16,
+            capturedAt: "2026-12-12T00:00:00.000Z",
+            objects: [
+              {
+                id: "spawn",
+                name: "Spawn",
+                role: "spawn",
+                position: [0, 0],
+                elevation: 0,
+                basis: "observed",
+              },
+              {
+                id: "jewel",
+                name: "Jewel",
+                role: "jewel",
+                position: [80, 0],
+                elevation: 0,
+                basis: "observed",
+              },
+            ],
+            edges: [],
+            gaps: [],
+          });
+
+        // A fresh project: the rules have no target, and the measured time is still shown.
+        const fresh = yield* setup("real-target");
+        yield* fresh.execute({ type: "enable", projectId: fresh.projectId, name: "Gallery" });
+        const real = enabled(
+          yield* fresh.execute({
+            type: "importScene",
+            projectId: fresh.projectId,
+            json: realScene("gallery"),
+          }),
+        );
+        expect(real.rules[0]).toMatchObject({
+          params: {},
+          designGoal: { text: "Earliest legal jewel pickup: no target set yet" },
+        });
+        expect(real.runs.find((run) => run.ruleId === PICKUP_RULE)).toMatchObject({
+          state: "unknown",
+          value: 5,
+          missing: ["A target for this check: set one in the rule or import your design brief"],
+        });
+        expect(real.recommendations.find((r) => r.action.ruleId === PICKUP_RULE)).toMatchObject({
+          tier: "polish",
+          action: { kind: "set-target" },
+        });
+
+        // The sample's rules stay the user's file, but read as the sample's target on a real scene.
+        const sampled = yield* setup("sample-target");
+        yield* sampled.execute({ type: "enable", projectId: sampled.projectId, name: "Gallery" });
+        yield* sampled.execute({ type: "loadSample", projectId: sampled.projectId });
+        const rulesBefore = yield* sampled.readText("rules.json");
+        const held = enabled(
+          yield* sampled.execute({
+            type: "importScene",
+            projectId: sampled.projectId,
+            json: realScene("gallery"),
+          }),
+        );
+        expect(yield* sampled.readText("rules.json")).toBe(rulesBefore);
+        expect(held.recommendations[0]).toMatchObject({
+          tier: "goal-blocker",
+          reason: expect.stringContaining(
+            "Sample target, not your design goal: Earliest legal jewel pickup takes at least 25 seconds",
+          ),
+        });
+      }),
+    );
+
+    it.effect("keeps a change's status when the same fixture is imported again", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { projectId, file, readText, execute } = yield* setup("reimport");
+        yield* execute({ type: "enable", projectId, name: "Heist" });
+        const json = JSON.stringify(ZOO_SAMPLE_FIXTURE);
+        yield* execute({ type: "importScene", projectId, json });
+        const path = "changes/imported.proposed-move.json";
+        const record = JSON.parse(yield* readText(path));
+        const reverted = JSON.stringify({ ...record, status: "reverted" });
+        yield* fs.writeFileString(file(path), reverted);
+        yield* execute({ type: "importScene", projectId, json });
+        expect(yield* readText(path)).toBe(reverted);
       }),
     );
   });

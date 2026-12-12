@@ -8,6 +8,7 @@ import type {
   NightshiftRecommendationTier,
   NightshiftResultMethod,
 } from "@t3tools/contracts";
+import { isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { msg } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
@@ -88,13 +89,21 @@ export const ACTION_LABELS = {
   "load-sample": msg("Load the sample"),
   "review-change": msg("Review the change"),
   "open-studio": msg("Open the Studio tab"),
+  "set-target": msg("Set a target"),
 } satisfies Record<NightshiftRecommendation["action"]["kind"], unknown>;
 
-/** How a result was obtained, such as "Simulated · navigable estimate". */
+const AGENT_REPORTED = msg("Reported by an agent with Studio access");
+
+/**
+ * How a result was obtained, such as "Simulated · navigable estimate". A result an agent sent
+ * says so first: Nightshift did not measure it.
+ */
 export const howObtained = (
-  run: Pick<NightshiftCheckRun, "method" | "estimateKind">,
+  run: Pick<NightshiftCheckRun, "method" | "estimateKind" | "recordedBy" | "source">,
   resolve: MessageResolver,
-) =>
-  run.estimateKind
+) => {
+  const how = run.estimateKind
     ? `${resolve(METHOD_LABELS[run.method])} · ${resolve(ESTIMATE_KIND_LABELS[run.estimateKind])}`
     : resolve(METHOD_LABELS[run.method]);
+  return isAgentReported(run) ? `${resolve(AGENT_REPORTED)} · ${how}` : how;
+};

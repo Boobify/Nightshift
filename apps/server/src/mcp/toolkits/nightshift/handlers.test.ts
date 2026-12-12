@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Stream from "effect/Stream";
+import * as TestClock from "effect/testing/TestClock";
 
 import * as NightshiftService from "../../../nightshift/NightshiftService.ts";
 import { enabled, layerTest, setup } from "../../../nightshift/NightshiftService.testkit.ts";
@@ -153,7 +154,9 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
     it.effect("stays under 6000 characters and says what it left out", () =>
       Effect.gen(function* () {
         const { call } = yield* loadedProject("mcp-cap");
-        const many = Array.from({ length: 400 }, (_, i) => object(`waypoint-${i}`, "waypoint", i));
+        // Every jewel gets its own pickup check, so the checks list overflows too. The snapshot
+        // holds the newest 100 runs, so this stays below that to count every check.
+        const many = Array.from({ length: 60 }, (_, i) => object(`jewel-${i}`, "jewel", i));
         expect(
           yield* call("nightshift_submit", {
             kind: "scene",
@@ -163,11 +166,18 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
         const status = yield* call("nightshift_status", { sceneObjects: true });
         expect(JSON.stringify(status).length).toBeLessThanOrEqual(6000);
         expect(status).toMatchObject({
-          scene: { objectCount: 401 },
-          omitted: { objects: expect.any(Number) },
+          scene: { objectCount: 61 },
+          omitted: { objects: expect.any(Number), checks: expect.any(Number) },
         });
-        const { objects, omitted } = status as { objects: unknown[]; omitted: { objects: number } };
-        expect(objects.length + omitted.objects).toBe(401);
+        const { objects, checks, omitted } = status as {
+          objects: unknown[];
+          checks: unknown[];
+          omitted: { objects: number; checks: number };
+        };
+        expect(objects.length + omitted.objects).toBe(61);
+        expect(omitted.checks).toBeGreaterThan(0);
+        // 60 pickups plus the vent and guard checks.
+        expect(checks.length + omitted.checks).toBe(62);
       }),
     );
   });
@@ -177,7 +187,10 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const { call, file, readText } = yield* loadedProject("mcp-scene");
-        const scene = studioScene([object("spawn", "spawn", 0), object("jewel", "jewel", 100)]);
+        const scene = studioScene([
+          object("spawn", "spawn", 0),
+          { ...object("jewel", "jewel", 100), basis: "verified" },
+        ]);
 
         const duplicate = studioScene([object("spawn", "spawn", 0), object("spawn", "jewel", 1)]);
         expect(yield* call("nightshift_submit", { kind: "scene", scene: duplicate })).toMatchObject(
@@ -210,6 +223,23 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
           code: "invalid_request",
           message: expect.stringContaining('bound to "Gallery" (place 999)'),
         });
+        // Without a place id, the name alone is not enough: the file must match too.
+        const unsaved = {
+          studioId: "s-1",
+          name: "Heist",
+          file: "Heist.rbxl",
+          boundAt: config.createdAt,
+        };
+        yield* fs.writeFileString(
+          file("project.json"),
+          JSON.stringify({ ...config, studioBinding: unsaved }),
+        );
+        expect(
+          yield* call("nightshift_submit", {
+            kind: "scene",
+            scene: { ...scene, place: { placeName: "Heist", file: "Other.rbxl" } },
+          }),
+        ).toMatchObject({ message: expect.stringContaining('bound to "Heist"') });
         expect(yield* fs.exists(file("scenes/studio-agent-capture.json"))).toBe(false);
 
         yield* fs.writeFileString(
@@ -229,49 +259,58 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
         });
         const stored = JSON.parse(yield* readText("scenes/studio-agent-capture.json"));
         expect(stored).toMatchObject({ source: "studio-agent", sample: false });
+        // An agent's capture is observed, whatever basis it claimed.
+        expect(stored.objects.map((o: { basis: string }) => o.basis)).toEqual([
+          "observed",
+          "observed",
+        ]);
       }),
     );
 
     it.effect("stores observations and proposals only for the current revision", () =>
       Effect.gen(function* () {
-        const { call, state, readText } = yield* loadedProject("mcp-records");
+        const { call, state, readText, file } = yield* loadedProject("mcp-records");
         const revision = state.sceneRevision!;
+        const fs = yield* FileSystem.FileSystem;
         const observation = {
           sceneRevision: revision,
           ruleId: "vent-continuity",
           state: "pass",
-          method: "manual",
-          estimateKind: "human-recording",
+          method: "measured",
           environment: "Studio Play mode",
-          summary: "Crawled the vent both ways.",
+          summary: "Crawled the vent both ways with the character controller.",
         };
+        const pickup = {
+          ...observation,
+          ruleId: "earliest-pickup",
+          subjectId: "east",
+          state: "fail",
+          value: 12,
+          units: "s",
+        };
+        const { value: _value, ...noValue } = pickup;
+        const refusals: ReadonlyArray<readonly [Record<string, unknown>, string]> = [
+          [{ ...observation, sceneRevision: "0123456789abcdef" }, "measure again at the current"],
+          [{ ...observation, ruleId: "jump-height" }, 'There is no rule "jump-height"'],
+          [{ ...observation, method: "manual" }, 'Agents submit method "measured" or "simulated"'],
+          [
+            { ...observation, estimateKind: "human-recording" },
+            '"human-recording" are for a person',
+          ],
+          [{ ...pickup, state: "pass" }, 'state "pass" contradicts value 12'],
+          [noValue, "needs the measured value in seconds"],
+          [{ ...pickup, units: "ms" }, "needs the measured value in seconds"],
+          [{ ...observation, summary: "  " }, 'A pass for "vent-continuity" needs a summary'],
+        ];
+        for (const [refused, reason] of refusals) {
+          expect(
+            yield* call("nightshift_submit", { kind: "observation", observation: refused }),
+            reason,
+          ).toMatchObject({ code: "invalid_request", message: expect.stringContaining(reason) });
+        }
 
-        expect(
-          yield* call("nightshift_submit", {
-            kind: "observation",
-            observation: { ...observation, sceneRevision: "0123456789abcdef" },
-          }),
-        ).toMatchObject({ message: expect.stringContaining("measure again at the current") });
-        expect(
-          yield* call("nightshift_submit", {
-            kind: "observation",
-            observation: { ...observation, ruleId: "jump-height" },
-          }),
-        ).toMatchObject({ message: expect.stringContaining('There is no rule "jump-height"') });
-        expect(
-          yield* call("nightshift_submit", {
-            kind: "observation",
-            observation: {
-              ...observation,
-              ruleId: "earliest-pickup",
-              subjectId: "east",
-              value: 12,
-              units: "s",
-              method: "measured",
-            },
-          }),
-        ).toMatchObject({ message: expect.stringContaining('state "pass" contradicts value 12') });
-
+        // Later than the sample's own runs, so it is the newest result for the rule.
+        yield* TestClock.adjust("1 minute");
         const stored = (yield* call("nightshift_submit", { kind: "observation", observation })) as {
           message: string;
         };
@@ -280,9 +319,32 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
           ruleId: "vent-continuity",
           sceneRevision: revision,
           state: "pass",
+          method: "measured",
           source: "studio-agent",
+          recordedBy: "agent",
           sample: true,
         });
+        // Wherever the result is described, it says an agent reported it.
+        const status = (yield* call("nightshift_status", {})) as { checks: unknown[] };
+        expect(status.checks).toContainEqual(
+          expect.objectContaining({
+            ruleId: "vent-continuity",
+            state: "pass",
+            reportedBy: "agent",
+          }),
+        );
+
+        // A rule the user turned off takes no results.
+        const rules = JSON.parse(yield* readText("rules.json")) as Array<{ id: string }>;
+        yield* fs.writeFileString(
+          file("rules.json"),
+          JSON.stringify(
+            rules.map((r) => (r.id === "vent-continuity" ? { ...r, enabled: false } : r)),
+          ),
+        );
+        expect(
+          yield* call("nightshift_submit", { kind: "observation", observation }),
+        ).toMatchObject({ message: expect.stringContaining('"vent-continuity" is turned off') });
 
         const change = {
           id: "agent.move-vent",

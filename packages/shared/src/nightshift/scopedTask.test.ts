@@ -117,4 +117,28 @@ describe("composeScopedTask", () => {
     expect(text.split("\n").at(-1)).toBe(request);
     expect(text.split("\n").slice(0, -1)).toEqual(plan.split("\n").slice(0, -1));
   });
+
+  it("names an agent's report and a sample target held against a real scene", () => {
+    const agentRun = { ...runs[0]!, source: "studio-agent" as const, recordedBy: "agent" as const };
+    const real = {
+      ...state,
+      scene: { ...scene, sample: false },
+      runs: [agentRun, ...runs.slice(1)],
+      rules: rules.map((r) => ({
+        ...r,
+        designGoal: { ...r.designGoal, source: "sample" as const },
+      })),
+    };
+    const text = composeScopedTask({
+      recommendation: pickup,
+      state: real,
+      mode: "plan-only",
+      allowed: { files: [], objects: [] },
+      constraints: [],
+    });
+    expect(text).toContain(
+      "Reported by an agent with Studio access (simulated, navigable-estimate)",
+    );
+    expect(text).toContain('(Sample target, not your design goal: "Earliest legal jewel pickup');
+  });
 });

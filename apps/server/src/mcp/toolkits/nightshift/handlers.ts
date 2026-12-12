@@ -5,7 +5,7 @@ import {
   type NightshiftSubmission,
   OrchestratorMcpFailure,
 } from "@t3tools/contracts";
-import { effectiveState } from "@t3tools/shared/nightshift/checks";
+import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
 import * as Effect from "effect/Effect";
 
@@ -39,6 +39,7 @@ const latestChecks = (state: EnabledState) => {
     ...(run.target === undefined ? {} : { target: `${run.target.op} ${run.target.value}` }),
     method: run.method,
     ...(run.estimateKind === undefined ? {} : { estimateKind: run.estimateKind }),
+    ...(isAgentReported(run) ? { reportedBy: "agent" } : {}),
     ...(run.missing.length === 0 ? {} : { missing: run.missing.slice(0, 2).map(text) }),
   }));
 };
@@ -68,19 +69,17 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       : [],
   };
   const omitted: Record<string, number> = {};
-  const total = (key: keyof typeof lists) =>
-    key === "objects" && sceneObjects
-      ? (state.scene?.objects.length ?? 0)
-      : key === "recommendations"
-        ? state.recommendations.length
-        : key === "gaps"
-          ? (state.scene?.gaps.length ?? 0)
-          : key === "problems"
-            ? state.problems.length
-            : lists.checks.length;
+  // Counted before any list is cut, so what was left out can be said.
+  const totals: Record<keyof typeof lists, number> = {
+    recommendations: state.recommendations.length,
+    checks: lists.checks.length,
+    gaps: lists.gaps.length,
+    problems: lists.problems.length,
+    objects: sceneObjects ? (state.scene?.objects.length ?? 0) : 0,
+  };
   const build = () => {
     for (const key of Object.keys(lists) as Array<keyof typeof lists>) {
-      const dropped = total(key) - lists[key].length;
+      const dropped = totals[key] - lists[key].length;
       if (dropped > 0) omitted[key] = dropped;
     }
     const binding = state.project.studioBinding;

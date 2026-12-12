@@ -43,9 +43,19 @@ describe("runChecks", () => {
     const noSpawn = { ...scene, objects: scene.objects.filter((o) => o.role !== "spawn") };
     const noGoal = rules.map((r) => ({ ...r, params: {} }));
     expect(runChecks(noSpawn, rules, context)[0]?.missing).toEqual(["No spawn point in the scene"]);
-    expect(runChecks(scene, noGoal, context)[0]).toMatchObject({
+    // Without a target the time is still measured and shown, but nothing is judged.
+    const untargeted = runChecks(scene, noGoal, context)[0];
+    expect(untargeted).toMatchObject({
       state: "unknown",
-      missing: ["No minimum time set on the rule"],
+      value: expect.closeTo(12.4, 1),
+      missing: ["A target for this check: set one in the rule or import your design brief"],
+    });
+    expect(untargeted).not.toHaveProperty("target");
+    const flat = { ...scene, edges: [] };
+    expect(runChecks(flat, noGoal, context)[0]).toMatchObject({
+      state: "unknown",
+      estimateKind: "straight-line-lower-bound",
+      missing: ["A target for this check: set one in the rule or import your design brief"],
     });
   });
 

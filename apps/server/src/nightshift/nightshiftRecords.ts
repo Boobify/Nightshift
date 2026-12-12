@@ -3,6 +3,7 @@ import {
   NightshiftChangeRecord,
   NightshiftCheckRule,
   NightshiftCheckRun,
+  NightshiftOverrides,
   NightshiftStudioLease,
   type NightshiftCheckTarget,
   type NightshiftObservation,
@@ -31,16 +32,52 @@ type Store = Effect.Success<typeof NightshiftStore.make>;
 const LEASE_FILE = "lease.json";
 const LEASE_DURATION = Duration.minutes(30);
 
+const SAMPLE_RULE_PREFIX = "zoo-sample:";
+
+// Rules the sample wrote before goals carried a source still say whose goal they are.
+const canonicalRule = (rule: NightshiftCheckRule): NightshiftCheckRule => ({
+  ...rule,
+  id: canonicalRuleId(rule.id),
+  ...(rule.designGoal.source === undefined && rule.id.startsWith(SAMPLE_RULE_PREFIX)
+    ? { designGoal: { ...rule.designGoal, source: "sample" as const } }
+    : {}),
+});
+
 export const readRules = (store: Store, root: string) =>
   store
     .readJson(root, "rules.json", Schema.Array(NightshiftCheckRule))
     .pipe(
       Effect.map((read): Read<ReadonlyArray<NightshiftCheckRule>> =>
-        read.value
-          ? { value: read.value.map((rule) => ({ ...rule, id: canonicalRuleId(rule.id) })) }
-          : read,
+        read.value ? { value: read.value.map(canonicalRule) } : read,
       ),
     );
+
+/**
+ * Overrides, with keys saved under a `<sceneId>:` rule id read as the plain rule's. The file is not
+ * rewritten here; a key already in the plain form wins.
+ */
+export const readOverrides = Effect.fn("NightshiftRecords.readOverrides")(function* (
+  store: Store,
+  root: string,
+) {
+  const read = yield* store.readJson(root, "overrides.json", NightshiftOverrides);
+  if (!read.value) return read;
+  const ruleIds = new Set(((yield* readRules(store, root)).value ?? []).map((rule) => rule.id));
+  const canonical = (key: string) => {
+    const [kind, scene, rule, ...rest] = key.split(":");
+    return kind === "check" && rule !== undefined && !ruleIds.has(scene!) && ruleIds.has(rule)
+      ? ["check", rule, ...rest].join(":")
+      : key;
+  };
+  const entries = Object.entries(read.value);
+  const plain = new Set(entries.map(([key]) => key));
+  const value: Record<string, NightshiftOverrides[string]> = {};
+  for (const [key, override] of entries) {
+    const next = canonical(key);
+    if (next === key || !plain.has(next)) value[next] = override;
+  }
+  return { value } as Read<NightshiftOverrides>;
+});
 
 /** The lease while it lasts; an expired one reads as none. */
 export const readLease = Effect.fn("NightshiftRecords.readLease")(function* (
@@ -123,12 +160,19 @@ export const storeScene = Effect.fn("NightshiftRecords.storeScene")(function* (
     yield* store.writeJson(
       root,
       "rules.json",
-      extra.rules ?? defaultRules(ZOO_SAMPLE_FIXTURE.minimumSeconds),
+      // A real place starts without a target: the sample's 25 s is not its design goal.
+      extra.rules ??
+        (scene.sample ? defaultRules(ZOO_SAMPLE_FIXTURE.minimumSeconds) : defaultRules()),
     );
   }
-  if (extra.proposedChange) {
+  const change = extra.proposedChange;
+  // A change already on disk keeps its status: importing again must not un-apply it.
+  if (
+    change &&
+    (yield* store.readJson(root, `changes/${change.id}.json`, Schema.Unknown)).value === undefined
+  ) {
     yield* store.writeJson(root, `changes/${extra.proposedChange.id}.json`, {
-      change: extra.proposedChange,
+      change,
       status: "proposed",
     } satisfies NightshiftChangeRecord);
   }
@@ -148,14 +192,13 @@ export const samePlace = (
   place !== undefined &&
   (binding.placeId !== undefined
     ? place.placeId === binding.placeId
-    : place.studioId === binding.studioId || place.placeName === binding.name);
+    : place.placeName === binding.name && place.file === binding.file);
 
 const contradicts = (
   observation: NightshiftObservation,
   target: NightshiftCheckTarget | undefined,
 ) => {
   if (!target || observation.value === undefined) return false;
-  if (observation.state !== "pass" && observation.state !== "fail") return false;
   const meets =
     target.op === ">=" ? observation.value >= target.value : observation.value <= target.value;
   return meets !== (observation.state === "pass");
@@ -201,6 +244,19 @@ export const storeObservation = Effect.fn("NightshiftRecords.storeObservation")(
       `There is no rule "${ruleId}". Use one of: ${rules.map((r) => r.id).join(", ") || "none"}.`,
     );
   }
+  if (!rule.enabled) {
+    return yield* fail(
+      "invalid-import",
+      `The rule "${ruleId}" is turned off; it takes no results.`,
+    );
+  }
+  // An agent reports what it measured or simulated; a person's own recording is not its to claim.
+  if (observation.method === "manual" || observation.estimateKind === "human-recording") {
+    return yield* fail(
+      "invalid-import",
+      `Agents submit method "measured" or "simulated"; "manual" and "human-recording" are for a person's own recording.`,
+    );
+  }
   if (
     observation.subjectId !== undefined &&
     !scene.objects.some((object) => object.id === observation.subjectId)
@@ -214,7 +270,20 @@ export const storeObservation = Effect.fn("NightshiftRecords.storeObservation")(
     rule.kind === "earliest-pickup" && rule.params.minimumSeconds !== undefined
       ? ({ op: ">=", value: rule.params.minimumSeconds } as const)
       : undefined;
-  if (contradicts(observation, target)) {
+  const judged = observation.state === "pass" || observation.state === "fail";
+  if (target && judged && (observation.value === undefined || observation.units !== "s")) {
+    return yield* fail(
+      "invalid-import",
+      `A ${observation.state} for "${ruleId}" needs the measured value in seconds: send value and units "s".`,
+    );
+  }
+  if (!target && observation.state === "pass" && observation.summary.trim() === "") {
+    return yield* fail(
+      "invalid-import",
+      `A pass for "${ruleId}" needs a summary of what was observed.`,
+    );
+  }
+  if (judged && contradicts(observation, target)) {
     return yield* fail(
       "invalid-import",
       `state "${observation.state}" contradicts value ${observation.value} against the target ${target!.op} ${target!.value}. Send the state the value supports.`,
@@ -239,6 +308,7 @@ export const storeObservation = Effect.fn("NightshiftRecords.storeObservation")(
     finishedAt: ids.now,
     summary: observation.summary,
     missing: observation.missing ?? [],
+    recordedBy: "agent",
   };
   yield* store.writeJson(root, `runs/${run.id}.json`, run);
   return run;

@@ -99,4 +99,24 @@ describe("composeFixRequest with hostile or stale records", () => {
       `- STALE: measured before the geometry changed (current revision ${current.slice(0, 8)}). Rerun the check before relying on this.`,
     );
   });
+
+  it("names an agent's report and a sample target held against a real scene", () => {
+    const text = composeFixRequest({
+      project: { name: "After Hours" },
+      scene: { ...scene, sample: false },
+      sceneRevision: sceneRevision(scene),
+      run: {
+        ...run!,
+        method: "measured" as const,
+        source: "studio-agent" as const,
+        recordedBy: "agent" as const,
+      },
+      rule: { ...rules[0]!, designGoal: { ...rules[0]!.designGoal, source: "sample" } },
+      route: null,
+      generatedAt: "2026-12-12T00:00:02Z",
+    });
+    expect(text.split("\n")[0]).toBe(
+      'Goal (Sample target, not your design goal): "Earliest legal jewel pickup takes at least 25 seconds". Measured: 12.4 s (Reported by an agent with Studio access (measured, navigable-estimate)) against a target of at least 25 s.',
+    );
+  });
 });

@@ -3,7 +3,6 @@ import {
   NightshiftChangeRecord,
   NightshiftCheckRun,
   NightshiftError,
-  NightshiftOverrides,
   NightshiftProjectConfig,
   NightshiftScene,
   type NightshiftCommand,
@@ -41,6 +40,7 @@ import {
   changeLease,
   exportProject,
   readLease,
+  readOverrides,
   readRules,
   samePlace,
   storeObservation,
@@ -129,7 +129,7 @@ const make = Effect.gen(function* () {
     const [rules, overrides, mapping, scene, runs, changes, lease] = yield* Effect.all(
       [
         readRules(store, root),
-        readJson(root, "overrides.json", NightshiftOverrides),
+        readOverrides(store, root),
         readJson(root, MAPPING_FILE, NightshiftRoleMapping),
         activeSceneId !== undefined && FILE_ID.test(activeSceneId)
           ? readScene(root, activeSceneId)
@@ -412,7 +412,7 @@ const make = Effect.gen(function* () {
           force: true,
         });
       case "setRecommendationOverride": {
-        const current = yield* readJson(root, "overrides.json", NightshiftOverrides);
+        const current = yield* readOverrides(store, root);
         if (current.problem) {
           return yield* fail(
             "storage",
@@ -497,7 +497,16 @@ const make = Effect.gen(function* () {
               const problem = sceneProblem(submission.scene);
               if (problem)
                 return yield* fail("invalid-import", `${problem}. Fix it and send again.`);
-              const scene = { ...submission.scene, source: "studio-agent" as const, sample: false };
+              // An agent's capture is what it observed, whatever basis it claims.
+              const scene = {
+                ...submission.scene,
+                source: "studio-agent" as const,
+                sample: false,
+                objects: submission.scene.objects.map((o) => ({
+                  ...o,
+                  basis: "observed" as const,
+                })),
+              };
               yield* storeScene(store, root, project, scene, { now });
               yield* measure(root, scene.id, now);
               return `Stored scene "${scene.id}" at revision ${sceneRevision(scene).slice(0, 8)} and ran the checks.`;

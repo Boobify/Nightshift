@@ -23525,20 +23525,8 @@
       "count",
       "plural",
       {
-        "one": [
-          "Read Nightshift status ",
-          [
-            "count"
-          ],
-          " time"
-        ],
-        "other": [
-          "Read Nightshift status ",
-          [
-            "count"
-          ],
-          " times"
-        ]
+        "one": ["Read Nightshift status ", ["count"], " time"],
+        "other": ["Read Nightshift status ", ["count"], " times"]
       }
     ]
   ],
@@ -23547,20 +23535,8 @@
       "count",
       "plural",
       {
-        "one": [
-          "Tried to read Nightshift status ",
-          [
-            "count"
-          ],
-          " time"
-        ],
-        "other": [
-          "Tried to read Nightshift status ",
-          [
-            "count"
-          ],
-          " times"
-        ]
+        "one": ["Tried to read Nightshift status ", ["count"], " time"],
+        "other": ["Tried to read Nightshift status ", ["count"], " times"]
       }
     ]
   ],
@@ -23569,20 +23545,8 @@
       "count",
       "plural",
       {
-        "one": [
-          "Sent ",
-          [
-            "count"
-          ],
-          " result to Nightshift"
-        ],
-        "other": [
-          "Sent ",
-          [
-            "count"
-          ],
-          " results to Nightshift"
-        ]
+        "one": ["Sent ", ["count"], " result to Nightshift"],
+        "other": ["Sent ", ["count"], " results to Nightshift"]
       }
     ]
   ],
@@ -23591,20 +23555,8 @@
       "count",
       "plural",
       {
-        "one": [
-          "Tried to send ",
-          [
-            "count"
-          ],
-          " result to Nightshift"
-        ],
-        "other": [
-          "Tried to send ",
-          [
-            "count"
-          ],
-          " results to Nightshift"
-        ]
+        "one": ["Tried to send ", ["count"], " result to Nightshift"],
+        "other": ["Tried to send ", ["count"], " results to Nightshift"]
       }
     ]
   ],
@@ -23659,5 +23611,12 @@
       "v": "v"
     }
   ],
-  "ed3583807a815bfc": "Hold for this thread"
+  "ed3583807a815bfc": "Hold for this thread",
+  "59ea6c13a9ee1208": [
+    "Set the target in ",
+    { "t": "code", "i": 1, "c": ".nightshift/rules.json" },
+    ", then rerun the checks."
+  ],
+  "2ea1039c43662686": "Set a target",
+  "4b4b7a9b6a7ebf6e": "Reported by an agent with Studio access"
 }

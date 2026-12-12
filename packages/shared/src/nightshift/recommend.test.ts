@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 
 import { applySceneChange } from "./change.ts";
 import { runChecks } from "./checks.ts";
-import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
+import { defaultRules, ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
 import { recommend } from "./recommend.ts";
 import { sceneRevision } from "./revision.ts";
 
@@ -236,7 +236,7 @@ describe("recommend", () => {
       changeIds: [change.id, other.id, stale.id],
       action: { kind: "review-change", changeId: change.id },
     });
-    expect(recommendations.find((r) => r.key === "stale-plans")).toMatchObject({
+    expect(recommendations.find((r) => r.key.startsWith("stale-plans:"))).toMatchObject({
       tier: "untested-change",
       title: "Plans written against an older scene need a refresh",
       reason: 'Written before the scene changed: "Old plan".',
@@ -251,5 +251,61 @@ describe("recommend", () => {
       ],
     });
     expect(settled.recommendations.map((r) => r.key)).not.toContain("conflict:east");
+  });
+
+  it("keys stale plans by the plans, so a dismissal does not hide later ones", () => {
+    const stale = (id: string) => ({
+      change: { ...change, id, baseRevision: "0123456789" },
+      status: "proposed" as const,
+    });
+    const first = recommend({ ...base, changes: [stale("a")] }).recommendations;
+    const key = first.find((r) => r.key.startsWith("stale-plans:"))!.key;
+    const later = recommend({
+      ...base,
+      changes: [stale("a"), stale("b")],
+      overrides: { [key]: { state: "dismissed", updatedAt: now } },
+    });
+    expect(later.recommendations.some((r) => r.key.startsWith("stale-plans:"))).toBe(true);
+  });
+
+  it("says who reported a result and whose goal it is held against", () => {
+    const [pickup, ...rest] = base.runs;
+    const agent = {
+      ...pickup!,
+      method: "measured" as const,
+      source: "studio-agent" as const,
+      recordedBy: "agent" as const,
+    };
+    expect(recommend({ ...base, runs: [agent, ...rest] }).recommendations[0]?.reason).toBe(
+      "Reported by an agent with Studio access (measured, navigable-estimate) at the current revision. Design goal: Earliest legal jewel pickup takes at least 25 seconds",
+    );
+    // The sample's rules held against a real scene: the target is the sample's, not the user's.
+    const real = { ...scene, sample: false };
+    const sampleRules = rules.map((r) => ({
+      ...r,
+      designGoal: { ...r.designGoal, source: "sample" as const },
+    }));
+    const reason = recommend({ ...base, scene: real, rules: sampleRules }).recommendations[0]
+      ?.reason;
+    expect(reason).toContain("Sample target, not your design goal: Earliest legal jewel pickup");
+    const long = sampleRules.map((r) => ({ ...r, designGoal: { text: "x".repeat(4000) } }));
+    expect(
+      recommend({ ...base, rules: long }).recommendations[0]?.reason.length,
+    ).toBeLessThanOrEqual(4000);
+  });
+
+  it("asks for a target when a rule has none, instead of a verdict", () => {
+    const untargeted = defaultRules();
+    let n = 0;
+    const runs = runChecks(scene, untargeted, { now, newId: () => `t-${++n}` });
+    const pickup = recommend({ ...base, rules: untargeted, runs }).recommendations.find(
+      (r) => r.action.ruleId === "earliest-pickup",
+    );
+    expect(pickup).toMatchObject({
+      tier: "polish",
+      title: "Earliest jewel pickup has no target yet.",
+      action: { kind: "set-target", ruleId: "earliest-pickup", subjectId: "east" },
+    });
+    expect(untargeted[0]?.designGoal.text).toBe("Earliest legal jewel pickup: no target set yet");
   });
 });

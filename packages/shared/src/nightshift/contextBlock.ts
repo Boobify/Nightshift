@@ -14,6 +14,7 @@ import {
   targetText,
   unitsOf,
 } from "./fixRequest.ts";
+import { obtainedText } from "./checks.ts";
 
 export type NightshiftContextItem =
   | { readonly kind: "object"; readonly object: NightshiftSceneObject }
@@ -55,7 +56,7 @@ function itemLines(item: NightshiftContextItem, currentRevision: string) {
         `  summary: ${quote(run.summary)}`,
         `  state: ${item.state}`,
         `  value: ${value}`,
-        `  method: ${[run.method, run.estimateKind].filter(Boolean).join(", ")}`,
+        `  method: ${obtainedText(run)}`,
         `  environment: ${quote(run.environment)}`,
         `  measured at scene revision ${shortRevision(run.sceneRevision)}`,
         ...(run.sceneRevision === currentRevision ? [] : [`  ${staleRunLine(currentRevision)}`]),

@@ -16,6 +16,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 import { userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { useComposerDraftStore } from "../../composerDraftStore";
 import type { NightshiftCommands } from "./NightshiftCommandButton";
 import { NightshiftInspector } from "./NightshiftPanel";
 
@@ -219,5 +220,63 @@ describe("NightshiftInspector", () => {
     await expect.element(map).toHaveAttribute("aria-selected", "true");
     await expect.element(map).toHaveFocus();
     await expect.element(today).toHaveAttribute("tabindex", "-1");
+  });
+
+  it("shows who holds Studio writes, says it is advisory, and releases it", async () => {
+    const state = sampleState();
+    if (!state.enabled) throw new Error("expected an enabled state");
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(
+      {
+        ...state,
+        lease: {
+          threadId: ThreadId.make("thread-alpha"),
+          threadTitle: "Alpha",
+          acquiredAt: NOW,
+          expiresAt: "2026-01-01T00:30:00.000Z",
+        },
+      },
+      { run },
+    );
+    await expect.element(screen.getByText(/^Studio writes:/).first()).toBeVisible();
+    await expect.element(screen.getByText("Alpha", { exact: true })).toBeVisible();
+    await expect
+      .element(screen.getByText("Agents are asked to hold this before changing the place"))
+      .toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Release" }));
+    expect(run).toHaveBeenCalledWith({
+      type: "studioLease",
+      projectId,
+      action: "release",
+      threadId: ThreadId.make("thread-alpha"),
+    });
+  });
+
+  it("turns a recommendation into a draft in the composer, sending nothing", async () => {
+    const target = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make("thread"));
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(sampleState(), { run });
+    // The panel remembers the last tab per thread; the task starts from Today.
+    await userEvent.click(screen.getByRole("tab", { name: "Today" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn into a task" }).first());
+    const request = screen.getByRole("textbox", { name: "Request" });
+    await expect
+      .element(request)
+      .toHaveValue(expect.stringMatching(/Reply with a plan\. Change nothing\.$/));
+    await userEvent.click(screen.getByText("Bounded", { exact: true }));
+    await expect
+      .element(request)
+      .toHaveValue(expect.stringMatching(/Stop at the first stop condition\.$/));
+    // Base UI's modal layer sits over the footer in the test frame, so press it from the keyboard.
+    (
+      screen.getByRole("button", { name: "Add to this thread's composer" }).element() as HTMLElement
+    ).focus();
+    await userEvent.keyboard("{Enter}");
+    await vi.waitFor(() =>
+      expect(useComposerDraftStore.getState().getComposerDraft(target)?.prompt).toContain(
+        "Stop at the first stop condition.",
+      ),
+    );
+    expect(run).not.toHaveBeenCalled();
   });
 });

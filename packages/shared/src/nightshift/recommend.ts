@@ -1,16 +1,23 @@
-import type {
-  NightshiftChangeRecord,
-  NightshiftCheckRule,
-  NightshiftCheckRun,
-  NightshiftFocus,
-  NightshiftOverrides,
-  NightshiftProblem,
-  NightshiftRecommendation,
-  NightshiftRecommendationTier,
-  NightshiftScene,
+import {
+  canonicalJsonDigest,
+  type NightshiftChangeRecord,
+  type NightshiftCheckRule,
+  type NightshiftCheckRun,
+  type NightshiftFocus,
+  type NightshiftOverrides,
+  type NightshiftProblem,
+  type NightshiftRecommendation,
+  type NightshiftRecommendationTier,
+  type NightshiftScene,
 } from "@t3tools/contracts";
 
-import { effectiveState } from "./checks.ts";
+import {
+  AGENT_REPORTED,
+  designGoalLabel,
+  effectiveState,
+  isAgentReported,
+  TARGET_MISSING,
+} from "./checks.ts";
 
 const TIERS: ReadonlyArray<NightshiftRecommendationTier> = [
   "data-loss",
@@ -29,9 +36,14 @@ const newestFirst = (a: NightshiftCheckRun, b: NightshiftCheckRun) =>
   b.finishedAt.localeCompare(a.finishedAt) || b.id.localeCompare(a.id);
 
 /** How the newest run was obtained, in words, then the goal it is held against. */
-function evidenceReason(run: NightshiftCheckRun, rule: NightshiftCheckRule) {
-  const how =
-    run.method === "manual"
+function evidenceReason(
+  run: NightshiftCheckRun,
+  rule: NightshiftCheckRule,
+  scene: NightshiftScene,
+) {
+  const how = isAgentReported(run)
+    ? `${AGENT_REPORTED} (${[run.method, run.estimateKind].filter(Boolean).join(", ")}) at the current revision.`
+    : run.method === "manual"
       ? "Recorded manually at the current revision."
       : run.method === "measured"
         ? "Measured at the current revision."
@@ -40,7 +52,7 @@ function evidenceReason(run: NightshiftCheckRun, rule: NightshiftCheckRule) {
           : run.estimateKind === "navigable-estimate"
             ? "Simulated from the walkable graph at the current revision."
             : "Simulated at the current revision.";
-  return `${how} Design goal: ${rule.designGoal.text}`;
+  return `${how} ${designGoalLabel(rule, scene)}: ${rule.designGoal.text}`.slice(0, 4000);
 }
 
 function emptySceneReason(scene: NightshiftScene) {
@@ -177,7 +189,8 @@ export function recommend(input: {
     if (stalePlans.length > 0) {
       candidates.push({
         recommendation: {
-          key: "stale-plans",
+          // Keyed by the plans, so dismissing these does not hide plans that go stale later.
+          key: `stale-plans:${canonicalJsonDigest(stalePlans.map((r) => r.change.id).sort())}`,
           tier: "untested-change",
           title: "Plans written against an older scene need a refresh",
           reason: `Written before the scene changed: ${stalePlans
@@ -235,7 +248,7 @@ export function recommend(input: {
               tier === "regression"
                 ? `${rule.title} passed before and is now ${state}.`
                 : newest.summary,
-            reason: evidenceReason(newest, rule),
+            reason: evidenceReason(newest, rule, scene),
             effort: "medium",
             nextExperiment: "Compare two layout alternatives on the sample and rerun this check.",
             wouldChange: "A passing rerun at the current revision.",
@@ -245,6 +258,20 @@ export function recommend(input: {
         });
       } else if (state === "stale" && applied && rule.enabled) {
         staleRuns.push(newest);
+      } else if (state === "unknown" && newest.missing.includes(TARGET_MISSING)) {
+        candidates.push({
+          recommendation: {
+            ...common,
+            tier: "polish",
+            title: `${rule.title} has no target yet.`,
+            reason: newest.summary,
+            effort: "small",
+            nextExperiment:
+              "Set params.minimumSeconds for this rule in .nightshift/rules.json, or import your design brief, then rerun the checks.",
+            wouldChange: "A target to hold the measured time against.",
+            action: { kind: "set-target", ...target },
+          },
+        });
       } else if (state === "unknown") {
         candidates.push({
           recommendation: {

@@ -7,6 +7,7 @@ import type {
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 
+import { designGoalLabel, obtainedText } from "./checks.ts";
 import { fastestRoute } from "./route.ts";
 
 /**
@@ -51,7 +52,7 @@ export function composeFixRequest(input: {
 }) {
   const { scene, run, rule, route } = input;
   const units = unitsOf(run);
-  const how = [run.method, run.estimateKind].filter(Boolean).join(", ");
+  const how = obtainedText(run);
   const measured =
     run.value === undefined
       ? `Not measured (${run.state}, ${how})`
@@ -88,7 +89,7 @@ export function composeFixRequest(input: {
   ];
 
   return [
-    `Goal: ${quote(rule.designGoal.text)}. Measured: ${measured}${target}.`,
+    `${designGoalLabel(rule, scene) === "Design goal" ? "Goal" : `Goal (${designGoalLabel(rule, scene)})`}: ${quote(rule.designGoal.text)}. Measured: ${measured}${target}.`,
     "",
     "Current evidence",
     `- Run: ${quote(run.id)} (rule ${quote(run.ruleId)})`,

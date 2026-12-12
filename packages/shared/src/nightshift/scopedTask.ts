@@ -1,6 +1,6 @@
 import type { NightshiftProjectState, NightshiftRecommendation } from "@t3tools/contracts";
 
-import { effectiveState } from "./checks.ts";
+import { designGoalLabel, effectiveState, obtainedText } from "./checks.ts";
 import { inlineData, quote, shortRevision, targetText, unitsOf } from "./fixRequest.ts";
 
 type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
@@ -70,7 +70,7 @@ export function composeScopedTask(input: {
       const value =
         run.value === undefined ? "no value" : `${run.value.toFixed(1)} ${units}`.trimEnd();
       const target = run.target ? ` against ${targetText(run.target, units)}` : "";
-      const how = [run.method, run.estimateKind].filter(Boolean).join(", ");
+      const how = obtainedText(run);
       const runState = revision === null ? run.state : effectiveState(run, revision);
       return `- Run ${quote(run.id)} (rule ${quote(run.ruleId)}): ${runState}, ${value}${target}; ${how}; scene revision ${shortRevision(run.sceneRevision)}${run.sample ? "; SAMPLE" : ""}`;
     }),
@@ -92,7 +92,7 @@ export function composeScopedTask(input: {
   const acceptance = [
     ...(rule
       ? [
-          `- ${quote(rule.title)} passes at the new scene revision${rule.params.minimumSeconds === undefined ? "" : `: ${targetText({ op: ">=", value: rule.params.minimumSeconds }, "s")}`} (design goal ${quote(rule.designGoal.text, 400)})`,
+          `- ${quote(rule.title)} passes at the new scene revision${rule.params.minimumSeconds === undefined ? "" : `: ${targetText({ op: ">=", value: rule.params.minimumSeconds }, "s")}`} (${designGoalLabel(rule, state.scene) === "Design goal" ? "design goal" : `${designGoalLabel(rule, state.scene)}:`} ${quote(rule.designGoal.text, 400)})`,
         ]
       : [`- ${quote(recommendation.wouldChange, 400)}`]),
     ...missing.map((line) => `- Still missing: ${quote(line, 400)}`),

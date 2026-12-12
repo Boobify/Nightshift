@@ -168,7 +168,13 @@ export function DecisionCard(
         </div>
       </dl>
       <div className="flex min-w-0 flex-wrap items-center gap-2">
-        {primary.command ? (
+        {recommendation.action.kind === "set-target" ? (
+          <p className="text-sm text-foreground">
+            <T>
+              Set the target in <code>.nightshift/rules.json</code>, then rerun the checks.
+            </T>
+          </p>
+        ) : primary.command ? (
           <NightshiftCommandButton size="sm" commands={commands} command={primary.command}>
             {primaryLabel}
           </NightshiftCommandButton>
@@ -277,12 +283,14 @@ export function UpNextItem(
         </MenuTrigger>
         <MenuPopup align="end">
           <WriteScopeMenuNote commands={commands} />
-          <MenuItem
-            disabled={primary.command !== null && writeBlocked}
-            onClick={() => (primary.command ? run(primary.command) : primary.open())}
-          >
-            {messages(ACTION_LABELS[recommendation.action.kind])}
-          </MenuItem>
+          {recommendation.action.kind === "set-target" ? null : (
+            <MenuItem
+              disabled={primary.command !== null && writeBlocked}
+              onClick={() => (primary.command ? run(primary.command) : primary.open())}
+            >
+              {messages(ACTION_LABELS[recommendation.action.kind])}
+            </MenuItem>
+          )}
           <MenuItem onClick={() => showOnMap(recommendation, props)}>
             <T>Show on map</T>
           </MenuItem>

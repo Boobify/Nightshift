@@ -78,4 +78,32 @@ describe("composeContextBlock with hostile or stale runs", () => {
       `  STALE: measured before the geometry changed (current revision ${sceneRevision(scene).slice(0, 8)}). Rerun the check before relying on this.`,
     );
   });
+
+  it("says when an agent reported a run", () => {
+    const block = composeContextBlock(
+      [
+        {
+          kind: "run",
+          run: {
+            ...run!,
+            method: "measured" as const,
+            source: "studio-agent" as const,
+            recordedBy: "agent" as const,
+          },
+          state: "fail",
+        },
+      ],
+      {
+        projectName: "After Hours",
+        place: null,
+        sceneId: scene.id,
+        sceneRevision: sceneRevision(scene),
+        timestamp: "2026-12-12T00:00:02Z",
+        sample: false,
+      },
+    );
+    expect(block).toContain(
+      "  method: Reported by an agent with Studio access (measured, navigable-estimate)",
+    );
+  });
 });
