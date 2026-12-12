@@ -1,8 +1,6 @@
 # Known limits
 
-What does not work, is not verified, or is out of scope in this build (branch `after-hours`, commit `e5475dc3` and later). Sources: the controller's ledger and the task reports in `.superpowers/sdd/nightshift/`.
-
-At the time of writing a fix round for project memory and recommendation polish was in progress (grouping the many two-jewel-escape failures into one recommendation per rule, route-alternative wording, collapsing long result lists in Checks, memory detector and context-log fixes, older runs reading as Missing instead of Stale). Items it addresses are not listed here; check the ledger for its outcome.
+What does not work, is not verified, or is out of scope in this build (branch `after-hours`, after the final fix wave, commit `44965f58` and later). Sources: the controller's ledger, the task reports and `final-fix-report.md` in `.superpowers/sdd/nightshift/`.
 
 ## Studio
 
@@ -11,16 +9,23 @@ At the time of writing a fix round for project memory and recommendation polish 
 - Captures have no walkable graph: route times are straight-line lower bounds, which can fail a target but never pass it.
 - Roles are guessed from names; an instance whose name matches no rule is not inspected even if it has a `NightshiftRole` attribute (add a `className` rule to `.nightshift/mapping.json`).
 - The Studio write lease is advisory; Nightshift cannot enforce it on an agent.
+- Connecting, binding, capturing and refreshing sessions need the connection's terminal permission; a client without it can still disconnect and unbind. A playtest started by such a client does not read Studio's console and says so in its log.
 - The session list is refreshed on connect, refresh, bind and capture only.
 
 ## Scenes
 
-- There is no scene switcher. A capture, import or agent scene becomes the active scene. After that, the five-jewel sample can be made active again from the Checks tab, but the Zoo crossing sample (the one with the proposed change) cannot: loading it is offered only while a project has no scene. Run the sample loop in its own project, as [onboarding.md](./onboarding.md) does.
+- The scene picker in the inspector header lists at most 20 scenes (newest capture first) and reads each scene file whole on every snapshot.
 - Two unsaved places with the same name share a scene id (every capture is kept in `scenes/history/`).
+- Importing a `nightshift-export.json` restores focus, rules, the scene, changes and runs only: no Studio binding, media, playtests, memory, demo or overrides. Runs and changes already on record are kept as they are; a different scene under the same id is refused.
 
 ## Checks and recommendations
 
 - Observed kinds (vents, guard play, modes, performance, first session) stay `unknown` until someone records a result; nothing measures them automatically.
+- Running the checks again with the same scene revision, the same enabled rules and no invalidation since the last batch writes nothing ("Already measured at this revision"). There is no forced re-measure.
+- Runs are read through `.nightshift/runs/index.json`, rebuilt when it is missing or names other files than the folder holds. A run file edited in place (same name) is not re-read until the index is rebuilt; delete the index to force it.
+- The snapshot sends the newest 100 runs, the latest per check (at most 400), the runs recommendations cite, and the before/after runs of the newest 10 applied or reverted changes (at most 400 a side). An older change's comparison says "Evidence for this comparison is older than what is loaded".
+- Caps: recommendations and hidden ones 100 each (the rest counted); invalidations in the snapshot are the newest of each dependency plus the newest 50; an agent keeps at most 50 invalidations (only ones a newer entry of the same dependency covers are removed); rules 200; overrides the newest 500 (a hand-edited file with more is noted in problems, but trimming on write is not announced); design references, the newest 20 listed.
+- Two-jewel escapes are not enumerated above 12 jewels.
 - A playtest assertion linked to a timed rule never becomes a result (an assertion carries no value); the reason is shown.
 - A design reference is shown with its stored path and line, not opened from the app.
 - The kind is `guard-sightline` (singular); renaming it would break existing `rules.json` files.
@@ -28,7 +33,8 @@ At the time of writing a fix round for project memory and recommendation polish 
 
 ## Playtest, demo, media, memory
 
-- Pasted or agent-submitted log lines carry the time they were submitted, not their original times.
+- Pasted or agent-submitted log lines carry the time they were submitted, not their original times. Both are refused once a session has ended; evidence can still be attached and is marked "added after the run".
+- A playtest passes only with every step marked done and every assertion checked and passing; a scenario without assertions can only finish incomplete.
 - Scenarios are listed by name (they carry no timestamp).
 - Importing media from a host path needs the connection's terminal permission; on a network (UNC) workspace, thumbnails fall back to a file card.
 - Agents cannot upload media; an agent that records footage tells you the path and you import it.
@@ -66,3 +72,12 @@ At the time of writing a fix round for project memory and recommendation polish 
 - `vp run report:wire` cannot start `vp` on Windows. A mobile-only postinstall download fails on Windows. Both are pre-existing.
 - Some upstream tests fail on Windows for path-separator, symlink-privilege and `/bin/sh` reasons; see [test-results.md](./test-results.md#pre-existing-windows-failures).
 - Nightshift's agent tools add about 6 KB to the tool list sent to agents (64,168 to 70,412 bytes); the paid MCP tool-use eval was not run.
+
+## Not done on purpose (from the final review)
+
+- Agent tools are advertised to every project's threads (about 6 KB of tool list) even when Nightshift is off; calls are refused there.
+- The game map has no hierarchy, script or dependency browser, no search by role or meaning, and no comparison slider for aligned screenshots.
+- Ask about this has no Luau-symbol selection kind; use the app's existing quote-lines feature.
+- Change review supports only `move` operations: no created, renamed, reparented or removed grouping, no property old/new values, and no pairing with Git script diffs beyond the fixture.
+- Rojo is not detected; there is no source of truth per subtree.
+- Large files were not split: `packages/contracts/src/nightshift.ts`, `apps/server/src/nightshift/NightshiftService.ts`, `ChecksView.tsx`, `PlaytestSession.tsx` and `DemoView.tsx`.

@@ -32,8 +32,8 @@ Generated with `git diff --name-status 50631219..HEAD` (status `M`). Regenerate 
 
 **RPC and authorization.**
 
-- `packages/contracts/src/rpc.ts`, `packages/contracts/src/clientRpcPermissions.ts` (payload-aware scopes: `connectStudio` and `importMedia` need `terminal:operate`), `packages/contracts/src/index.ts` (one export line).
-- `apps/server/src/ws.ts`, `apps/server/src/server.ts`, `apps/server/src/auth/RpcAuthorization.ts`, `apps/server/src/observability/RpcInstrumentation.ts`, and tests.
+- `packages/contracts/src/rpc.ts`, `packages/contracts/src/clientRpcPermissions.ts` (payload-aware scopes: `connectStudio`, `bindStudio`, `captureScene`, `refreshStudios` and `importMedia` need `terminal:operate`), `packages/contracts/src/index.ts` (one export line).
+- `apps/server/src/ws.ts` (also tells `execute` whether the caller holds `terminal:operate`), `apps/server/src/server.ts`, `apps/server/src/auth/RpcAuthorization.ts`, `apps/server/src/observability/RpcInstrumentation.ts`, and tests.
 - `packages/client-runtime/src/rpc/client.ts`, `packages/client-runtime/src/state/server.ts`.
 
 **MCP toolkit** (`nightshift_status`, `nightshift_submit`).
@@ -50,6 +50,21 @@ Generated with `git diff --name-status 50631219..HEAD` (status `M`). Regenerate 
 3. **Right-panel registration.** The inspector mirrors how upstream registers the `subagents` surface. If upstream changes that registration, follow the `subagents` changes for `nightshift`.
 4. **RPC and scope tables.** `rpc.ts`, `ws.ts`, `RpcAuthorization.ts` and `clientRpcPermissions.ts` grow with every upstream feature; Nightshift's hunks are additive entries.
 5. **Generated files.** The i18n catalogs (regenerate rather than hand-merge, then `vp run i18n:check`), `agentContextBudget.json` (the budget test reports the new byte count), and `AnnotationStyles.generated.ts`.
+
+### Rebase hot spots
+
+Files the final review expects to conflict or need a second look on every rebase:
+
+- `scripts/build-desktop-artifact.ts` and its test.
+- `apps/desktop/src/app/DesktopUserData.ts`.
+- `apps/server/src/telemetry/AnalyticsService.ts`.
+- `README.md`.
+- `apps/desktop/scripts/electron-launcher.mjs`.
+- The i18n catalogs (`apps/web` and `apps/mobile`). On Windows `i18n:generate` re-sorts every catalog; commit the base's text plus only the new keys.
+- `apps/desktop/src/preview/AnnotationStyles.generated.ts`.
+- `apps/server/src/provider/agentContextBudget.json`.
+- `packages/client-runtime/src/state/peerPairingCode.ts` (one `nightshift-brand-keep` marker).
+- Upstream's `copyPromptLink` test suite never runs in this build ("Copy prompt link" is hidden); a rebase that changes it is not covered by its tests here.
 
 ## Rebase steps
 

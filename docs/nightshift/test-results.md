@@ -11,16 +11,15 @@ Run each from the named package folder. `vp` is the repo's `node_modules/.bin/vp
 | Server (store, Studio client and fake Studio, playtests, media, memory, agent tools, permissions) | `apps/server`        | `../../node_modules/.bin/vp test run src/nightshift src/mcp/toolkits/nightshift src/auth/RpcAuthorization.test.ts` |
 | Inspector UI (logic and real-Chromium browser tests)                                              | `apps/web`           | `../../node_modules/.bin/vp test run src/components/nightshift`                                                    |
 
-Latest results, 2026-12-12, at commit `e5475dc3` with another implementer's uncommitted fix round in the working tree:
+Latest results, 2026-12-12, after the final fix wave, at commit `44965f58` with a clean working tree:
 
 | Area                 | Result                                                       |
 | -------------------- | ------------------------------------------------------------ |
-| `packages/shared`    | Test Files 22 passed (22); Tests 155 passed (155)            |
+| `packages/shared`    | Test Files 22 passed (22); Tests 172 passed (172)            |
 | `packages/contracts` | Test Files 1 passed (1); Tests 4 passed (4)                  |
-| `apps/server`        | Test Files 12 passed (12); Tests 105 passed, 1 skipped (106) |
-| `apps/web`           | Test Files 12 passed (12); Tests 65 passed (65)              |
+| `apps/server`        | Test Files 14 passed (14); Tests 113 passed, 1 skipped (114) |
+| `apps/web`           | Test Files 12 passed (12); Tests 68 passed (68)              |
 
-- The server run was made twice. The first run, while the other implementer was mid-edit, had 1 failed test out of 104; the rerun minutes later passed with 106 tests (their new tests included). Treat the second result as current only together with that fix round.
 - The skipped server test is the symbolic-link-to-a-network-share refusal: creating links needs a Windows privilege this account lacks, so it is skipped here and runs where links can be made.
 - The Studio tests run against a scripted fake Studio MCP server (`apps/server/src/nightshift/testing/fakeStudioMcp.mjs`) that returns the real server's reply formats, not the real Studio.
 
