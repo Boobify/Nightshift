@@ -92,6 +92,8 @@ export const CLIENT_GUARDED_RPC_SCOPES = {
   [WS_METHODS.scheduledTasksRotateWebhookToken]: AuthOrchestrationOperateScope,
   // Nightshift state is files in the project, written like any project file.
   [WS_METHODS.nightshiftExecute]: AuthFilesystemWriteScope,
+  // Checking runs git against the network; applying changes the code the host runs next start.
+  [WS_METHODS.nightshiftSourceUpdateExecute]: AuthTerminalOperateScope,
   [ORCHESTRATION_V2_WS_METHODS.stopWorkflow]: AuthOrchestrationOperateScope,
   // An answer, a resume and a cancel each decide what a run's agents do next.
   [WS_METHODS.workflowsAnswer]: AuthOrchestrationOperateScope,

@@ -2235,6 +2235,10 @@ export function createServerEnvironmentAtoms<R, E>(
       label: "environment-data:server:nightshift:live",
       tag: WS_METHODS.nightshiftSubscribe,
     }),
+    nightshiftSourceUpdateLive: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
+      label: "environment-data:server:nightshift:source-update",
+      tag: WS_METHODS.nightshiftSourceUpdateSubscribe,
+    }),
     // One playtest's record and log, mounted while it is open; a finished session stays cached.
     nightshiftPlaytestLog: createEnvironmentRpcSubscriptionAtomFamily(runtime, {
       label: "environment-data:server:nightshift:playtest-log",
@@ -2635,6 +2639,10 @@ export function createServerEnvironmentAtoms<R, E>(
     executeNightshift: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:nightshift:execute",
       tag: WS_METHODS.nightshiftExecute,
+    }),
+    nightshiftSourceUpdate: createEnvironmentRpcCommand(runtime, {
+      label: "environment-data:server:nightshift:source-update",
+      tag: WS_METHODS.nightshiftSourceUpdateExecute,
     }),
     answerWorkflowQuestion: createEnvironmentRpcCommand(runtime, {
       label: "environment-data:server:workflows:answer",

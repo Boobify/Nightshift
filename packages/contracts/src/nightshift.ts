@@ -1143,6 +1143,8 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     "stale-scene",
     "lease-held",
     "invalid-input",
+    "update-refused",
+    "update-failed",
   ]),
   detail: Schema.String.check(Schema.isMaxLength(500)),
 }) {
@@ -1197,3 +1199,41 @@ export const NightshiftSubmission = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("memory"), memory: NightshiftAgentMemory }),
 ]);
 export type NightshiftSubmission = typeof NightshiftSubmission.Type;
+
+const CommitCount = Schema.Int.check(Schema.isGreaterThanOrEqualTo(1));
+// Untrusted text from the remote: plain text, cut to a line.
+const CommitSubject = Schema.String.check(Schema.isMaxLength(120));
+
+/** Whether the checkout Nightshift runs from has new commits on its `origin` remote. */
+export const NightshiftSourceUpdateState = Schema.Union([
+  Schema.Struct({ state: Schema.Literal("unavailable") }),
+  Schema.Struct({ state: Schema.Literal("check-failed") }),
+  Schema.Struct({ state: Schema.Literal("up-to-date") }),
+  Schema.Struct({
+    state: Schema.Literal("available"),
+    count: CommitCount,
+    newestSubject: CommitSubject,
+    remoteSha: Schema.String.check(Schema.isMaxLength(64)),
+  }),
+  Schema.Struct({
+    state: Schema.Literal("blocked"),
+    reason: Schema.Literals(["uncommitted-changes", "local-commits", "diverged"]),
+    count: CommitCount,
+    newestSubject: CommitSubject,
+  }),
+  Schema.Struct({ state: Schema.Literal("applied") }),
+]);
+export type NightshiftSourceUpdateState = typeof NightshiftSourceUpdateState.Type;
+
+export const NightshiftSourceUpdateStatus = Schema.Struct({
+  update: NightshiftSourceUpdateState,
+  busy: Schema.Literals(["idle", "checking", "applying"]),
+  /** The last check that reached `origin`. */
+  lastCheckedAt: Schema.NullOr(IsoDateTime),
+});
+export type NightshiftSourceUpdateStatus = typeof NightshiftSourceUpdateStatus.Type;
+
+export const NightshiftSourceUpdateInput = Schema.Struct({
+  action: Schema.Literals(["check", "apply"]),
+});
+export type NightshiftSourceUpdateInput = typeof NightshiftSourceUpdateInput.Type;

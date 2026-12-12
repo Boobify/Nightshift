@@ -207,6 +207,68 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
   }),
 );
 
+it.effect(
+  "lets readers see Nightshift's update status but only host operators check or apply",
+  () =>
+    Effect.gen(function* () {
+      const tested = [
+        WS_METHODS.nightshiftSourceUpdateSubscribe,
+        WS_METHODS.nightshiftSourceUpdateExecute,
+      ] as const;
+      const group = WsRpcGroup.omit(
+        ...[...WsRpcGroup.requests.keys()].filter(
+          (tag): tag is Exclude<keyof typeof RPC_REQUIRED_SCOPES, (typeof tested)[number]> =>
+            !(tested as ReadonlyArray<string>).includes(tag),
+        ),
+      );
+      const status = {
+        update: { state: "up-to-date" },
+        busy: "idle",
+        lastCheckedAt: null,
+      } as const;
+      const handled: string[] = [];
+      const handlers = group.toLayer({
+        [WS_METHODS.nightshiftSourceUpdateSubscribe]: () => Stream.make(status),
+        [WS_METHODS.nightshiftSourceUpdateExecute]: ({ action }) =>
+          Effect.sync(() => handled.push(action)).pipe(Effect.as(status)),
+      });
+      const clientWith = (scopes: Parameters<typeof RpcAuthorization.layer>[0]) =>
+        RpcTest.makeClient(group).pipe(
+          Effect.provide(Layer.merge(handlers, RpcAuthorization.layer(scopes))),
+        );
+
+      // Writing project files is not running git against the network or changing the host's code.
+      const writer = yield* clientWith([AuthOrchestrationReadScope, AuthFilesystemWriteScope]);
+      expect(
+        Array.from(
+          yield* writer[WS_METHODS.nightshiftSourceUpdateSubscribe]({}).pipe(Stream.runCollect),
+        ),
+      ).toEqual([status]);
+      for (const action of ["check", "apply"] as const) {
+        expect(
+          yield* writer[WS_METHODS.nightshiftSourceUpdateExecute]({ action }).pipe(Effect.flip),
+        ).toMatchObject({
+          _tag: "EnvironmentAuthorizationError",
+          requiredPermission: AuthTerminalOperateScope,
+        });
+      }
+      expect(handled).toEqual([]);
+
+      const outsider = yield* clientWith([AuthFilesystemWriteScope]);
+      expect(
+        yield* outsider[WS_METHODS.nightshiftSourceUpdateSubscribe]({}).pipe(
+          Stream.runCollect,
+          Effect.flip,
+        ),
+      ).toMatchObject({ requiredPermission: AuthOrchestrationReadScope });
+
+      const operator = yield* clientWith([AuthTerminalOperateScope]);
+      yield* operator[WS_METHODS.nightshiftSourceUpdateExecute]({ action: "check" });
+      yield* operator[WS_METHODS.nightshiftSourceUpdateExecute]({ action: "apply" });
+      expect(handled).toEqual(["check", "apply"]);
+    }).pipe(Effect.scoped),
+);
+
 it.effect("allows issue reads but requires a source-control grant before commenting", () =>
   Effect.gen(function* () {
     const tested = [WS_METHODS.issuesList, WS_METHODS.issuesComment] as const;

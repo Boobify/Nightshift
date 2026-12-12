@@ -497,6 +497,8 @@ import {
   NightshiftPlaytestLogBatch,
   NightshiftPlaytestLogInput,
   NightshiftScenario,
+  NightshiftSourceUpdateInput,
+  NightshiftSourceUpdateStatus,
 } from "./nightshift.ts";
 import { AgentFeedbackAnswerInput, AgentFeedbackRequestError } from "./agentFeedback.ts";
 import {
@@ -719,6 +721,8 @@ export const WS_METHODS = {
   nightshiftExecute: "nightshift.execute",
   nightshiftPlaytestLog: "nightshift.playtestLog",
   nightshiftGetScenario: "nightshift.getScenario",
+  nightshiftSourceUpdateSubscribe: "nightshift.sourceUpdate.subscribe",
+  nightshiftSourceUpdateExecute: "nightshift.sourceUpdate.execute",
 
   cloudGetRelayClientStatus: "cloud.getRelayClientStatus",
   cloudInstallRelayClient: "cloud.installRelayClient",
@@ -2684,6 +2688,19 @@ const WsNightshiftGetScenarioRpc = Rpc.make(WS_METHODS.nightshiftGetScenario, {
   error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
 });
 
+const WsNightshiftSourceUpdateSubscribeRpc = Rpc.make(WS_METHODS.nightshiftSourceUpdateSubscribe, {
+  payload: Schema.Struct({}),
+  success: NightshiftSourceUpdateStatus,
+  error: EnvironmentAuthorizationError,
+  stream: true,
+});
+
+const WsNightshiftSourceUpdateExecuteRpc = Rpc.make(WS_METHODS.nightshiftSourceUpdateExecute, {
+  payload: NightshiftSourceUpdateInput,
+  success: NightshiftSourceUpdateStatus,
+  error: Schema.Union([NightshiftError, EnvironmentAuthorizationError]),
+});
+
 const WsGuestShareCreateRpc = Rpc.make(WS_METHODS.guestShareCreate, {
   payload: GuestShareCreateInput,
   success: GuestShareCreateResult,
@@ -2850,6 +2867,8 @@ export const WsRpcGroup = RpcGroup.make(
   WsNightshiftExecuteRpc,
   WsNightshiftPlaytestLogRpc,
   WsNightshiftGetScenarioRpc,
+  WsNightshiftSourceUpdateSubscribeRpc,
+  WsNightshiftSourceUpdateExecuteRpc,
   WsServerReportClientActivityRpc,
   WsCloudGetRelayClientStatusRpc,
   WsCloudInstallRelayClientRpc,

@@ -200,6 +200,7 @@ import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
 import * as HeldHooksWaker from "./relay/HeldHooksWaker.ts";
 import * as NightshiftService from "./nightshift/NightshiftService.ts";
 import * as NightshiftStudio from "./nightshift/NightshiftStudio.ts";
+import * as NightshiftSourceUpdate from "./nightshift/NightshiftSourceUpdate.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import {
@@ -823,6 +824,7 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
   NightshiftService.layer.pipe(
     Layer.provide(Layer.merge(RuntimeLayer.layerProjectService, NightshiftStudio.layer)),
   ),
+  NightshiftSourceUpdate.layer,
   layerProviderInstallationRefresh,
   ProviderInstallation.layer,
   ReplayMarkers.layer,
