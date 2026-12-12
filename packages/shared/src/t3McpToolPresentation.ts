@@ -57,6 +57,8 @@ export type T3McpToolSummaryAction =
   | "environment-update"
   | "theme-read"
   | "theme-set"
+  | "nightshift-read"
+  | "nightshift-submit"
   | "mcp-server-list"
   | "mcp-server-update"
   | "mcp-server-remove"
@@ -470,6 +472,11 @@ const T3_MCP_TOOLS: Readonly<Record<string, T3McpToolDefinition>> = {
   html_preview: tool(["Preview", "Previewing", "Previewed", "an HTML page"], "html-preview"),
   html_render: tool(["Render", "Rendering", "Rendered", "an HTML page"], "html-render"),
   send_to_user: tool(["Send", "Sending", "Sent", "a message"], "send-to-user"),
+  nightshift_status: tool(["Read", "Reading", "Read", "Nightshift status"], "nightshift-read"),
+  nightshift_submit: tool(
+    ["Send", "Sending", "Sent", "a result to Nightshift"],
+    "nightshift-submit",
+  ),
 };
 
 export const T3_MCP_TOOL_NAMES: ReadonlySet<string> = new Set(Object.keys(T3_MCP_TOOLS));

@@ -1573,6 +1573,52 @@ export function summarizeT3ToolCalls(
           );
       break;
     }
+    case "nightshift-read": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Read Nightshift status ${{ count }} time`,
+                other: part`Read Nightshift status ${{ count }} times`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to read Nightshift status ${{ count }} time`,
+                other: part`Tried to read Nightshift status ${{ count }} times`,
+              },
+            )}`,
+          );
+      break;
+    }
+    case "nightshift-submit": {
+      const count = selected.length;
+      label = done
+        ? resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Sent ${{ count }} result to Nightshift`,
+                other: part`Sent ${{ count }} results to Nightshift`,
+              },
+            )}`,
+          )
+        : resolve(
+            msg`${plural(
+              { count },
+              {
+                one: part`Tried to send ${{ count }} result to Nightshift`,
+                other: part`Tried to send ${{ count }} results to Nightshift`,
+              },
+            )}`,
+          );
+      break;
+    }
     case "mcp-server-list": {
       const count = selected.length;
       label = done

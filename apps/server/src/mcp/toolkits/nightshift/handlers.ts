@@ -1,0 +1,218 @@
+import {
+  type NightshiftCheckRun,
+  type NightshiftError,
+  type NightshiftProjectState,
+  type NightshiftSubmission,
+  OrchestratorMcpFailure,
+} from "@t3tools/contracts";
+import { effectiveState } from "@t3tools/shared/nightshift/checks";
+import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
+import * as Effect from "effect/Effect";
+
+import * as NightshiftService from "../../../nightshift/NightshiftService.ts";
+import * as McpToolAccess from "../../McpToolAccess.ts";
+import { loadCaller } from "../../threadAccess.ts";
+import { NightshiftToolkit } from "./tools.ts";
+
+const STATUS_MAX_CHARS = 6000;
+const MAX_OBJECTS = 200;
+
+type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
+
+const text = (value: string) => inlineData(value, 160);
+
+/** The newest run per rule and subject on the active scene, as the Checks list shows them. */
+const latestChecks = (state: EnabledState) => {
+  const newest = new Map<string, NightshiftCheckRun>();
+  for (const run of state.runs) {
+    if (run.sceneId !== state.scene?.id) continue;
+    const key = `${run.ruleId}\u0000${run.subjectId ?? ""}`;
+    const seen = newest.get(key);
+    if (!seen || run.finishedAt > seen.finishedAt) newest.set(key, run);
+  }
+  return [...newest.values()].map((run) => ({
+    ruleId: run.ruleId,
+    ...(run.subjectId === undefined ? {} : { subjectId: run.subjectId }),
+    state: state.sceneRevision === null ? run.state : effectiveState(run, state.sceneRevision),
+    ...(run.value === undefined ? {} : { value: Number(run.value.toFixed(2)) }),
+    ...(run.units === undefined ? {} : { units: text(run.units) }),
+    ...(run.target === undefined ? {} : { target: `${run.target.op} ${run.target.value}` }),
+    method: run.method,
+    ...(run.estimateKind === undefined ? {} : { estimateKind: run.estimateKind }),
+    ...(run.missing.length === 0 ? {} : { missing: run.missing.slice(0, 2).map(text) }),
+  }));
+};
+
+/**
+ * A compact view of the state for an agent, under `STATUS_MAX_CHARS`: lists are cut from the end
+ * until it fits, and `omitted` says how many items each list lost.
+ */
+function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
+  const lists = {
+    recommendations: state.recommendations.slice(0, 5).map((r) => ({
+      key: text(r.key),
+      tier: r.tier,
+      title: text(r.title),
+      action: r.action.kind,
+    })),
+    checks: latestChecks(state),
+    gaps: (state.scene?.gaps ?? []).map(text),
+    problems: state.problems.map((p) => `${text(p.path)}: ${text(p.reason)}`),
+    objects: sceneObjects
+      ? (state.scene?.objects ?? []).slice(0, MAX_OBJECTS).map((o) => ({
+          id: o.id,
+          role: o.role,
+          position: o.position,
+          ...(o.instancePath === undefined ? {} : { path: text(o.instancePath) }),
+        }))
+      : [],
+  };
+  const omitted: Record<string, number> = {};
+  const total = (key: keyof typeof lists) =>
+    key === "objects" && sceneObjects
+      ? (state.scene?.objects.length ?? 0)
+      : key === "recommendations"
+        ? state.recommendations.length
+        : key === "gaps"
+          ? (state.scene?.gaps.length ?? 0)
+          : key === "problems"
+            ? state.problems.length
+            : lists.checks.length;
+  const build = () => {
+    for (const key of Object.keys(lists) as Array<keyof typeof lists>) {
+      const dropped = total(key) - lists[key].length;
+      if (dropped > 0) omitted[key] = dropped;
+    }
+    const binding = state.project.studioBinding;
+    return {
+      project: text(state.project.name),
+      focus: state.project.focus,
+      scene: state.scene
+        ? {
+            id: state.scene.id,
+            revision: state.sceneRevision,
+            venue: text(state.scene.venue),
+            source: state.scene.source,
+            sample: state.scene.sample,
+            objectCount: state.scene.objects.length,
+            gaps: lists.gaps,
+          }
+        : null,
+      studio: {
+        status: state.studio.status,
+        binding: binding
+          ? {
+              name: text(binding.name),
+              studioId: binding.studioId,
+              ...(binding.placeId === undefined ? {} : { placeId: binding.placeId }),
+              status: state.studio.bindingStatus,
+            }
+          : null,
+      },
+      lease: state.lease
+        ? {
+            threadId: state.lease.threadId,
+            threadTitle: text(state.lease.threadTitle),
+            expiresAt: state.lease.expiresAt,
+          }
+        : null,
+      recommendations: lists.recommendations,
+      checks: lists.checks,
+      problems: lists.problems,
+      ...(sceneObjects ? { objects: lists.objects } : {}),
+      ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
+    };
+  };
+  let summary = build();
+  while (JSON.stringify(summary).length > STATUS_MAX_CHARS) {
+    const longest = (Object.keys(lists) as Array<keyof typeof lists>)
+      .filter((key) => lists[key].length > 0)
+      .sort((a, b) => JSON.stringify(lists[b]).length - JSON.stringify(lists[a]).length)[0];
+    if (longest === undefined) break;
+    lists[longest].pop();
+    summary = build();
+  }
+  return summary;
+}
+
+const refusal = (error: NightshiftError) =>
+  new OrchestratorMcpFailure({
+    code: "invalid_request",
+    message:
+      error.reason === "not-enabled"
+        ? "Nightshift is not enabled for this thread's project. Only the user can enable it, in the Nightshift panel."
+        : error.detail,
+  });
+
+const callerThread = loadCaller().pipe(
+  Effect.flatMap(({ caller }) =>
+    caller === undefined
+      ? Effect.fail(
+          new OrchestratorMcpFailure({
+            code: "thread_credential_required",
+            message: "Call this from a thread.",
+          }),
+        )
+      : Effect.succeed(caller),
+  ),
+);
+
+type SubmitInput = {
+  readonly kind: NightshiftSubmission["kind"];
+  readonly scene?: Extract<NightshiftSubmission, { kind: "scene" }>["scene"];
+  readonly observation?: Extract<NightshiftSubmission, { kind: "observation" }>["observation"];
+  readonly change?: Extract<NightshiftSubmission, { kind: "proposal" }>["change"];
+  readonly action?: "acquire" | "release";
+};
+
+const submission = (input: SubmitInput): NightshiftSubmission | string => {
+  switch (input.kind) {
+    case "scene":
+      return input.scene ? { kind: "scene", scene: input.scene } : "kind scene needs `scene`.";
+    case "observation":
+      return input.observation
+        ? { kind: "observation", observation: input.observation }
+        : "kind observation needs `observation`.";
+    case "proposal":
+      return input.change
+        ? { kind: "proposal", change: input.change }
+        : "kind proposal needs `change`.";
+    case "lease":
+      return input.action
+        ? { kind: "lease", action: input.action }
+        : "kind lease needs `action`: acquire or release.";
+  }
+};
+
+export const layer = McpToolAccess.toLayer(NightshiftToolkit, {
+  nightshift_status: McpToolAccess.readsAsCaller(({ sceneObjects }) =>
+    Effect.gen(function* () {
+      const caller = yield* callerThread;
+      const nightshift = yield* NightshiftService.NightshiftService;
+      const state = yield* nightshift.status(caller.projectId).pipe(Effect.mapError(refusal));
+      if (!state.enabled) {
+        return yield* new OrchestratorMcpFailure({
+          code: "invalid_request",
+          message:
+            "Nightshift is not enabled for this thread's project. Only the user can enable it, in the Nightshift panel.",
+        });
+      }
+      return nightshiftStatus(state, sceneObjects === true);
+    }),
+  ),
+  // Everything in the payload is stored as data; nothing in it can run another command.
+  nightshift_submit: McpToolAccess.actsAsCaller((input) =>
+    Effect.gen(function* () {
+      const caller = yield* callerThread;
+      const payload = submission(input);
+      if (typeof payload === "string") {
+        return yield* new OrchestratorMcpFailure({ code: "invalid_request", message: payload });
+      }
+      const nightshift = yield* NightshiftService.NightshiftService;
+      const { message } = yield* nightshift
+        .submit(caller.projectId, payload, { threadId: caller.id, threadTitle: caller.title })
+        .pipe(Effect.mapError(refusal));
+      return { message };
+    }),
+  ),
+});

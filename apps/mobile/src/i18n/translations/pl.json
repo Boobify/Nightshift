@@ -15281,5 +15281,47 @@
     ")"
   ],
   "c868b348e6b2f4b0": "Usuń z kolejki",
-  "a8edc9a3b31cf829": "Usuń z kolejki?"
+  "a8edc9a3b31cf829": "Usuń z kolejki?",
+  "042d5cf298f634ee": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Read Nightshift status ", ["count"], " time"],
+        "other": ["Read Nightshift status ", ["count"], " times"]
+      }
+    ]
+  ],
+  "16b35fecbdad9761": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to read Nightshift status ", ["count"], " time"],
+        "other": ["Tried to read Nightshift status ", ["count"], " times"]
+      }
+    ]
+  ],
+  "3247c3dacb3f631d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Sent ", ["count"], " result to Nightshift"],
+        "other": ["Sent ", ["count"], " results to Nightshift"]
+      }
+    ]
+  ],
+  "dd2a32d690e5f77d": [
+    [
+      "count",
+      "plural",
+      {
+        "one": ["Tried to send ", ["count"], " result to Nightshift"],
+        "other": ["Tried to send ", ["count"], " results to Nightshift"]
+      }
+    ]
+  ],
+  "16740a08ee1d3247": "Read Nightshift status",
+  "a4a5340525a1fe88": "Send a result to Nightshift"
 }

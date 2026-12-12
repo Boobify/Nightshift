@@ -107,6 +107,8 @@ const DISPLAY_NAMES: ReadonlyMap<string, string> = new Map([
   ["Update environment preferences", msg("Update environment preferences")],
   ["Read themes", msg("Read themes")],
   ["Set the theme", msg("Set the theme")],
+  ["Read Nightshift status", msg("Read Nightshift status")],
+  ["Send a result to Nightshift", msg("Send a result to Nightshift")],
   ["List MCP servers", msg("List MCP servers")],
   ["Set up an MCP server", msg("Set up an MCP server")],
   ["Remove an MCP server", msg("Remove an MCP server")],
