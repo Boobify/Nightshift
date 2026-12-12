@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, ThreadId } from "./baseSchemas.ts";
+import { NightshiftModelCommands, NightshiftModelsState } from "./nightshiftModels.ts";
 
 export const NIGHTSHIFT_SCHEMA_VERSION = 1;
 
@@ -995,6 +996,8 @@ export const NightshiftProjectState = Schema.Union([
     views: Schema.NullOr(
       Schema.Struct({ folder: Schema.String, manifest: NightshiftSceneViews }),
     ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+    // The sandbox place and the models library; older servers sent none.
+    models: Schema.optionalKey(NightshiftModelsState),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -1175,6 +1178,7 @@ export const NightshiftCommand = Schema.Union([
       Schema.Struct({ reference: ContextReference, label: Name, threadId: ThreadId }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
   }),
+  ...NightshiftModelCommands,
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
