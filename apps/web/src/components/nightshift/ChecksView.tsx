@@ -15,7 +15,16 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Switch } from "../ui/switch";
-import { baselineRows, checksByArea, environmentText, evidenceLabel } from "./checks.logic";
+import { Textarea } from "../ui/textarea";
+import { VERDICT_LABELS } from "./ChangeComparison";
+import {
+  baselineRevisionNote,
+  baselineRows,
+  checksByArea,
+  environmentText,
+  evidenceLabel,
+  sceneBaselines,
+} from "./checks.logic";
 import { ValueAgainstTarget } from "./ChecksList";
 import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
 import { CHECK_AREA_LABELS, CHECK_STATE_LABELS, howObtained } from "./nightshiftLabels";
@@ -115,6 +124,9 @@ export function ChecksView(props: NightshiftTabProps) {
           <T>Mark tunables changed</T>
         </NightshiftCommandButton>
       </div>
+      {state.briefAvailable ? null : (
+        <PasteDesignReference projectId={projectId} commands={commands} />
+      )}
       <LastInvalidation state={state} />
       {state.scene?.sample ? (
         <p className="text-xs text-warning-foreground">
@@ -151,6 +163,63 @@ export function ChecksView(props: NightshiftTabProps) {
         onClose={() => setObserving(null)}
       />
     </div>
+  );
+}
+
+/** Without the brief in the workspace, a design reference can be pasted in as text. */
+function PasteDesignReference(props: {
+  readonly projectId: NightshiftTabProps["projectId"];
+  readonly commands: NightshiftCommands;
+}) {
+  const id = useId();
+  const [name, setName] = useState("After-Hours-Full-Revamp.md");
+  const [markdown, setMarkdown] = useState("");
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer text-muted-foreground">
+        <T>Paste a design reference</T>
+      </summary>
+      <div className="mt-2 flex min-w-0 flex-col gap-2">
+        <p className="text-xs text-muted-foreground">
+          <T>The text is stored as data: only its headings are read, to link checks to sections.</T>
+        </p>
+        <Label htmlFor={`${id}-name`}>
+          <T>Name</T>
+        </Label>
+        <Input
+          id={`${id}-name`}
+          size="sm"
+          value={name}
+          onChange={(event) => setName(event.target.value)}
+        />
+        <Label htmlFor={`${id}-markdown`}>
+          <T>Markdown</T>
+        </Label>
+        <Textarea
+          id={`${id}-markdown`}
+          rows={6}
+          value={markdown}
+          onChange={(event) => setMarkdown(event.target.value)}
+        />
+        {name.trim() && markdown.trim() ? (
+          <NightshiftCommandButton
+            size="sm"
+            variant="outline"
+            className="self-start"
+            commands={props.commands}
+            command={{
+              type: "importDesignReference",
+              projectId: props.projectId,
+              name: name.trim(),
+              markdown,
+            }}
+            onSuccess={() => setMarkdown("")}
+          >
+            <T>Import as design reference</T>
+          </NightshiftCommandButton>
+        ) : null}
+      </div>
+    </details>
   );
 }
 
@@ -500,11 +569,14 @@ function Baselines(props: {
   readonly commands: NightshiftCommands;
 }) {
   const gt = useGT();
+  const messages = useMessages();
   const id = useId();
   const { state } = props;
   const [name, setName] = useState("");
   const [chosen, setChosen] = useState<string | null>(null);
-  const baseline = state.baselines.find((b) => b.id === chosen) ?? state.baselines[0] ?? null;
+  const baselines = sceneBaselines(state);
+  const baseline = baselines.find((b) => b.id === chosen) ?? baselines[0] ?? null;
+  const measuredAt = baseline ? baselineRevisionNote(baseline, state) : null;
   const current = state.latestByCheck.filter((run) => run.sceneId === state.scene?.id);
   const titleOf = (ruleId: string) => state.rules.find((r) => r.id === ruleId)?.title ?? ruleId;
   return (
@@ -542,14 +614,14 @@ function Baselines(props: {
           </NightshiftCommandButton>
         ) : null}
       </div>
-      {state.baselines.length === 0 ? (
+      {baselines.length === 0 ? (
         <p className="text-xs text-muted-foreground">
           <T>No baseline yet.</T>
         </p>
       ) : (
         <>
           <div role="radiogroup" aria-label={gt`Baseline`} className="flex flex-wrap gap-1">
-            {state.baselines.map((b) => (
+            {baselines.map((b) => (
               <Button
                 key={b.id}
                 size="xs"
@@ -562,6 +634,11 @@ function Baselines(props: {
               </Button>
             ))}
           </div>
+          {measuredAt ? (
+            <p className="text-xs text-muted-foreground">
+              {gt`Baseline measured at revision ${{ revision: measuredAt }}`}
+            </p>
+          ) : null}
           {baseline ? (
             <div className="min-w-0 overflow-x-auto">
               <table className="w-full text-start text-xs">
@@ -594,19 +671,17 @@ function Baselines(props: {
                         <BaselineCell run={row.before} />
                       </td>
                       <td className="py-1 pe-2">
-                        <BaselineCell run={row.after} />
+                        <BaselineCell run={row.after} state={row.afterState} />
                       </td>
                       <td className="py-1">
-                        {!row.comparable ? (
-                          <T>Not comparable: different environments</T>
-                        ) : row.missing === "baseline" ? (
+                        {row.missing === "baseline" ? (
                           <T>Missing in the baseline</T>
                         ) : row.missing === "current" ? (
                           <T>Missing now</T>
                         ) : row.delta !== undefined ? (
                           `${row.delta > 0 ? "+" : ""}${row.delta.toFixed(1)} ${row.after?.units ?? ""}`
                         ) : (
-                          row.verdict
+                          messages(VERDICT_LABELS[row.verdict])
                         )}
                       </td>
                     </tr>
@@ -621,7 +696,11 @@ function Baselines(props: {
   );
 }
 
-function BaselineCell(props: { readonly run: NightshiftCheckRun | undefined }) {
+/** A result in the comparison; `state` is the state it has now, when it is a current result. */
+function BaselineCell(props: {
+  readonly run: NightshiftCheckRun | undefined;
+  readonly state?: NightshiftCheckState | undefined;
+}) {
   const messages = useMessages();
   const { run } = props;
   if (!run) {
@@ -634,7 +713,7 @@ function BaselineCell(props: { readonly run: NightshiftCheckRun | undefined }) {
   return (
     <span className="flex flex-col">
       <span>
-        {messages(CHECK_STATE_LABELS[run.state])}
+        {messages(CHECK_STATE_LABELS[props.state ?? run.state])}
         {run.value === undefined ? null : ` · ${run.value.toFixed(1)} ${run.units ?? ""}`}
       </span>
       <span className="text-muted-foreground">{environmentText(run)}</span>

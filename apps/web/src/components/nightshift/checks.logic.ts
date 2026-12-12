@@ -57,8 +57,16 @@ export function checksByArea(state: EnabledState) {
  */
 export function baselineRows(baseline: NightshiftBaseline, state: EnabledState) {
   const current = state.latestByCheck.filter((run) => run.sceneId === state.scene?.id);
+  const revision = state.sceneRevision;
   return compareRuns(baseline.runs, current).map((row) => ({
     ...row,
+    // What the current result says now, stale included.
+    afterState:
+      row.after === undefined
+        ? undefined
+        : revision === null
+          ? row.after.state
+          : effectiveState(row.after, revision, state),
     missing:
       row.before === undefined
         ? ("baseline" as const)
@@ -67,6 +75,18 @@ export function baselineRows(baseline: NightshiftBaseline, state: EnabledState) 
           : null,
   }));
 }
+
+/** The baselines of the active scene; a baseline holds one scene's results. */
+export const sceneBaselines = (state: EnabledState) =>
+  state.baselines.filter(
+    (baseline) => baseline.sceneId === undefined || baseline.sceneId === state.scene?.id,
+  );
+
+/** The revision a baseline was measured at, when it is not the current one. */
+export const baselineRevisionNote = (baseline: NightshiftBaseline, state: EnabledState) =>
+  baseline.sceneRevision !== undefined && baseline.sceneRevision !== state.sceneRevision
+    ? baseline.sceneRevision.slice(0, 8)
+    : null;
 
 /** Evidence as a short label; media ids are shown as they are, not resolved. */
 export const evidenceLabel = (evidence: NightshiftEvidence) =>

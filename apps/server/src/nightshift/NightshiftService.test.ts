@@ -143,6 +143,10 @@ it.layer(layerTest)("NightshiftService", (it) => {
           restoreVerified: true,
         });
         expect(yield* readJson("scenes/zoo-sample.json")).toEqual(JSON.parse(originalScene));
+        // The original evidence is current again: the restored revision is the one it measured.
+        expect(
+          originalRuns.map((run) => effectiveState(run, reverted.sceneRevision!, reverted)),
+        ).toEqual(originalRuns.map((run) => run.state));
 
         // 6. A restart reads the same state back from disk.
         const restarted = yield* startService;

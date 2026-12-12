@@ -287,7 +287,8 @@ const make = Effect.gen(function* () {
   };
 
   // Applying a change moves geometry: results that depend on it are stale from now on.
-  const sceneChanged = (root: string, reason: string, now: string) =>
+  // A record of the move, with the revision it produced; staleness itself follows the revision.
+  const sceneChanged = (root: string, reason: string, scene: NightshiftScene, now: string) =>
     newId().pipe(
       Effect.flatMap((id) =>
         recordInvalidation(store, root, {
@@ -296,6 +297,7 @@ const make = Effect.gen(function* () {
           reason,
           at: now,
           by: "scene-change",
+          revision: sceneRevision(scene),
         }),
       ),
     );
@@ -416,7 +418,7 @@ const make = Effect.gen(function* () {
           inverse: applied.inverse,
           appliedAt: now,
         });
-        return yield* sceneChanged(root, `Applied "${record.change.title}"`, now);
+        return yield* sceneChanged(root, `Applied "${record.change.title}"`, applied.scene, now);
       }
       case "revertChange": {
         const { record, scene } = yield* readChange(root, command.changeId);
@@ -433,7 +435,7 @@ const make = Effect.gen(function* () {
           revertedAt: now,
           restoreVerified: sceneRevision(restored.scene) === record.change.baseRevision,
         });
-        return yield* sceneChanged(root, `Restored "${record.change.title}"`, now);
+        return yield* sceneChanged(root, `Restored "${record.change.title}"`, restored.scene, now);
       }
       case "connectStudio":
       case "refreshStudios":
@@ -484,7 +486,7 @@ const make = Effect.gen(function* () {
           by: "user",
         });
       case "setBaseline":
-        return yield* setBaseline(store, root, command, { id: yield* newId(), now });
+        return yield* setBaseline(store, root, project, command, { id: yield* newId(), now });
       case "updateRule":
       case "addRule":
       case "removeRule":

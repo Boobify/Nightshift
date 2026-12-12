@@ -245,8 +245,33 @@ describe("NightshiftInspector", () => {
       missing: [],
     };
     const run = vi.fn(async () => null);
+    const sections = [{ anchor: "goals", title: "Goals", level: 2, line: 3 }];
+    const older = {
+      id: "aaaaaaaaaaaa",
+      name: "brief.md",
+      sha256: "a".repeat(64),
+      importedAt: NOW,
+      sections,
+    };
+    const newer = {
+      ...older,
+      id: "bbbbbbbbbbbb",
+      sha256: "b".repeat(64),
+      importedAt: "2026-02-01T00:00:00.000Z",
+    };
+    const rules = state.rules.map((rule) =>
+      rule.id === "vent-continuity"
+        ? { ...rule, designGoal: { ...rule.designGoal, ref: "design:aaaaaaaaaaaa#goals" } }
+        : rule,
+    );
     await using screen = await renderInspector(
-      { ...state, latestByCheck: [recorded, ...state.runs], briefAvailable: true },
+      {
+        ...state,
+        rules,
+        latestByCheck: [recorded, ...state.runs],
+        briefAvailable: true,
+        designReferences: [older, newer],
+      },
       { run },
     );
     await userEvent.click(screen.getByRole("tab", { name: "Checks" }));
@@ -261,6 +286,14 @@ describe("NightshiftInspector", () => {
     await expect.element(screen.getByText("Manual").first()).toBeVisible();
     await expect
       .element(screen.getByRole("button", { name: "Import as design reference" }))
+      .toBeVisible();
+    await expect
+      .element(screen.getByText('brief.md, "Goals", line 3', { exact: false }))
+      .toBeVisible();
+    await expect
+      .element(
+        screen.getByText("A newer version of this design reference was imported", { exact: false }),
+      )
       .toBeVisible();
 
     await userEvent.click(screen.getByRole("button", { name: "Mark scripts changed" }));

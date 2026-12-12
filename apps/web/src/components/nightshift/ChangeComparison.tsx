@@ -6,12 +6,13 @@ import type { changeComparison } from "./changes.logic";
 import { CHECK_STATE_LABELS } from "./nightshiftLabels";
 import type { NightshiftEnabledState } from "./NightshiftPanel";
 
-const VERDICT_LABELS = {
+export const VERDICT_LABELS = {
   improved: msg({ context: "comparison verdict" })`Improved`,
   regressed: msg({ context: "comparison verdict" })`Regressed`,
   unchanged: msg({ context: "comparison verdict" })`Unchanged`,
   added: msg({ context: "comparison verdict" })`Added`,
   removed: msg({ context: "comparison verdict" })`Removed`,
+  "not-comparable": msg("Not comparable: different environments"),
 };
 
 const valueText = (run: NightshiftCheckRun) =>

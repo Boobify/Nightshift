@@ -15,7 +15,9 @@ import {
 import {
   canonicalRuleId,
   CHECK_KINDS,
+  goalText,
   meetsTarget,
+  paramsProblem,
   ruleTarget,
   ruleUnits,
   targetText,
@@ -128,6 +130,7 @@ export const recordInvalidation = Effect.fn("NightshiftChecks.recordInvalidation
     readonly reason: string;
     readonly at: string;
     readonly by: NightshiftInvalidation["by"];
+    readonly revision?: string;
   },
 ) {
   yield* store.writeJson(root, `invalidations/${entry.id}.json`, {
@@ -372,21 +375,31 @@ export const importDesignReference = Effect.fn("NightshiftChecks.importDesignRef
 export const setBaseline = Effect.fn("NightshiftChecks.setBaseline")(function* (
   store: Store,
   root: string,
+  project: NightshiftProjectConfig,
   command: Extract<NightshiftCommand, { type: "setBaseline" }>,
   ids: { readonly id: string; readonly now: string },
 ) {
+  const { scene, revision } = yield* activeScene(store, root, project);
   const runs = new Map<string, NightshiftCheckRun>();
   for (const runId of new Set(command.runIds)) {
     if (!FILE_ID.test(runId))
       return yield* fail("invalid-id", `'${runId.slice(0, 64)}' is not a valid id.`);
     const read = yield* store.readJson(root, `runs/${runId}.json`, NightshiftCheckRun, (r) => r.id);
     if (!read.value) return yield* fail("invalid-input", `Run "${runId}" could not be read.`);
+    if (read.value.sceneId !== scene.id) {
+      return yield* fail(
+        "invalid-input",
+        `Run "${runId}" belongs to scene "${read.value.sceneId}", not the active scene "${scene.id}". A baseline holds one scene's results.`,
+      );
+    }
     runs.set(runId, { ...read.value, ruleId: canonicalRuleId(read.value.ruleId) });
   }
   yield* store.writeJson(root, `baselines/${ids.id}.json`, {
     id: ids.id,
     name: command.name,
     createdAt: ids.now,
+    sceneId: scene.id,
+    sceneRevision: revision,
     runs: [...runs.values()],
   } satisfies NightshiftBaseline);
 });
@@ -429,8 +442,11 @@ export const changeRules = Effect.fn("NightshiftChecks.changeRules")(function* (
         }
       }
       const params = command.params ?? rule.params;
+      const problem = paramsProblem(rule.kind, params);
+      if (problem) return yield* fail("invalid-input", problem);
       const paramsChanged = canonicalJsonDigest(params) !== canonicalJsonDigest(rule.params);
-      const target = ruleTarget({ ...rule, params });
+      // The goal is rewritten from the target, so the two cannot disagree.
+      const text = paramsChanged ? goalText({ kind: rule.kind, params }) : undefined;
       const { ref: _ref, ...goal } = rule.designGoal;
       const ref =
         command.designGoalRef === undefined
@@ -442,10 +458,7 @@ export const changeRules = Effect.fn("NightshiftChecks.changeRules")(function* (
         params,
         designGoal: {
           ...goal,
-          // A goal that only said it had no target now says which one the person set.
-          ...(paramsChanged && target && goal.text.endsWith("no target set yet")
-            ? { text: `${rule.title}: ${targetText(target, ruleUnits(rule) ?? "")}` }
-            : {}),
+          ...(text === undefined ? {} : { text }),
           ...(paramsChanged ? { source: "user" as const } : {}),
           ...(ref === undefined ? {} : { ref }),
         },
@@ -466,14 +479,20 @@ export const changeRules = Effect.fn("NightshiftChecks.changeRules")(function* (
       if (rules.some((rule) => rule.id === command.id)) {
         return yield* fail("invalid-input", `A rule "${command.id}" already exists.`);
       }
+      const params = command.params ?? CHECK_KINDS[command.kind].defaultParams;
+      const problem = paramsProblem(command.kind, params);
+      if (problem) return yield* fail("invalid-input", problem);
       return yield* writeRules(store, root, [
         ...rules,
         {
           id: command.id,
           kind: command.kind,
           title: command.title,
-          designGoal: { text: command.title, source: "user" },
-          params: command.params ?? CHECK_KINDS[command.kind].defaultParams,
+          designGoal: {
+            text: goalText({ kind: command.kind, params }) ?? command.title,
+            source: "user",
+          },
+          params,
           enabled: true,
         },
       ]);
@@ -489,9 +508,9 @@ export const changeRules = Effect.fn("NightshiftChecks.changeRules")(function* (
       );
     case "installSuite": {
       const brief = findAfterHoursBrief(references);
-      const suite = afterHoursSuite(brief ? { kind: "brief", referenceId: brief.id } : null);
+      const suite = afterHoursSuite(brief ? { kind: "brief", reference: brief } : null);
       const merged = mergeRules(rules, suite, {
-        known: knownRules(brief?.id ?? null),
+        known: knownRules(brief),
         complete: true,
       });
       if (canonicalJsonDigest(merged) === canonicalJsonDigest(rules)) return;
@@ -514,7 +533,7 @@ export const installSampleRules = Effect.fn("NightshiftChecks.installSampleRules
   const sampleRules = defaultRules(ZOO_SAMPLE_FIXTURE.minimumSeconds);
   const incoming = sample === "zoo" ? sampleRules : sampleRouteRules();
   const merged = mergeRules(existing ?? (sample === "zoo" ? [] : sampleRules), incoming, {
-    known: knownRules(findAfterHoursBrief(references)?.id ?? null),
+    known: knownRules(findAfterHoursBrief(references)),
     complete: false,
   });
   if (existing && canonicalJsonDigest(merged) === canonicalJsonDigest(existing)) return;

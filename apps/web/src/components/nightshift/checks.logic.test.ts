@@ -6,11 +6,13 @@ import { afterHoursSuite, sampleRouteRules } from "@t3tools/shared/nightshift/su
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  baselineRevisionNote,
   baselineRows,
   checksByArea,
   environmentText,
   evidenceLabel,
   parseEvidence,
+  sceneBaselines,
 } from "./checks.logic";
 
 const NOW = "2026-12-12T00:00:00.000Z";
@@ -111,6 +113,33 @@ describe("baselineRows", () => {
       ["gone", "current"],
       ["earliest-pickup", "baseline"],
     ]);
+  });
+});
+
+describe("baselines of the active scene", () => {
+  it("reads the current side by its state now, and names an older baseline's revision", () => {
+    const vent = runs.find((run) => run.ruleId === "vent-continuity")!;
+    const current = state({
+      latestByCheck: [vent],
+      invalidations: [
+        { id: "i", dependency: "scripts", reason: "r", at: "2026-12-12T01:00:00.000Z", by: "user" },
+      ],
+    });
+    const own = {
+      id: "a",
+      name: "A",
+      createdAt: NOW,
+      sceneId: "five",
+      sceneRevision: "0123456789abcdef",
+      runs: [vent],
+    };
+    const other = { ...own, id: "b", sceneId: "zoo-sample" };
+    expect(baselineRows(own, current)[0]?.afterState).toBe("stale");
+    expect(sceneBaselines({ ...current, baselines: [own, other] })).toEqual([own]);
+    expect(baselineRevisionNote(own, current)).toBe("01234567");
+    expect(
+      baselineRevisionNote({ ...own, sceneRevision: current.sceneRevision! }, current),
+    ).toBeNull();
   });
 });
 

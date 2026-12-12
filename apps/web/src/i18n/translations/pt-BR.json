@@ -23981,7 +23981,6 @@
   "380704e5c8b46e52": "Save the current results as a baseline",
   "b56fb6e358597fb7": "No baseline yet.",
   "d19e0dda0828003c": "Now",
-  "00dfa2a77a0080bc": "Not comparable: different environments",
   "8ad3d1b558520650": "Missing in the baseline",
   "6467531542c17af2": "Missing now",
   "f9ab32870fe2bf3a": "Missing",
@@ -24015,5 +24014,10 @@
   "71b4b7e0a30a2308": "What you observed (required)",
   "0d04d2a478920ed9": "Evidence, one per line: media, note, run or thread, then its id or text",
   "273d041cbc9db3d6": "No evidence attached: record this pass anyway",
-  "0840b44e5e3a37af": "Open the Checks tab"
+  "0840b44e5e3a37af": "Open the Checks tab",
+  "c4473f8112f56081": "Not comparable: different environments",
+  "525db2bd64b6cdef": ["Baseline measured at revision ", ["revision"]],
+  "dbfa514c145cfef7": "Paste a design reference",
+  "e6f3d6222d856821": "The text is stored as data: only its headings are read, to link checks to sections.",
+  "8b91914f78c56c40": "Markdown"
 }

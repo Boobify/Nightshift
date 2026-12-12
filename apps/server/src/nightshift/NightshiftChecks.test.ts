@@ -219,8 +219,22 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
           expect(applied.invalidations[0]).toMatchObject({
             dependency: "geometry",
             by: "scene-change",
+            revision: applied.sceneRevision,
           });
-          expect(yield* fs.readDirectory(file("invalidations"))).toHaveLength(3);
+
+          // Restoring the layout makes the evidence measured on it current again.
+          yield* minuteLater;
+          const restored = enabled(
+            yield* execute({
+              type: "revertChange",
+              projectId,
+              changeId: "zoo-sample.proposed-move",
+            }),
+          );
+          expect(restored.sceneRevision).toBe(revision);
+          expect(effectiveState(fresh, revision, restored)).toBe(fresh.state);
+          expect(effectiveState(fresh, applied.sceneRevision!, applied)).toBe("stale");
+          expect(yield* fs.readDirectory(file("invalidations"))).toHaveLength(4);
         }),
     );
   });
@@ -291,6 +305,19 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
           expect(
             rows.filter((row) => row.ruleId === "frame-time").map((row) => row.verdict),
           ).toContain("added");
+          expect(baseline).toMatchObject({
+            sceneId: "zoo-sample",
+            sceneRevision: loaded.sceneRevision,
+          });
+          yield* minuteLater;
+          yield* execute({ type: "loadSample", projectId, sample: "five-jewel" });
+          const elsewhere = yield* failure({
+            type: "setBaseline",
+            projectId,
+            name: "Mixed",
+            runIds: [baseline.runs[0]!.id],
+          });
+          expect(elsewhere.detail).toContain('not the active scene "five-jewel-sample"');
           const removed = compareRuns(baseline.runs, []);
           expect(removed.every((row) => row.verdict === "removed")).toBe(true);
         }),
@@ -400,6 +427,25 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
           params: { minimumSeconds: 45, maximumSeconds: 120 },
         });
         yield* execute({ type: "updateRule", projectId, id: "hazard-tells", enabled: false });
+        const beforeRefusals = yield* readText("rules.json");
+        for (const params of [
+          { minimumSeconds: 100, maximumSeconds: 50 },
+          { maxGapPercent: 10 },
+          { minimumSeconds: 4000 },
+        ]) {
+          expect(
+            (yield* failure({ type: "updateRule", projectId, id: "pair-escape", params })).reason,
+          ).toBe("invalid-input");
+        }
+        expect(
+          (yield* failure({
+            type: "updateRule",
+            projectId,
+            id: "route-alternatives",
+            params: { maxGapPercent: 150 },
+          })).detail,
+        ).toBe('"maxGapPercent" is at most 100 percent.');
+        expect(yield* readText("rules.json")).toBe(beforeRefusals);
         expect(
           (yield* failure({
             type: "updateRule",
@@ -427,7 +473,10 @@ it.layer(layerTest)("Nightshift checks, observations and baselines", (it) => {
         });
         expect(byId.get("pair-escape")).toMatchObject({
           params: { minimumSeconds: 45, maximumSeconds: 120 },
-          designGoal: { source: "user", text: "Two-jewel escape: between 45 and 120 s" },
+          designGoal: {
+            source: "user",
+            text: "A clean expert two-jewel escape takes between 45 and 120 seconds",
+          },
         });
         expect(byId.get("hazard-tells")?.enabled).toBe(false);
         expect(byId.has("first-session-milestone")).toBe(false);
