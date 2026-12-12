@@ -153,13 +153,17 @@ export function runsByCheck<R extends NightshiftRunKey>(
   for (const run of onScene) {
     if (isPlaceholder(run)) continue;
     const key = subjectKey(run);
-    observed.set(key, [...(observed.get(key) ?? []), run]);
+    const list = observed.get(key);
+    if (list) list.push(run);
+    else observed.set(key, [run]);
   }
   for (const run of onScene) {
-    const buried = observed
-      .get(subjectKey(run))
-      ?.some((other) => effectiveState(other, run.sceneRevision, staleness) !== "stale");
-    if (isPlaceholder(run) && buried) continue;
+    const buried =
+      isPlaceholder(run) &&
+      observed
+        .get(subjectKey(run))
+        ?.some((other) => effectiveState(other, run.sceneRevision, staleness) !== "stale");
+    if (buried) continue;
     const key = checkKey(run);
     const group = groups.get(key);
     if (group) group.push(run);
