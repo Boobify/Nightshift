@@ -82,8 +82,6 @@ describe("MapView", () => {
     await expect.element(jewel).toHaveAttribute("aria-pressed", "true");
     await expect.element(screen.getByRole("heading", { name: "the east jewel" })).toBeVisible();
     await expect.element(screen.getByText("Not captured")).toBeVisible();
-    await expect
-      .element(screen.getByText("No Studio session is bound to this project"))
-      .toBeVisible();
+    await expect.element(screen.getByText("Unknown until Studio is connected.")).toBeVisible();
   });
 });

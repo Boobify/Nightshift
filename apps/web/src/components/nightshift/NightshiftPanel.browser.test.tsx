@@ -61,6 +61,32 @@ function sampleState(): NightshiftProjectState {
     overrides: {},
     restoreBoundary: "Nothing to restore yet.",
     problems: [],
+    studio: {
+      status: "not-configured",
+      studios: [],
+      bindingStatus: "none",
+      capabilities: (
+        [
+          "reading",
+          "selection",
+          "script inspection",
+          "screenshots",
+          "play control",
+          "multiplayer",
+          "device and network simulation",
+          "profiling",
+          "saving",
+          "undo",
+        ] as const
+      ).map((capability) => ({
+        capability,
+        support: "unknown" as const,
+        tools: [],
+        verified: false,
+        note: "Unknown until connected.",
+      })),
+      liveVerified: false,
+    },
   };
 }
 
@@ -115,6 +141,23 @@ describe("NightshiftInspector", () => {
       "A real crawl through each vent in both directions in Play mode",
     );
     for (const row of unknownRows) expect(row.textContent).not.toMatch(/pass/i);
+  });
+
+  it("links Today's Studio line to the Studio tab, which guesses nothing before connecting", async () => {
+    await using screen = await renderInspector(sampleState());
+    await userEvent.click(screen.getByRole("tab", { name: "Today" }));
+    await userEvent.click(screen.getByRole("button", { name: "Studio connection: Not set up" }));
+    await expect
+      .element(screen.getByRole("tab", { name: "Studio" }))
+      .toHaveAttribute("aria-selected", "true");
+    await expect
+      .element(screen.getByText("Live integration: not verified in this session"))
+      .toBeVisible();
+    await expect.element(screen.getByText("Set up the Studio MCP server")).toBeVisible();
+    const rows = screen.container.querySelectorAll("tbody tr");
+    expect(rows).toHaveLength(10);
+    for (const row of rows) expect(row.textContent).toContain("Unknown until connected");
+    await expect.element(screen.getByRole("button", { name: "Connect" })).toBeVisible();
   });
 
   it("moves focus and selection to the next tab with ArrowRight", async () => {

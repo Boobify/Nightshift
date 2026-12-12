@@ -23,6 +23,7 @@ const BASIS_LABELS = {
   verified: msg({ context: "evidence basis" })`Verified`,
 } satisfies Record<NightshiftEvidenceBasis, unknown>;
 
+const SELECT_UNKNOWN = msg("Unknown until Studio is connected.");
 const ALL_LEVELS = "all";
 
 function Field(props: { readonly label: ReactNode; readonly children: ReactNode }) {
@@ -189,6 +190,10 @@ export function MapView(props: NightshiftTabProps) {
           }
           baseId={baseId}
           roleLabel={messages(ROLE_LABELS[selected.role])}
+          selectReason={
+            state.studio.capabilities.find((row) => row.capability === "selection")?.note ??
+            messages(SELECT_UNKNOWN)
+          }
           basisLabel={messages(BASIS_LABELS[selected.basis])}
         />
       ) : (
@@ -207,6 +212,8 @@ function ObjectDetails(props: {
   readonly baseId: string;
   readonly roleLabel: string;
   readonly basisLabel: string;
+  /** Why `Select in Studio` is unavailable, from the selection capability row. */
+  readonly selectReason: string;
 }) {
   const { object } = props;
   return (
@@ -215,7 +222,15 @@ function ObjectDetails(props: {
         {object.name}
       </h3>
       <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <Field label={<T>Role</T>}>{props.roleLabel}</Field>
+        <Field label={<T>Role</T>}>
+          {props.roleLabel}
+          {object.roleInferred ? (
+            <span className="text-muted-foreground">
+              {" "}
+              <T>(guessed from the name)</T>
+            </span>
+          ) : null}
+        </Field>
         <Field label={<T>ID</T>}>
           <code>{object.id}</code>
         </Field>
@@ -244,7 +259,7 @@ function ObjectDetails(props: {
           <T>Select in Studio</T>
         </Button>
         <p id={`${props.baseId}-studio`} className="text-xs text-muted-foreground">
-          <T>No Studio session is bound to this project</T>
+          {props.selectReason}
         </p>
       </div>
       <div className="flex flex-col gap-1">

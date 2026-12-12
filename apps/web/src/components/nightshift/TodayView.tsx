@@ -1,5 +1,5 @@
 import { NightshiftFocus, type NightshiftRecommendation } from "@t3tools/contracts";
-import { part, plural, T, useGT, useMessages } from "gt-react";
+import { part, plural, T, useGT, useMessages, Var } from "gt-react";
 import { useState, type ReactNode } from "react";
 
 import { formatRelativeTimeLabel } from "../../timestampFormat";
@@ -14,6 +14,7 @@ import { FOCUS_LABELS, WRITE_SCOPE_REASON } from "./nightshiftLabels";
 import { PinToThread } from "./PinToThread";
 import { PlanFixDialog } from "./PlanFixDialog";
 import type { NightshiftTabProps } from "./NightshiftPanel";
+import { STUDIO_STATUS_LABELS } from "./StudioView";
 import { useNightshiftPanelStore } from "./nightshiftPanelStore";
 import { checkRows, latestChange, runsSince } from "./today.logic";
 
@@ -125,11 +126,13 @@ export function TodayView(props: NightshiftTabProps) {
           <T>Nothing needs a decision right now.</T>
         </p>
       )}
-      {state.scene === null ? (
-        <p className="text-sm text-muted-foreground">
-          <T>Studio connection: not set up</T>
-        </p>
-      ) : null}
+      <p className="text-sm text-muted-foreground">
+        <Button variant="link" size="xs" onClick={() => props.openTab("studio")}>
+          <T>
+            Studio connection: <Var>{messages(STUDIO_STATUS_LABELS[state.studio.status])}</Var>
+          </T>
+        </Button>
+      </p>
 
       {upNext.length > 0 || state.hiddenRecommendationCount > 0 ? (
         <Section title={<T>Up next</T>}>

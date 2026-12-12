@@ -1,0 +1,42 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import { captureView, parseCommandLine, studioIdentity } from "./studio.logic";
+
+const base = {
+  status: "connected" as const,
+  studios: [
+    { id: "s-1", name: "Heist", mode: "Edit" },
+    { id: "s-2", name: "Heist", mode: "Play" },
+  ],
+  bindingStatus: "ok" as const,
+  capabilities: [],
+  liveVerified: true,
+};
+const binding = (studioId: string) => ({
+  studioId,
+  name: "Heist",
+  boundAt: "2026-12-12T00:00:00Z",
+});
+
+describe("studio logic", () => {
+  it("parses a command line with quoted words", () => {
+    expect(parseCommandLine('cmd.exe /c "C:\\Program Files\\mcp.bat"')).toEqual({
+      command: "cmd.exe",
+      args: ["/c", "C:\\Program Files\\mcp.bat"],
+    });
+    expect(parseCommandLine("   ")).toBeNull();
+  });
+
+  it("tells sessions apart by file, place id or as unsaved", () => {
+    expect(studioIdentity({ file: "a.rbxl" })).toEqual({ kind: "file", file: "a.rbxl" });
+    expect(studioIdentity({ placeId: "1" })).toEqual({ kind: "place", placeId: "1" });
+    expect(studioIdentity({})).toEqual({ kind: "unsaved" });
+  });
+
+  it("reads the server data model when the bound place is playing", () => {
+    expect(captureView({ ...base, binding: binding("s-1") })).toBe("Edit");
+    expect(captureView({ ...base, binding: binding("s-2") })).toBe("Server");
+    expect(captureView({ ...base, binding: binding("gone") })).toBeNull();
+    expect(captureView(base)).toBeNull();
+  });
+});

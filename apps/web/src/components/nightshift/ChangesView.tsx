@@ -206,7 +206,10 @@ function ChangeCard(props: NightshiftTabProps & { readonly record: NightshiftCha
                 {stale ? (
                   <T>Refresh and re-plan before applying.</T>
                 ) : (
-                  <T>Real places need a verified checkpoint first</T>
+                  <T>
+                    Nightshift does not write to real places in this build. Ask an agent with Studio
+                    access, in a thread, with a verified checkpoint.
+                  </T>
                 )}
               </p>
             </>

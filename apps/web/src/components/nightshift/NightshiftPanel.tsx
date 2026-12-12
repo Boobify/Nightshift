@@ -57,6 +57,7 @@ import {
   useNightshiftView,
 } from "./nightshiftPanelStore";
 import { subscriptionInput } from "./panel.logic";
+import { StudioView } from "./StudioView";
 import { seenMarker } from "./today.logic";
 import { TodayView } from "./TodayView";
 
@@ -88,6 +89,7 @@ const TABS: ReadonlyArray<{
   { id: "today", label: msg({ context: "Nightshift tab" })`Today`, Body: TodayView },
   { id: "map", label: msg({ context: "Nightshift tab" })`Map`, Body: MapView },
   { id: "changes", label: msg({ context: "Nightshift tab" })`Changes`, Body: ChangesView },
+  { id: "studio", label: msg({ context: "Nightshift tab" })`Studio`, Body: StudioView },
 ];
 
 const isNightshiftError = Schema.is(NightshiftError);

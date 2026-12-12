@@ -8,7 +8,7 @@ import { setBounded } from "./panel.logic";
 import type { NightshiftSeenMarker } from "./today.logic";
 
 const MAX_ENTRIES = 200;
-const NIGHTSHIFT_TABS = ["today", "map", "changes"] as const;
+const NIGHTSHIFT_TABS = ["today", "map", "changes", "studio"] as const;
 export type NightshiftTab = (typeof NIGHTSHIFT_TABS)[number];
 
 export interface NightshiftThreadView {
