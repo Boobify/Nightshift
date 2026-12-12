@@ -23,9 +23,14 @@ These are the only Studio tools Nightshift itself will call (`STUDIO_READ_TOOLS`
 | `search_game_tree`    | Listing instances under `Workspace`                                     |
 | `inspect_instance`    | Reading the position and attributes of matched instances                |
 | `script_search`       | Finding scripts by name                                                 |
+| `script_grep`         | Searching script source for launch readiness API names (see below)      |
 | `get_console_output`  | Reading the bound session's console, only while a playtest is recording |
 
 Nightshift will never call a tool that edits, saves, plays, runs Luau, uploads, inserts assets, or generates content, even when the Studio MCP server offers one. Those appear in the capability table as "agent" rows.
+
+## Script search for launch checks
+
+When the Launch checks run and the project has no Luau files on disk, Nightshift searches the bound place with `script_grep` (`{ query, studio_id }`, one plain API name per call; Studio returns at most 50 matching lines). It does so only for a bound session whose place still matches, and only for a client with the connection's terminal permission (the same one capturing needs); otherwise the launch items are `unknown` with "No scripts to read". Only the path, line and up to 120 characters of the matched line are kept, as plain text. The reply format of the real `script_grep` has not been checked against a live server: Nightshift reads `path:line: text` lines or JSON rows with a path and line, and drops anything else.
 
 ## The capability table
 
@@ -42,7 +47,7 @@ The Studio tab builds its table from the tools the connected server lists. Befor
 | ----------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------- |
 | reading                       | `search_game_tree`, `inspect_instance`, `get_studio_state` (verified only by a successful tree read or inspect) |                                                           | unsupported |
 | selection                     |                                                                                                                 | a tool whose name contains "select"                       | unsupported |
-| script inspection             | `script_search`                                                                                                 | `script_read`, `script_grep`                              | manual      |
+| script inspection             | `script_search`, `script_grep`                                                                                  | `script_read`                                             | manual      |
 | screenshots                   |                                                                                                                 | `screen_capture`, `video_capture`, `capture_plugin_gui`   | manual      |
 | play control                  |                                                                                                                 | `start_stop_play`                                         | manual      |
 | multiplayer                   |                                                                                                                 | a tool whose name contains "multiplayer" or "server_test" | manual      |

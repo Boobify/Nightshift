@@ -31,6 +31,8 @@ A check rule turns one design goal into something Nightshift can measure or ask 
 | `mode-regression` (`mode-practice`, `mode-ranked`, `mode-role-swap`, `mode-elo`, `mode-loadouts`, `mode-reconnect`, `mode-timeout`, `mode-rematch`, `mode-round-reset`) | Each mode still works                                                            | Observed: play a full round in that mode                                                              | none                                        |
 | `performance` (`performance-frame-time`, `-instance-count`, `-initial-transfer`, `-loading-phase`, `-touch-reach`, `-input-coverage`)                                   | The game runs well on real devices                                               | Observed: measure on a named device and network                                                       | none; units ms, instances, MB, s, %, %      |
 
+| `launch-readiness` (`launch-<item>`, the Launch group) | The code wires up what Roblox Home recommendations rank on | Static code check: the item's API names in the project's scripts; five items are observed by a person | none |
+
 Without the brief, the four milestone rules are one placeholder `first-session-milestone`. A targeted kind with no target is `unknown` with "a target for this check" missing, and Today offers to set one.
 
 Notes on the computed kinds:
@@ -39,6 +41,16 @@ Notes on the computed kinds:
 - `pair-escape` gives one `unknown` result naming exactly what is absent (no van, one jewel, no spawn, no edges) instead of guessing.
 - `route-alternatives` fails with "Only one approach reaches <jewel>" when no alternative exists.
 - First-session timings in Studio show friction, not retention; the tab says so.
+
+## Launch readiness
+
+Roblox ranks Home recommendations on play-through rate, first-play bounce (under 60 s and 61–180 s), play days, playtime and days played with friends. No check makes a game spread; the Launch group checks, before launch, that the code calls the APIs that feed those signals. The items are data in `packages/shared/src/nightshift/checks/launchItems.ts` (one line each): an onboarding funnel, a round funnel, an invite prompt, invites with launch data, a referral reward, a shareable capture, custom events, economy events, and five items code cannot show (what a lone player does with no opponent, time to the first round against the 60 s and 180 s windows, two or more thumbnails, private servers, genre and description). Each row shows why it matters and a link to the Roblox docs.
+
+- **Where the code comes from**, in order: Luau files on disk in the project (`.luau`, `.lua`, the Rojo or Script Sync case); if there are none, the bound Studio place through `script_grep` (see [studio.md](./studio.md)); otherwise every code item is `unknown` with "No scripts to read". The result says which was read and how many files.
+- **What a pass means**: the API name appears in a script line outside a `--` comment, at the file and line shown (first match, with a count). The method is `static`: it shows the call exists, not that it runs or works. Not found is `fail`, naming the API. Economy events apply only when the scripts use `MarketplaceService`; otherwise the item is `unknown` with "Not applicable", never a pass. A manual item is never passed without a recorded observation.
+- **Staleness** follows scripts only: "Mark scripts changed" makes launch results stale; a scene revision change does not. Each disk result records a digest of the file list, sizes and times (a Studio result, of the matches); running the checks again with the same scene, rules and scripts writes nothing.
+- **Recommendations**: open launch items become at most three polish recommendations, one per theme (first session, friends and sharing, analytics), below every geometry failure and regression.
+- The Launch group comes with "Install the After Hours checks", not with the plain zoo sample. Agents see the list and each item's state in `nightshift_status`.
 
 ## Result states
 
@@ -64,6 +76,7 @@ How staleness is decided (each kind declares what it depends on: geometry, scrip
 | `simulated` | `straight-line-lower-bound` | A computed route on a scene with no graph        |
 | `measured`  | (any)                       | A measurement in Studio, by a person or an agent |
 | `manual`    | `human-recording`           | A person's recording, with evidence              |
+| `static`    | (none)                      | A launch item found in the project's scripts     |
 
 Agent results are labelled "Reported by an agent with Studio access". Sample results carry `SAMPLE` everywhere they appear.
 
