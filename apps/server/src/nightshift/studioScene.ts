@@ -120,6 +120,8 @@ export function sceneFromStudio(input: {
   readonly results: ReadonlyArray<StudioCaptureResult>;
   readonly skippedByCap: number;
   readonly unexplored: number;
+  /** One line per matched instance that could not be inspected. */
+  readonly notInspected?: ReadonlyArray<string>;
 }): NightshiftScene {
   const ambiguous: string[] = [];
   const unplaced: string[] = [];
@@ -160,6 +162,7 @@ export function sceneFromStudio(input: {
     `Read from the ${input.dataModel} data model`,
     ...ambiguous,
     ...unplaced,
+    ...(input.notInspected ?? []),
     ...(input.skippedByCap > 0
       ? [`${input.skippedByCap} matching instances were not inspected (capture limit)`]
       : []),

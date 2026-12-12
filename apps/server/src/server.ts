@@ -199,6 +199,7 @@ import * as WebhookRoute from "./scheduledTasks/webhookRoute.ts";
 import * as RelayDeliveryProof from "./scheduledTasks/RelayDeliveryProof.ts";
 import * as HeldHooksWaker from "./relay/HeldHooksWaker.ts";
 import * as NightshiftService from "./nightshift/NightshiftService.ts";
+import * as NightshiftStudio from "./nightshift/NightshiftStudio.ts";
 import * as McpOAuth from "./auth/McpOAuth.ts";
 import * as McpOAuthHttp from "./auth/mcpOAuthHttp.ts";
 import {
@@ -819,7 +820,9 @@ const layerRuntimeCoreDependenciesBase = Layer.mergeAll(
     }),
   ).pipe(Layer.provide(OrchestrationMilestones.layer), Layer.provide(ProjectionStoreV2.layer)),
   ProviderUsageLimitsIngestion.layer,
-  NightshiftService.layer.pipe(Layer.provide(RuntimeLayer.layerProjectService)),
+  NightshiftService.layer.pipe(
+    Layer.provide(Layer.merge(RuntimeLayer.layerProjectService, NightshiftStudio.layer)),
+  ),
   layerProviderInstallationRefresh,
   ProviderInstallation.layer,
   ReplayMarkers.layer,

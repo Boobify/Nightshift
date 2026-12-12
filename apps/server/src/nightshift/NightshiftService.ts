@@ -32,6 +32,9 @@ import * as Stream from "effect/Stream";
 
 import * as ProjectService from "../project/ProjectService.ts";
 import * as NightshiftStore from "./NightshiftStore.ts";
+import * as NightshiftStudio from "./NightshiftStudio.ts";
+import { MAPPING_FILE, runStudioCommand } from "./studioCommands.ts";
+import { NightshiftRoleMapping } from "./studioScene.ts";
 import { FILE_ID, fail, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
@@ -61,8 +64,9 @@ export class NightshiftService extends Context.Service<
 
 const make = Effect.gen(function* () {
   const fs = yield* FileSystem.FileSystem;
-  const { resolve, readJson, readAll, writeText, writeJson, readScene } =
-    yield* NightshiftStore.make;
+  const store = yield* NightshiftStore.make;
+  const { resolve, readJson, readAll, writeText, writeJson, readScene } = store;
+  const studio = yield* NightshiftStudio.NightshiftStudio;
   const projects = yield* ProjectService.ProjectService;
   const random = yield* SecureRandom.SecureRandom;
   const lock = yield* KeyedLock.make<ProjectId>();
@@ -96,10 +100,11 @@ const make = Effect.gen(function* () {
     if (!project?.enabled) return { enabled: false } as const;
 
     const activeSceneId = project.activeSceneId;
-    const [rules, overrides, scene, runs, changes] = yield* Effect.all(
+    const [rules, overrides, mapping, scene, runs, changes] = yield* Effect.all(
       [
         readJson(root, "rules.json", Schema.Array(NightshiftCheckRule)),
         readJson(root, "overrides.json", NightshiftOverrides),
+        readJson(root, MAPPING_FILE, NightshiftRoleMapping),
         activeSceneId !== undefined && FILE_ID.test(activeSceneId)
           ? readScene(root, activeSceneId)
           : Effect.succeed({} as Read<NightshiftScene>),
@@ -108,7 +113,7 @@ const make = Effect.gen(function* () {
       ],
       { concurrency: "unbounded" },
     );
-    const problems = [rules, overrides, scene, ...runs, ...changes]
+    const problems = [rules, overrides, mapping, scene, ...runs, ...changes]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       .slice(0, MAX_PROBLEMS);
     const values = <A>(reads: ReadonlyArray<Read<A>>) =>
@@ -145,6 +150,7 @@ const make = Effect.gen(function* () {
           ? FIXTURE_RESTORE_BOUNDARY
           : "Nightshift cannot restore changes to this scene yet.",
       problems,
+      studio: yield* studio.describe(project.studioBinding),
     } satisfies NightshiftProjectState;
   });
 
@@ -193,7 +199,7 @@ const make = Effect.gen(function* () {
     if (scene.value.source !== "fixture") {
       return yield* fail(
         "not-a-fixture",
-        "Changes to a real place need a verified checkpoint, which Nightshift cannot take yet.",
+        "Nightshift does not write to real places in this build. Ask an agent with Studio access, in a thread, with a verified checkpoint.",
       );
     }
     return { record: record.value, scene: scene.value };
@@ -332,6 +338,13 @@ const make = Effect.gen(function* () {
           restoreVerified: sceneRevision(restored.scene) === record.change.baseRevision,
         });
       }
+      case "connectStudio":
+      case "disconnectStudio":
+      case "refreshStudios":
+      case "bindStudio":
+      case "unbindStudio":
+      case "captureScene":
+        return yield* runStudioCommand(store, studio, root, project, command, now);
       case "setRecommendationOverride": {
         const current = yield* readJson(root, "overrides.json", NightshiftOverrides);
         if (current.problem) {
@@ -385,9 +398,14 @@ const make = Effect.gen(function* () {
         const subscription = yield* PubSub.subscribe(
           yield* lock.withLock(projectId, signalFor(projectId)),
         );
+        // The Studio connection is shared, so its changes reach every subscribed project.
+        const studioChanges = yield* studio.subscribeChanges;
         return Stream.concat(
           Stream.fromEffect(read),
-          Stream.fromSubscription(subscription).pipe(Stream.mapEffect(() => read)),
+          Stream.merge(
+            Stream.fromSubscription(subscription),
+            Stream.fromSubscription(studioChanges),
+          ).pipe(Stream.mapEffect(() => read)),
         );
       }),
     );

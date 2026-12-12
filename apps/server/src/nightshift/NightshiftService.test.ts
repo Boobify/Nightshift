@@ -32,6 +32,7 @@ import * as T3ProjectFileLoader from "../project/T3ProjectFileLoader.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as NightshiftService from "./NightshiftService.ts";
+import * as NightshiftStudio from "./NightshiftStudio.ts";
 
 const PICKUP_RULE = "zoo-sample:earliest-pickup";
 const CHANGE_ID = "zoo-sample.proposed-move";
@@ -82,9 +83,16 @@ const registerProject = Effect.fn("NightshiftServiceTest.registerProject")(funct
 });
 
 // A fresh instance each call, as a server restart builds one.
-const startService = Layer.build(NightshiftService.layer).pipe(
-  Effect.map((context) => Context.get(context, NightshiftService.NightshiftService)),
-);
+const startService = Layer.build(
+  NightshiftService.layer.pipe(
+    Layer.provide(
+      Layer.effect(
+        NightshiftStudio.NightshiftStudio,
+        NightshiftStudio.make({ launcherPath: null }),
+      ),
+    ),
+  ),
+).pipe(Effect.map((context) => Context.get(context, NightshiftService.NightshiftService)));
 
 const enabled = (state: NightshiftProjectState) => {
   if (!state.enabled) throw new Error("Expected Nightshift to be enabled");

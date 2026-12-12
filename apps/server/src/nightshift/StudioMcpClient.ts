@@ -137,10 +137,12 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
     readonly id: number;
     readonly reply: Deferred.Deferred<unknown, StudioMcpError>;
   } | null = null;
+  // Lazy: the request in flight is the one at the moment of failure, not of construction.
   const failPending = (error: StudioMcpError) =>
-    pending ? Deferred.fail(pending.reply, error) : Effect.void;
+    Effect.suspend(() => (pending ? Deferred.fail(pending.reply, error) : Effect.void));
+  // The request in flight fails first: whoever awaits `closed` may close the scope this runs in.
   const close = (error: StudioMcpError) =>
-    Deferred.succeed(closed, error).pipe(Effect.andThen(failPending(error)));
+    failPending(error).pipe(Effect.andThen(Deferred.succeed(closed, error)));
 
   const write = (message: unknown) =>
     Stream.run(Stream.encodeText(Stream.make(`${JSON.stringify(message)}\n`)), handle.stdin).pipe(
