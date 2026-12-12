@@ -847,6 +847,10 @@
     "./nightshift/sceneViews": {
       "types": "./src/nightshift/sceneViews.ts",
       "import": "./src/nightshift/sceneViews.ts"
+    },
+    "./nightshift/models": {
+      "types": "./src/nightshift/models.ts",
+      "import": "./src/nightshift/models.ts"
     }
   },
   "scripts": {
