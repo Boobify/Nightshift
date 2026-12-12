@@ -783,6 +783,14 @@
     "./nightshift/recommend": {
       "types": "./src/nightshift/recommend.ts",
       "import": "./src/nightshift/recommend.ts"
+    },
+    "./nightshift/identity": {
+      "types": "./src/nightshift/identity.ts",
+      "import": "./src/nightshift/identity.ts"
+    },
+    "./nightshift/updatesLocked": {
+      "types": "./src/nightshift/updatesLocked.ts",
+      "import": "./src/nightshift/updatesLocked.ts"
     }
   },
   "scripts": {
