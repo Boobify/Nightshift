@@ -21,7 +21,6 @@ import {
   NIGHTSHIFT_APP_USER_MODEL_ID,
   NIGHTSHIFT_DEV_APP_USER_MODEL_ID,
   NIGHTSHIFT_PRODUCT_NAME,
-  assertNotOfficialHome,
 } from "@t3tools/shared/nightshift/identity";
 
 export interface MakeDesktopEnvironmentInput {
@@ -163,12 +162,15 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : input.platform === "darwin"
         ? path.join(homeDirectory, "Library", "Application Support")
         : Option.getOrElse(config.xdgConfigHome, () => path.join(homeDirectory, ".config"));
+  // Only an unpackaged dev app reads the names the dev runner sets for it.
+  const fromDevRunner = isDevelopment && !input.isPackaged;
+  const t3Home = fromDevRunner ? config.devRunnerT3Home : config.t3Home;
   const baseDir = resolveDesktopBaseDir({
     homeDirectory,
     joinPath: path.join,
-    t3Home: config.t3Home,
+    resolvePath: path.resolve,
+    t3Home,
   });
-  assertNotOfficialHome(baseDir, homeDirectory);
   const rootDir = path.resolve(input.dirname, "../../..");
   const appRoot = input.isPackaged ? input.appPath : rootDir;
   const serverRoot =
@@ -184,7 +186,7 @@ const make = Effect.fn("desktop.environment.make")(function* (
     baseDir,
     isDevelopment,
     joinPath: path.join,
-    t3Home: config.t3Home,
+    t3Home,
   });
   const linuxApplicationsDir = path.join(
     Option.getOrElse(config.xdgDataHome, () => path.join(homeDirectory, ".local", "share")),
@@ -226,7 +228,9 @@ const make = Effect.fn("desktop.environment.make")(function* (
       : path.join(input.appPath, "dev-app-update.yml"),
     devServerUrl,
     devRemoteT3ServerEntryPath: config.devRemoteT3ServerEntryPath,
-    configuredBackendPort: config.configuredBackendPort,
+    configuredBackendPort: fromDevRunner
+      ? config.devRunnerBackendPort
+      : config.configuredBackendPort,
     commitHashOverride: config.commitHashOverride,
     otlpTracesUrl: config.otlpTracesUrl,
     otlpMetricsUrl: config.otlpMetricsUrl,

@@ -11,6 +11,9 @@ describe("assertNotOfficialHome", () => {
     ["c:/users/owner/.T3/", "C:\\Users\\Owner"],
     ["C:\\Users\\Owner\\work\\..\\.t3\\.", "C:\\Users\\Owner\\"],
     ["/home/owner//.t3", "/home/owner"],
+    ["C:\\Users\\Owner\\.t3.", "C:\\Users\\Owner"],
+    ["C:\\Users\\Owner\\.t3 . ", "C:\\Users\\Owner"],
+    ["C:\\Users\\Owner.\\.t3", "C:\\Users\\Owner"],
   ])("refuses %s for the home %s", (resolvedHome, userHomeDir) => {
     expect(() => assertNotOfficialHome(resolvedHome, userHomeDir)).toThrow(refusal(resolvedHome));
   });
@@ -21,6 +24,7 @@ describe("assertNotOfficialHome", () => {
     ["C:\\Users\\Owner\\.t3\\dev", "C:\\Users\\Owner"],
     ["C:\\Users\\Other\\.t3", "C:\\Users\\Owner"],
     ["/home/owner/.t3-old", "/home/owner"],
+    ["C:\\Users\\Owner\\.t3.x", "C:\\Users\\Owner"],
   ])("allows %s for the home %s", (resolvedHome, userHomeDir) => {
     expect(() => assertNotOfficialHome(resolvedHome, userHomeDir)).not.toThrow();
   });

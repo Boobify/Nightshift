@@ -2,7 +2,9 @@ import * as NodePath from "@effect/platform-node/NodePath";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { assert, describe, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 
 import * as DesktopEnvironment from "./DesktopEnvironment.ts";
 import * as DesktopConfig from "./DesktopConfig.ts";
@@ -70,6 +72,42 @@ describe("DesktopEnvironment", () => {
 
       assert.equal(development.stateDir, "/Users/alice/.nightshift/dev");
       assert.equal(production.stateDir, "/Users/alice/.nightshift/userdata");
+    }),
+  );
+
+  it.effect.each(["/Users/alice/.t3", ".t3", "~/.t3", "/Users/alice/work/../.t3/"])(
+    "refuses to start in the official T3 Code home given as %s",
+    (home) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(
+          makeEnvironment({ isPackaged: true }, { NIGHTSHIFT_HOME: home }),
+        );
+        assert.isTrue(Exit.hasDies(exit));
+      }),
+  );
+
+  it.effect("resolves a relative NIGHTSHIFT_HOME against the user home", () =>
+    Effect.gen(function* () {
+      const environment = yield* makeEnvironment({ isPackaged: true }, { NIGHTSHIFT_HOME: "ns" });
+      assert.equal(environment.baseDir, "/Users/alice/ns");
+    }),
+  );
+
+  it.effect("reads the dev runner's T3CODE_HOME and T3CODE_PORT only when unpackaged", () =>
+    Effect.gen(function* () {
+      const env = {
+        VITE_DEV_SERVER_URL: "http://127.0.0.1:6733",
+        NIGHTSHIFT_HOME: "/Users/alice/ns",
+        NIGHTSHIFT_PORT: "4800",
+        T3CODE_HOME: "/Users/alice/dev-runner",
+        T3CODE_PORT: "14773",
+      };
+      const dev = yield* makeEnvironment({ isPackaged: false }, env);
+      const packaged = yield* makeEnvironment({ isPackaged: true }, env);
+      assert.equal(dev.baseDir, "/Users/alice/dev-runner");
+      assert.deepEqual(dev.configuredBackendPort, Option.some(14773));
+      assert.equal(packaged.baseDir, "/Users/alice/ns");
+      assert.deepEqual(packaged.configuredBackendPort, Option.some(4800));
     }),
   );
 });

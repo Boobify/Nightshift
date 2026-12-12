@@ -18,7 +18,9 @@ import {
 interface EarlyDesktopSettingsInput {
   readonly env: NodeJS.ProcessEnv;
   readonly homeDirectory: string;
+  readonly isPackaged: boolean;
   readonly joinPath: JoinPath;
+  readonly resolvePath: JoinPath;
   readonly readFileString: (path: string) => string;
 }
 
@@ -48,18 +50,19 @@ const decodeEarlyDesktopSettingsJson = Schema.decodeSync(EarlyDesktopSettingsJso
 const isDevelopmentEnvironment = (env: NodeJS.ProcessEnv): boolean =>
   trimNonEmpty(env.VITE_DEV_SERVER_URL) !== null;
 
-function resolveEarlyDesktopSettingsPath(input: {
-  readonly env: NodeJS.ProcessEnv;
-  readonly homeDirectory: string;
-  readonly joinPath: JoinPath;
-}): string {
-  // Mirrors DesktopConfig: only the dev runner's own child reads the upstream name.
+function resolveEarlyDesktopSettingsPath(
+  input: Omit<EarlyDesktopSettingsInput, "readFileString">,
+): string {
+  // Mirrors DesktopEnvironment: only an unpackaged dev app reads the dev runner's upstream name.
   const t3Home = Option.fromUndefinedOr(
-    isDevelopmentEnvironment(input.env) ? input.env.T3CODE_HOME : input.env.NIGHTSHIFT_HOME,
+    isDevelopmentEnvironment(input.env) && !input.isPackaged
+      ? input.env.T3CODE_HOME
+      : input.env.NIGHTSHIFT_HOME,
   );
   const baseDir = resolveDesktopBaseDir({
     homeDirectory: input.homeDirectory,
     joinPath: input.joinPath,
+    resolvePath: input.resolvePath,
     t3Home,
   });
   const stateDir = resolveDesktopStateDir({

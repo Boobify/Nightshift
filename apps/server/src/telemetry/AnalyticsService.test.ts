@@ -18,6 +18,7 @@ import * as HttpServer from "effect/http/HttpServer";
 import * as HttpServerRequest from "effect/http/HttpServerRequest";
 import * as HttpServerResponse from "effect/http/HttpServerResponse";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 
 import type { ManagedPolicyDocument } from "@t3tools/contracts";
 
@@ -169,7 +170,21 @@ const sendFor = (
     return batches;
   });
 
-it.layer(Layer.mergeAll(NodeServices.layer, NodeCrypto.layer))("AnalyticsService test", (it) => {
+// Nightshift locks telemetry off; these tests exercise the upstream sender.
+const layerUnlocked = Layer.mergeAll(
+  NodeServices.layer,
+  NodeCrypto.layer,
+  Layer.succeed(NightshiftUpdatesLocked, false),
+);
+
+it.layer(layerUnlocked)("AnalyticsService test", (it) => {
+  it.effect("sends nothing in a Nightshift build even when telemetry is opted in", () =>
+    Effect.gen(function* () {
+      const batches = yield* sendFor(10, () => Effect.die("must not reach an ingest"));
+      assert.deepEqual(batches, []);
+    }).pipe(Effect.provideService(NightshiftUpdatesLocked, true)),
+  );
+
   it.effect("waits for desktop shell consent and honors a late telemetry opt-out", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { T3CODE_DESKTOP_SHELL_DISCOVERY_PENDING: "1" };

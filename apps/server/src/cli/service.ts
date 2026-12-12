@@ -1,6 +1,7 @@
 import * as NodeUtil from "node:util";
 
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Console from "effect/Console";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -111,6 +112,9 @@ export const reconcileService = Effect.fn("cli.service.reconcile")(function* (op
   readonly allowDowngrade?: boolean;
   readonly start?: boolean;
 }) {
+  if (yield* NightshiftUpdatesLocked) {
+    return yield* new BootService.BootServiceNightshiftUnsupportedError();
+  }
   const { baseDir } = yield* ServerConfig.ServerConfig;
   const service = yield* BootService.BootService;
   const status = yield* service.status;

@@ -12,7 +12,7 @@ export const REPO = NodePath.resolve(
   NodePath.dirname(NodeURL.fileURLToPath(import.meta.url)),
   "../../../..",
 );
-const BASE_WEB_PORT = 5733; // dev-runner.ts BASE_WEB_PORT
+const BASE_WEB_PORT = 6733; // dev-runner.ts BASE_WEB_PORT (NIGHTSHIFT_DEV_WEB_PORT)
 const REAL_PROVIDERS = [
   "codex",
   "claudeAgent",
@@ -103,7 +103,6 @@ function spawn(args, env, log) {
   const handle = {
     kill: (s) => {
       try {
-        // oxlint-disable-next-line typescript/no-unsafe-unary-minus -- a negative pid signals the whole process group; a child that never spawned has no pid, and the catch swallows that kill failing
         process.kill(-child.pid, s);
       } catch {}
     },

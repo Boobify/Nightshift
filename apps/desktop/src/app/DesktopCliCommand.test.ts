@@ -1,8 +1,10 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Sink from "effect/Sink";
@@ -107,7 +109,33 @@ const fakePowerShell = (initial: string, inherited: Record<string, string> = {})
   return { registry, spawner };
 };
 
-it.layer(NodeServices.layer)("DesktopCliCommand", (it) => {
+// Nightshift locks PATH changes off; these tests exercise the upstream command code.
+const layerUnlocked = Layer.merge(
+  NodeServices.layer,
+  Layer.succeed(NightshiftUpdatesLocked, false),
+);
+
+it.layer(layerUnlocked)("DesktopCliCommand", (it) => {
+  it.effect("never touches PATH or links a second t3 in a Nightshift build", () =>
+    Effect.gen(function* () {
+      const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const home = yield* fs.makeTempDirectoryScoped();
+      const command = yield* commandIn({ home, env });
+
+      yield* command.installOnFirstLaunch;
+      for (const operation of [command.install, command.addToPath]) {
+        expect((yield* Effect.flip(operation)).message).toBe(
+          "Adding the t3 command to PATH is not supported in this build.",
+        );
+      }
+      expect(yield* fs.exists(path.join(home, ".local", "bin", "t3"))).toBe(false);
+      expect(yield* fs.exists(path.join(home, ".zshrc"))).toBe(false);
+      expect(env.PATH).toBe("");
+    }).pipe(Effect.provideService(NightshiftUpdatesLocked, true)),
+  );
+
   it.effect("links the launcher onto PATH and removes only that link", () =>
     Effect.gen(function* () {
       const env: NodeJS.ProcessEnv = { PATH: "", SHELL: "/bin/zsh" };

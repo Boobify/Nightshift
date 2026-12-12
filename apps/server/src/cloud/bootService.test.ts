@@ -3,6 +3,7 @@ import * as NodeSqlite from "node:sqlite";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Clock from "effect/Clock";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Duration from "effect/Duration";
@@ -357,7 +358,31 @@ const makeHarness = Effect.fn("test.make_boot_service_harness")(function* (
   };
 });
 
-it.layer(NodeServices.layer)("boot service install", (it) => {
+// Nightshift locks the service off; these tests exercise the upstream service code.
+const layerUnlocked = Layer.merge(
+  NodeServices.layer,
+  Layer.succeed(NightshiftUpdatesLocked, false),
+);
+
+it.layer(layerUnlocked)("boot service install", (it) => {
+  it.effect("refuses to install, restart or remove a service in a Nightshift build", () =>
+    Effect.gen(function* () {
+      const { service, commands } = yield* makeHarness();
+      const operations = [
+        Effect.asVoid(service.install()),
+        Effect.asVoid(service.restart),
+        Effect.asVoid(service.uninstall),
+      ];
+      for (const operation of operations) {
+        const error = yield* Effect.flip(operation);
+        expect(error._tag).toBe("BootServiceNightshiftUnsupportedError");
+      }
+      expect(
+        commands.filter((command) => /enable|restart|stop|daemon-reload/.test(command)),
+      ).toEqual([]);
+    }).pipe(Effect.provideService(NightshiftUpdatesLocked, true)),
+  );
+
   it.effect(
     "fails before installing files or validating a runtime when lingering needs an administrator",
     () =>

@@ -2,6 +2,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as NetService from "@t3tools/shared/Net";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as ConfigProvider from "effect/ConfigProvider";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -60,9 +61,42 @@ function makeTestService(
   return { service, installOptions, restarts, uninstalls };
 }
 
-const layerTest = Layer.mergeAll(NodeServices.layer, NetService.layer, FetchHttpClient.layer);
+const layerTest = Layer.mergeAll(
+  NodeServices.layer,
+  NetService.layer,
+  FetchHttpClient.layer,
+  Layer.succeed(NightshiftUpdatesLocked, false),
+);
 
 it.layer(layerTest)("service commands", (it) => {
+  it.effect.each(["install", "update"] as const)(
+    "%s refuses the background service in a Nightshift build",
+    (command) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const baseDir = yield* fs.makeTempDirectoryScoped({ prefix: "t3-service-cli-test-" });
+        const { service, installOptions } = makeTestService({ ...status, current: false });
+        vi.spyOn(BootService, "layer").mockReturnValue(
+          Layer.succeed(BootService.BootService, service),
+        );
+
+        const error = yield* Command.runWith(serviceCommand, { version: packageJson.version })([
+          command,
+          "--base-dir",
+          baseDir,
+        ]).pipe(
+          Effect.provideService(NightshiftUpdatesLocked, true),
+          Effect.provideService(HostProcess.Environment, {}),
+          Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: {} }))),
+          Effect.flip,
+        );
+
+        expect(error.message).toBe(
+          "Nightshift does not support the background service: it would share the official T3 Code service name and runtime feed.",
+        );
+        expect(installOptions).toEqual([]);
+      }),
+  );
   it.effect.each(
     (["install", "update"] as const).flatMap((command) => [
       {

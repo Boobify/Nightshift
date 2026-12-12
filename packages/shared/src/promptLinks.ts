@@ -231,7 +231,7 @@ export function buildNewThreadLink(input: {
   return url.toString();
 }
 
-const APP_SCHEME = /^(?:t3code|nightshift)(?:-[a-z]+)?:$/;
+const APP_SCHEME = new RegExp(`^(?:t3code|${NIGHTSHIFT_SCHEME})(?:-[a-z]+)?:$`);
 const THREAD_PATH = /^\/([^/]+)\/([^/]+)\/?$/;
 
 export function promptLinkAppPath(

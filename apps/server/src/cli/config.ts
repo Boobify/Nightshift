@@ -26,6 +26,7 @@ import * as CliError from "effect/cli/CliError";
 import { readBootstrapEnvelope } from "../bootstrap.ts";
 import { resolveServiceLauncherMode } from "../cloud/serviceLauncherClient.ts";
 import * as ServerConfig from "../config.ts";
+import { NightshiftHomeEnv, NightshiftPortEnv } from "../nightshift/homeEnv.ts";
 import { expandHomePath, resolveBaseDir } from "../os-jank.ts";
 import { isProcessAlive, readPersistedServerRuntimeState } from "../serverRuntimeState.ts";
 import { isServerOwnershipHeld } from "../serverOwnership.ts";
@@ -46,7 +47,7 @@ const hostFlag = Flag.String("host").pipe(
 );
 export const baseDirFlag = Flag.String("base-dir").pipe(
   Flag.withDescription(
-    "Explicit T3 Code data directory; runtime state is stored under userdata (equivalent to T3CODE_HOME).",
+    "Explicit Nightshift data directory; runtime state is stored under userdata (equivalent to NIGHTSHIFT_HOME).",
   ),
   Flag.optional,
 );
@@ -137,18 +138,9 @@ const EnvServerConfig = Config.all({
     Config.option,
     Config.map(Option.getOrUndefined),
   ),
-  // The upstream names stay as a fallback: the dev runner sets them for the server it spawns.
-  port: Config.Port("NIGHTSHIFT_PORT").pipe(
-    Config.orElse(() => Config.Port("T3CODE_PORT")),
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
+  port: NightshiftPortEnv.pipe(Config.map(Option.getOrUndefined)),
   host: Config.String("T3CODE_HOST").pipe(Config.option, Config.map(Option.getOrUndefined)),
-  t3Home: Config.String("NIGHTSHIFT_HOME").pipe(
-    Config.orElse(() => Config.String("T3CODE_HOME")),
-    Config.option,
-    Config.map(Option.getOrUndefined),
-  ),
+  t3Home: NightshiftHomeEnv.pipe(Config.map(Option.getOrUndefined)),
   devUrl: Config.URL("VITE_DEV_SERVER_URL").pipe(Config.option, Config.map(Option.getOrUndefined)),
   devAllowedOrigins: Config.String("T3CODE_DEV_ALLOWED_ORIGINS").pipe(
     Config.withDefault(""),

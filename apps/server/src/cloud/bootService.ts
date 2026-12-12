@@ -16,6 +16,8 @@ import { HttpClient } from "effect/http";
 import * as Schema from "effect/Schema";
 
 import { CLI_RELEASE_BASE_URL_ENV } from "@t3tools/shared/cliRelease";
+import { NIGHTSHIFT_SERVICE_UNSUPPORTED_REASON } from "@t3tools/shared/nightshift/identity";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 
 import * as ProcessRunner from "../processRunner.ts";
 import { acquireServiceSelectionLock } from "./serviceSelectionLock.ts";
@@ -758,7 +760,21 @@ export class BootServiceBaseDirUnsupportedError extends Schema.TaggedError<BootS
   }
 }
 
+export class BootServiceNightshiftUnsupportedError extends Schema.TaggedError<BootServiceNightshiftUnsupportedError>()(
+  "BootServiceNightshiftUnsupportedError",
+  {},
+) {
+  override get message(): string {
+    return NIGHTSHIFT_SERVICE_UNSUPPORTED_REASON;
+  }
+
+  override get [CliError.userMessage]() {
+    return this.message;
+  }
+}
+
 export type BootServiceError =
+  | BootServiceNightshiftUnsupportedError
   | BootServiceUnsupportedError
   | BootServiceBaseDirUnsupportedError
   | BootServiceOtherBaseDirError
@@ -1710,6 +1726,18 @@ export const make = Effect.fn("cloud.boot_service.make")(function* (input: {
     Effect.withSpan("cloud.boot_service.status"),
   );
 
+  if (yield* NightshiftUpdatesLocked) {
+    const unsupported = Effect.fail(new BootServiceNightshiftUnsupportedError());
+    return BootService.of({
+      install: Effect.fn("BootService.install")(function* () {
+        return yield* unsupported;
+      }),
+      restart: unsupported,
+      withStopped,
+      uninstall: unsupported,
+      status,
+    });
+  }
   return BootService.of({ install, restart, withStopped, uninstall, status });
 });
 

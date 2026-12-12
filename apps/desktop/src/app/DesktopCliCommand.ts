@@ -3,6 +3,8 @@ import * as NodeFSP from "node:fs/promises";
 
 import type { DesktopCliCommandState } from "@t3tools/contracts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
+import { NIGHTSHIFT_PATH_UNSUPPORTED_REASON } from "@t3tools/shared/nightshift/identity";
+import { NightshiftUpdatesLocked } from "@t3tools/shared/nightshift/updatesLocked";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -491,6 +493,17 @@ export const make = Effect.gen(function* () {
     Effect.withSpan("desktop.cliCommand.installOnFirstLaunch"),
   );
 
+  // Nightshift never changes PATH or links a second `t3` beside the official one.
+  if (yield* NightshiftUpdatesLocked) {
+    const unsupported = Effect.fail(fail(NIGHTSHIFT_PATH_UNSUPPORTED_REASON));
+    return DesktopCliCommand.of({
+      state,
+      install: unsupported,
+      uninstall,
+      addToPath: unsupported,
+      installOnFirstLaunch: Effect.void,
+    });
+  }
   return DesktopCliCommand.of({ state, install, uninstall, addToPath, installOnFirstLaunch });
 });
 

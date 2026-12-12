@@ -31,14 +31,20 @@ export const NIGHTSHIFT_WINDOWS_POLICY_SUBKEY = "SOFTWARE\\Policies\\Nightshift"
 
 export const NIGHTSHIFT_UPDATES_DISABLED_REASON =
   "Nightshift is a local unofficial build and never updates from upstream.";
+export const NIGHTSHIFT_SERVICE_UNSUPPORTED_REASON =
+  "Nightshift does not support the background service: it would share the official T3 Code service name and runtime feed.";
+export const NIGHTSHIFT_PATH_UNSUPPORTED_REASON =
+  "Adding the t3 command to PATH is not supported in this build.";
 
-// Windows and default macOS volumes ignore case, so `.T3` would still be the official folder.
+// Windows and default macOS volumes ignore case, and Windows drops trailing dots and spaces from
+// each name, so `.T3` or `.t3.` is still the official folder. Refusing those names on other
+// systems costs nothing. Junctions, symlinks and 8.3 short names are not resolved.
 const comparablePath = (value: string): string => {
   const segments: Array<string> = [];
   for (const segment of value.trim().split(/[\\/]+/u)) {
     if (segment === "" || segment === ".") continue;
     if (segment === "..") segments.pop();
-    else segments.push(segment.toLowerCase());
+    else segments.push(segment.replace(/[. ]+$/u, "").toLowerCase());
   }
   return segments.join("/");
 };

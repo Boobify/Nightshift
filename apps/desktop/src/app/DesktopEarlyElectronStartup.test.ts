@@ -9,13 +9,17 @@ import {
 } from "./DesktopEarlyElectronStartup.ts";
 
 describe("DesktopEarlyElectronStartup", () => {
-  const joinPath = NodePath.posix.join;
+  const paths = {
+    isPackaged: true,
+    joinPath: NodePath.posix.join,
+    resolvePath: NodePath.posix.resolve,
+  };
 
   it("reads the persisted linux password-store preference before Electron is ready", () => {
     const preference = resolveEarlyLinuxPasswordStorePreference({
       env: { NIGHTSHIFT_HOME: "/home/user/.t3-test", T3CODE_HOME: "/home/user/.t3" },
       homeDirectory: "/home/user",
-      joinPath,
+      ...paths,
       readFileString: (path) => {
         assert.equal(path, "/home/user/.t3-test/userdata/desktop-settings.json");
         return JSON.stringify({ linuxPasswordStore: "kwallet6" });
@@ -25,11 +29,50 @@ describe("DesktopEarlyElectronStartup", () => {
     assert.equal(preference, "kwallet6");
   });
 
+  it("reads the dev runner's T3CODE_HOME only in an unpackaged dev app", () => {
+    const settingsPathFor = (isPackaged: boolean) => {
+      let read = "";
+      resolveEarlyLinuxPasswordStorePreference({
+        env: {
+          VITE_DEV_SERVER_URL: "http://127.0.0.1:6733",
+          NIGHTSHIFT_HOME: "/home/user/ns",
+          T3CODE_HOME: "/home/user/dev-runner",
+        },
+        homeDirectory: "/home/user",
+        ...paths,
+        isPackaged,
+        readFileString: (path) => {
+          read = path;
+          return "{}";
+        },
+      });
+      return read;
+    };
+    assert.equal(settingsPathFor(false), "/home/user/dev-runner/userdata/desktop-settings.json");
+    assert.equal(settingsPathFor(true), "/home/user/ns/userdata/desktop-settings.json");
+  });
+
+  it.each(["/home/user/.t3", ".t3", "~/.t3", "/home/user/ns/../.t3/"])(
+    "refuses the official home %s before reading any settings",
+    (home) => {
+      assert.throws(
+        () =>
+          resolveEarlyLinuxPasswordStorePreference({
+            env: { NIGHTSHIFT_HOME: home },
+            homeDirectory: "/home/user",
+            ...paths,
+            readFileString: () => assert.fail("must not read the official profile"),
+          }),
+        /refuses to use the T3 Code data directory/,
+      );
+    },
+  );
+
   it("falls back to auto when the early settings document is missing or invalid", () => {
     const preference = resolveEarlyLinuxPasswordStorePreference({
       env: {},
       homeDirectory: "/home/user",
-      joinPath,
+      ...paths,
       readFileString: () => {
         throw new Error("missing");
       },
@@ -91,9 +134,11 @@ describe("DesktopEarlyElectronStartup", () => {
 
 describe("Linux device scale persistence failures", () => {
   const input = {
-    env: { T3CODE_HOME: "/isolated" },
+    env: { NIGHTSHIFT_HOME: "/isolated" },
     homeDirectory: "/home/user",
+    isPackaged: true,
     joinPath: NodePath.posix.join,
+    resolvePath: NodePath.posix.resolve,
   };
 
   it("keeps startup available with default scaling when saved state cannot be read", () => {
