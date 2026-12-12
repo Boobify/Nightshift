@@ -33,6 +33,10 @@ export type NightshiftEvidenceBasis = typeof NightshiftEvidenceBasis.Type;
 export const NightshiftResultMethod = Schema.Literals(["simulated", "measured", "manual"]);
 export type NightshiftResultMethod = typeof NightshiftResultMethod.Type;
 
+// `static`: Nightshift found the call in the scripts; it shows the call exists, not that it runs.
+export const NightshiftRunMethod = Schema.Literals(["simulated", "measured", "manual", "static"]);
+export type NightshiftRunMethod = typeof NightshiftRunMethod.Type;
+
 export const NightshiftEstimateKind = Schema.Literals([
   "straight-line-lower-bound",
   "navigable-estimate",
@@ -157,6 +161,7 @@ export const NightshiftCheckKind = Schema.Literals([
   "first-session-milestone",
   "mode-regression",
   "performance",
+  "launch-readiness",
 ]);
 export type NightshiftCheckKind = typeof NightshiftCheckKind.Type;
 
@@ -193,6 +198,8 @@ export const NightshiftCheckParams = Schema.Struct({
   milestoneSeconds: Schema.optionalKey(NonNegative),
   mode: Schema.optionalKey(NightshiftGameMode),
   metric: Schema.optionalKey(NightshiftPerformanceMetric),
+  // A launch readiness item's id; the items are data in the shared package.
+  launchItem: Schema.optionalKey(Id),
 });
 export type NightshiftCheckParams = typeof NightshiftCheckParams.Type;
 
@@ -259,11 +266,13 @@ export const NightshiftCheckRun = Schema.Struct({
   state: NightshiftCheckState.check(
     Schema.makeFilter((state) => state !== "stale" || "A run is never recorded as stale."),
   ),
-  method: NightshiftResultMethod,
+  method: NightshiftRunMethod,
   estimateKind: Schema.optionalKey(NightshiftEstimateKind),
   value: Schema.optionalKey(Schema.Finite),
   units: Schema.optionalKey(Name),
   target: Schema.optionalKey(NightshiftCheckTarget),
+  // What a static code check read: the file list, sizes and times, or Studio's matches.
+  scriptsDigest: Schema.optionalKey(Id),
   route: Schema.optionalKey(Schema.Array(Id).check(Schema.isMaxLength(MAX_OBJECTS))),
   environment: Name,
   source: NightshiftDataSource,

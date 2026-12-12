@@ -33,6 +33,14 @@ describe("NightshiftCheckRun", () => {
     expect(decodeRun(run).state).toBe("pass");
     expect(() => decodeRun({ ...run, state: "stale" })).toThrow();
   });
+
+  it("reads a static code check with its scripts digest, and older runs without one", () => {
+    expect(decodeRun({ ...run, method: "static", scriptsDigest: "d1" })).toMatchObject({
+      method: "static",
+      scriptsDigest: "d1",
+    });
+    expect(decodeRun(run)).not.toHaveProperty("scriptsDigest");
+  });
 });
 
 describe("NightshiftFixtureImport", () => {
