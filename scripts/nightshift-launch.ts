@@ -22,16 +22,16 @@ function fail(message: string): never {
   process.exit(1);
 }
 
-// A shell needs the path quoted; a direct spawn takes it as is.
-const executable = (path: string) => (process.platform === "win32" ? `"${path}"` : path);
-
 function run(command: string, args: ReadonlyArray<string>, cwd = repoRoot): number {
-  const result = NodeChildProcess.spawnSync(command, args, {
-    cwd,
-    stdio: "inherit",
-    // vp is a .cmd shim on Windows, which only a shell can start.
-    shell: process.platform === "win32",
-  });
+  // vp is a .cmd shim on Windows, which only a shell can start, and a shell takes one command line.
+  const result =
+    process.platform === "win32"
+      ? NodeChildProcess.spawnSync(`"${command}" ${args.join(" ")}`, {
+          cwd,
+          stdio: "inherit",
+          shell: true,
+        })
+      : NodeChildProcess.spawnSync(command, args, { cwd, stdio: "inherit" });
   if (result.error) fail(`could not run ${command}: ${result.error.message}`);
   return result.status ?? 1;
 }
@@ -85,7 +85,7 @@ function main(): void {
   console.log(`Nightshift data directory: ${home}`);
 
   if (args.includes("--dev")) {
-    process.exit(run(executable(vp), ["run", "dev:desktop"]));
+    process.exit(run(vp, ["run", "dev:desktop"]));
   }
 
   const head = headCommit();
@@ -101,12 +101,12 @@ function main(): void {
   });
   if (reason !== null) {
     console.log(`Building Nightshift (${reason})...`);
-    if (run(executable(vp), ["run", "build:desktop"]) !== 0) fail("the desktop build failed.");
+    if (run(vp, ["run", "build:desktop"]) !== 0) fail("the desktop build failed.");
     if (head !== null) NodeFS.writeFileSync(stampPath, `${head}\n`);
   }
 
   console.log("Starting Nightshift...");
-  process.exit(run(executable(process.execPath), ["scripts/start-electron.mjs"], desktopDir));
+  process.exit(run(process.execPath, ["scripts/start-electron.mjs"], desktopDir));
 }
 
 if (import.meta.main) main();
