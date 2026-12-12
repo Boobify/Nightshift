@@ -80,5 +80,12 @@ describe("NightshiftProjectState", () => {
       problems: [],
     });
     expect(state.enabled && state.hiddenRecommendations).toEqual([]);
+    expect(state.enabled && state.studio).toEqual({
+      status: "not-configured",
+      studios: [],
+      bindingStatus: "none",
+      capabilities: [],
+      liveVerified: false,
+    });
   });
 });

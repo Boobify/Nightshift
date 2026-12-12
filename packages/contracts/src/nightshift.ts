@@ -75,6 +75,8 @@ export const NightshiftSceneObject = Schema.Struct({
   instancePath: Schema.optionalKey(Text),
   pickupSeconds: Schema.optionalKey(NonNegative),
   basis: NightshiftEvidenceBasis,
+  // True when a name matcher guessed the role; absent means it was not inferred.
+  roleInferred: Schema.optionalKey(Schema.Boolean),
 });
 export type NightshiftSceneObject = typeof NightshiftSceneObject.Type;
 
@@ -90,6 +92,7 @@ export const NightshiftScenePlace = Schema.Struct({
   studioId: Schema.optionalKey(Id),
   placeId: Schema.optionalKey(Id),
   placeName: Schema.optionalKey(Name),
+  dataModel: Schema.optionalKey(Schema.Literals(["Edit", "Server", "Client"])),
 });
 export type NightshiftScenePlace = typeof NightshiftScenePlace.Type;
 
@@ -220,12 +223,75 @@ export const NightshiftFocus = Schema.Literals([
 ]);
 export type NightshiftFocus = typeof NightshiftFocus.Type;
 
+const StudioText = Schema.String.check(Schema.isMaxLength(1024));
+
+/** One open Studio session as `list_roblox_studios` reports it. */
+export const NightshiftStudioSession = Schema.Struct({
+  id: Name,
+  name: Name,
+  file: Schema.optionalKey(StudioText),
+  placeId: Schema.optionalKey(Name),
+  universeId: Schema.optionalKey(Name),
+  mode: Name,
+  state: Schema.optionalKey(Name),
+  persistedToCloud: Schema.optionalKey(Schema.Boolean),
+});
+export type NightshiftStudioSession = typeof NightshiftStudioSession.Type;
+
+export const NightshiftStudioBinding = Schema.Struct({
+  studioId: Name,
+  name: Name,
+  file: Schema.optionalKey(StudioText),
+  placeId: Schema.optionalKey(Name),
+  boundAt: IsoDateTime,
+});
+export type NightshiftStudioBinding = typeof NightshiftStudioBinding.Type;
+
+export const NightshiftStudioCapability = Schema.Literals([
+  "reading",
+  "selection",
+  "script inspection",
+  "screenshots",
+  "play control",
+  "multiplayer",
+  "device and network simulation",
+  "profiling",
+  "saving",
+  "undo",
+]);
+export type NightshiftStudioCapability = typeof NightshiftStudioCapability.Type;
+
+export const NightshiftCapabilityRow = Schema.Struct({
+  capability: NightshiftStudioCapability,
+  // `unknown` until a connection has listed the tools.
+  support: Schema.Literals(["native", "agent", "manual", "unsupported", "unknown"]),
+  tools: Schema.Array(Name).check(Schema.isMaxLength(MAX_LINES)),
+  verified: Schema.Boolean,
+  note: Text,
+});
+export type NightshiftCapabilityRow = typeof NightshiftCapabilityRow.Type;
+
+export const NightshiftStudioState = Schema.Struct({
+  status: Schema.Literals(["not-configured", "disconnected", "connected"]),
+  detectedCommand: Schema.optionalKey(StudioText),
+  lastError: Schema.optionalKey(Text),
+  studios: Schema.Array(NightshiftStudioSession).check(Schema.isMaxLength(MAX_LINES)),
+  binding: Schema.optionalKey(NightshiftStudioBinding),
+  // `unknown` while a binding exists but no connection can check it.
+  bindingStatus: Schema.Literals(["none", "ok", "stale", "mismatch", "unknown"]),
+  capabilities: Schema.Array(NightshiftCapabilityRow).check(Schema.isMaxLength(MAX_LINES)),
+  liveVerified: Schema.Boolean,
+  liveVerifiedAt: Schema.optionalKey(IsoDateTime),
+});
+export type NightshiftStudioState = typeof NightshiftStudioState.Type;
+
 export const NightshiftProjectConfig = Schema.Struct({
   schemaVersion: Schema.Literal(NIGHTSHIFT_SCHEMA_VERSION),
   enabled: Schema.Boolean,
   name: Name,
   focus: NightshiftFocus,
   activeSceneId: Schema.optionalKey(Id),
+  studioBinding: Schema.optionalKey(NightshiftStudioBinding),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
 });
@@ -315,6 +381,18 @@ export const NightshiftProjectState = Schema.Union([
     overrides: NightshiftOverrides,
     restoreBoundary: Text,
     problems: Schema.Array(NightshiftProblem).check(Schema.isMaxLength(MAX_LINES)),
+    // Older servers had no Studio connection.
+    studio: NightshiftStudioState.pipe(
+      Schema.withDecodingDefault(
+        Effect.succeed({
+          status: "not-configured",
+          studios: [],
+          bindingStatus: "none",
+          capabilities: [],
+          liveVerified: false,
+        } as const),
+      ),
+    ),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -337,6 +415,24 @@ export const NightshiftCommand = Schema.Union([
     state: Schema.Literals(["pinned", "snoozed", "dismissed", "clear"]),
     until: Schema.optionalKey(IsoDateTime),
   }),
+  command("connectStudio", {
+    command: Schema.optionalKey(
+      Schema.Struct({
+        command: StudioText.check(Schema.isNonEmpty()),
+        args: Schema.Array(StudioText).check(Schema.isMaxLength(32)),
+      }),
+    ),
+  }),
+  command("disconnectStudio", {}),
+  command("refreshStudios", {}),
+  command("bindStudio", { studioId: Name }),
+  command("unbindStudio", {}),
+  command("captureScene", {
+    rootPath: Schema.optionalKey(StudioText.check(Schema.isNonEmpty())),
+    maxObjects: Schema.optionalKey(
+      Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(300)),
+    ),
+  }),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
@@ -356,6 +452,11 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     "not-a-fixture",
     "no-scene",
     "storage",
+    "studio-not-connected",
+    "binding-stale",
+    "binding-mismatch",
+    "studio-failed",
+    "tool-not-allowed",
   ]),
   detail: Schema.String.check(Schema.isMaxLength(500)),
 }) {

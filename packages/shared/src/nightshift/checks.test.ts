@@ -49,6 +49,40 @@ describe("runChecks", () => {
     });
   });
 
+  it("uses a straight-line lower bound without edges: it can fail, never pass", () => {
+    const at = (x: number, z: number) => [x, z] as const;
+    const bare = (jewelAt: readonly [number, number]) => ({
+      ...scene,
+      edges: [],
+      speed: 10,
+      objects: scene.objects
+        .filter((o) => o.role === "spawn" || o.id === "east")
+        .map((o) =>
+          o.role === "spawn"
+            ? { ...o, position: at(0, 0) }
+            : { ...o, position: [...jewelAt] as [number, number], pickupSeconds: 0 },
+        ),
+    });
+    const near = runChecks(bare([30, 40]), rules, context)[0];
+    expect(near).toMatchObject({
+      state: "fail",
+      value: 5,
+      method: "simulated",
+      estimateKind: "straight-line-lower-bound",
+      target: { op: ">=", value: 25 },
+    });
+    expect(near?.route).toBeUndefined();
+    const far = runChecks(bare([300, 400]), rules, context)[0];
+    expect(far).toMatchObject({
+      state: "unknown",
+      value: 50,
+      estimateKind: "straight-line-lower-bound",
+      missing: ["A navigable or recorded time; a straight-line bound cannot confirm the target"],
+    });
+    const exact = runChecks(bare([150, 200]), rules, context)[0];
+    expect(exact?.state).toBe("unknown");
+  });
+
   it("reports a scene with no jewel as unknown instead of dropping the check", () => {
     const noJewel = { ...scene, objects: scene.objects.filter((o) => o.role !== "jewel") };
     const pickups = runChecks(noJewel, rules, context).filter((r) => r.ruleId === rules[0]!.id);

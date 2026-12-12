@@ -3,6 +3,7 @@ import type {
   NightshiftCheckRun,
   NightshiftCheckState,
   NightshiftScene,
+  NightshiftSceneObject,
 } from "@t3tools/contracts";
 
 import { sceneRevision } from "./revision.ts";
@@ -61,6 +62,9 @@ export function runChecks(
           },
         ];
       }
+      if (spawn && scene.edges.length === 0 && minimum !== undefined) {
+        return jewels.map((jewel) => straightLine(base(rule), spawn, jewel, scene.speed, minimum));
+      }
       return jewels.map((jewel): NightshiftCheckRun => {
         const route = spawn ? fastestRoute(scene, spawn.id, jewel.id) : null;
         const missing = [
@@ -95,6 +99,45 @@ export function runChecks(
         };
       });
     });
+}
+
+// Without a walkable graph only a lower bound is known: it can prove a fail, never a pass.
+function straightLine(
+  base: Omit<NightshiftCheckRun, "state" | "method" | "summary" | "missing">,
+  spawn: NightshiftSceneObject,
+  jewel: NightshiftSceneObject,
+  speed: number,
+  minimum: number,
+): NightshiftCheckRun {
+  const distance = Math.hypot(
+    jewel.position[0] - spawn.position[0],
+    jewel.position[1] - spawn.position[1],
+  );
+  const value = distance / speed + (jewel.pickupSeconds ?? 0);
+  const measured = {
+    ...base,
+    subjectId: jewel.id,
+    method: "simulated" as const,
+    estimateKind: "straight-line-lower-bound" as const,
+    value,
+    units: "s",
+    target: { op: ">=" as const, value: minimum },
+  };
+  const seconds = value.toFixed(1);
+  if (value < minimum) {
+    return {
+      ...measured,
+      state: "fail",
+      summary: `Even in a straight line, ${jewel.name} is only ${seconds} s away. Your goal is at least ${minimum} s.`,
+      missing: [],
+    };
+  }
+  return {
+    ...measured,
+    state: "unknown",
+    summary: `${capitalise(jewel.name)} is at least ${seconds} s away in a straight line; that cannot confirm your goal of at least ${minimum} s.`,
+    missing: ["A navigable or recorded time; a straight-line bound cannot confirm the target"],
+  };
 }
 
 export function effectiveState(
