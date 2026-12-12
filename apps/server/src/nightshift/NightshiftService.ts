@@ -52,6 +52,7 @@ import {
   activeScene,
   changeLease,
   exportProject,
+  importProjectExport,
   readLease,
   newestOverrides,
   readOverrides,
@@ -666,6 +667,9 @@ const make = Effect.gen(function* () {
           capturedAt: now,
         });
         if (Result.isFailure(imported)) return yield* fail("invalid-import", imported.failure);
+        if ("export" in imported.success) {
+          return yield* importProjectExport(store, root, project, imported.success.export, now);
+        }
         const { scene, rules, proposedChange } = imported.success;
         yield* storeScene(store, root, project, scene, { now, rules, proposedChange });
         return yield* measure(root, scene.id, now);

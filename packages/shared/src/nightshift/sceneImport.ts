@@ -1,6 +1,10 @@
 import {
+  NIGHTSHIFT_SCHEMA_VERSION,
+  NightshiftChangeRecord,
+  NightshiftCheckRule,
+  NightshiftCheckRun,
+  NightshiftProjectConfig,
   NightshiftScene,
-  type NightshiftCheckRule,
   type NightshiftSceneChange,
 } from "@t3tools/contracts";
 import * as Exit from "effect/Exit";
@@ -10,6 +14,19 @@ import * as Schema from "effect/Schema";
 import { firstIssue, sceneFromFixture } from "./fixture.ts";
 
 const decodeScene = Schema.decodeUnknownExit(NightshiftScene);
+
+/** What `exportProject` writes to `nightshift-export.json`. */
+const ProjectExport = Schema.Struct({
+  schemaVersion: Schema.Literal(NIGHTSHIFT_SCHEMA_VERSION),
+  exportedAt: Schema.String,
+  config: NightshiftProjectConfig,
+  rules: Schema.Array(NightshiftCheckRule),
+  scene: Schema.NullOr(NightshiftScene),
+  runs: Schema.Array(NightshiftCheckRun),
+  changes: Schema.Array(NightshiftChangeRecord),
+});
+export type NightshiftProjectExport = typeof ProjectExport.Type;
+const decodeExport = Schema.decodeUnknownExit(ProjectExport);
 
 /** What the schema cannot say about a scene: ids are unique and every edge joins two objects. */
 export function sceneProblem(scene: Pick<NightshiftScene, "objects" | "edges">): string | null {
@@ -22,16 +39,20 @@ export function sceneProblem(scene: Pick<NightshiftScene, "objects" | "edges">):
   return edge ? `Edge ${edge.from} - ${edge.to} names an object that is not in the scene` : null;
 }
 
-export interface SceneImport {
-  readonly scene: NightshiftScene;
-  /** Only a fixture carries rules. */
-  readonly rules: NightshiftCheckRule[] | null;
-  readonly proposedChange: NightshiftSceneChange | null;
-}
+export type SceneImport =
+  | {
+      readonly scene: NightshiftScene;
+      /** Only a fixture carries rules. */
+      readonly rules: NightshiftCheckRule[] | null;
+      readonly proposedChange: NightshiftSceneChange | null;
+    }
+  /** A whole project, as `exportProject` wrote it. */
+  | { readonly export: NightshiftProjectExport };
 
 /**
- * Reads pasted or uploaded text as a `NightshiftScene` or the kit's fixture format. The text is
- * data: it is decoded, never evaluated. The failure is the first problem, as one line.
+ * Reads pasted or uploaded text as a `NightshiftScene`, the kit's fixture format or a Nightshift
+ * export. The text is data: it is decoded, never evaluated. The failure is the first problem, as
+ * one line.
  */
 export function decodeSceneImport(
   text: string,
@@ -43,14 +64,22 @@ export function decodeSceneImport(
   } catch {
     return Result.fail("The text is not valid JSON.");
   }
+  if (typeof json === "object" && json !== null && "exportedAt" in json && "config" in json) {
+    const decoded = decodeExport(json);
+    if (Exit.isFailure(decoded)) return Result.fail(firstIssue(decoded.cause));
+    const problem = decoded.value.scene ? sceneProblem(decoded.value.scene) : null;
+    if (problem) return Result.fail(problem);
+    return Result.succeed({ export: decoded.value });
+  }
   if (typeof json === "object" && json !== null && "kind" in json) {
     const fixture = sceneFromFixture(json, {
       sceneId: options.fixtureSceneId,
       capturedAt: options.capturedAt,
     });
     if (Result.isFailure(fixture)) return Result.fail(fixture.failure.reason);
+    // The kit's synthetic fixture stays a fixture: sample data whose proposed change can be applied.
     const { scene, rules, proposedChange } = fixture.success;
-    return Result.succeed({ scene: { ...scene, source: "manual-import" }, rules, proposedChange });
+    return Result.succeed({ scene, rules, proposedChange });
   }
   const decoded = decodeScene(json);
   if (Exit.isFailure(decoded)) return Result.fail(firstIssue(decoded.cause));

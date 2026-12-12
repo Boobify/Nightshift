@@ -45,11 +45,12 @@ export function sensitiveReason(
   return looksLikeBase64Secret(text) ? "a long base64 secret" : null;
 }
 
-const newestFirst = (a: NightshiftMemoryEntry, b: NightshiftMemoryEntry) =>
+/** Memory entries, most recently changed first. */
+export const newestMemoryFirst = (a: NightshiftMemoryEntry, b: NightshiftMemoryEntry) =>
   b.provenance.updatedAt.localeCompare(a.provenance.updatedAt) || b.id.localeCompare(a.id);
 
 const active = (entries: ReadonlyArray<NightshiftMemoryEntry>, kind: NightshiftMemoryKind) =>
-  entries.filter((e) => e.kind === kind && e.status === "active").sort(newestFirst);
+  entries.filter((e) => e.kind === kind && e.status === "active").sort(newestMemoryFirst);
 
 /** The newest accepted entry of a kind, such as the next action. */
 export const latestMemory = (
@@ -98,5 +99,5 @@ export function searchMemory(
           e.kind.replaceAll("-", " ").includes(needle) ||
           e.kind.includes(needle)),
     )
-    .sort(newestFirst);
+    .sort(newestMemoryFirst);
 }

@@ -7,7 +7,8 @@ import {
   type ThreadId,
 } from "@t3tools/contracts";
 import { contextLabel, parseRef } from "@t3tools/shared/nightshift/askAbout";
-import { sensitiveReason } from "@t3tools/shared/nightshift/memory";
+import { values } from "@t3tools/shared/nightshift/checks";
+import { newestMemoryFirst, sensitiveReason } from "@t3tools/shared/nightshift/memory";
 import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
@@ -62,9 +63,6 @@ function boundedByJson(entries: ReadonlyArray<NightshiftMemoryEntry>) {
   return kept;
 }
 
-const newestFirst = (a: NightshiftMemoryEntry, b: NightshiftMemoryEntry) =>
-  b.provenance.updatedAt.localeCompare(a.provenance.updatedAt) || b.id.localeCompare(a.id);
-
 // What the user decided or wrote is kept before anything an agent added.
 const kept = (entry: NightshiftMemoryEntry) =>
   entry.provenance.by === "user" || (USER_DECIDES.has(entry.kind) && entry.status === "active");
@@ -78,10 +76,10 @@ export const readMemory = Effect.fn("NightshiftMemory.readMemory")(function* (
   root: string,
 ) {
   const reads = yield* store.readAll(root, "memory", NightshiftMemoryEntry, (e) => e.id);
-  const all = reads.flatMap((read) => (read.value ? [read.value] : [])).sort(newestFirst);
+  const all = values(reads).sort(newestMemoryFirst);
   const entries = boundedByJson(
     [...all.filter(kept), ...all.filter((entry) => !kept(entry))].slice(0, LISTED_MEMORY),
-  ).sort(newestFirst);
+  ).sort(newestMemoryFirst);
   return { entries, omitted: all.length - entries.length, reads };
 });
 

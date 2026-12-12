@@ -8,12 +8,13 @@ import {
   type NightshiftProjectConfig,
   type NightshiftScenarioSummary,
 } from "@t3tools/contracts";
+import { values } from "@t3tools/shared/nightshift/checks";
 import { finishStatus } from "@t3tools/shared/nightshift/playtest";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import * as Effect from "effect/Effect";
 
 import type * as NightshiftStore from "./NightshiftStore.ts";
-import { fail, FILE_ID, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
+import { fail, FILE_ID, orStorage, requireFileId } from "./NightshiftStore.ts";
 import { recordObservation } from "./nightshiftChecks.ts";
 import { activeScene } from "./nightshiftRecords.ts";
 import { MAX_PLAYTEST_EVENTS, type LogIndex } from "./playtestLog.ts";
@@ -43,9 +44,6 @@ type PlaytestEventInput = Omit<NightshiftPlaytestEvent, "t" | "at">;
 
 const MAX_LISTED = 50;
 const MAX_EVIDENCE = 100;
-
-const values = <A>(reads: ReadonlyArray<Read<A>>) =>
-  reads.flatMap((read) => (read.value ? [read.value] : []));
 
 const scenarioPath = (id: string) => `scenarios/${id}.json`;
 const playtestPath = (id: string) => `playtests/${id}.json`;

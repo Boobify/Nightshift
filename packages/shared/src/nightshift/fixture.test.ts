@@ -114,11 +114,15 @@ describe("decodeSceneImport", () => {
       capturedAt: options.capturedAt,
     });
 
-  it("reads a scene or a fixture as a manual import, keeping a fixture's sample flag", () => {
-    expect(Result.getOrThrow(read(scene)).scene).toEqual({ ...scene, source: "manual-import" });
+  it("reads a scene as a manual import, and the kit's fixture as a fixture it can change", () => {
+    const plain = Result.getOrThrow(read(scene));
+    if ("export" in plain) throw new Error("expected a scene");
+    expect(plain.scene).toEqual({ ...scene, source: "manual-import" });
     const fixture = Result.getOrThrow(read(ZOO_SAMPLE_FIXTURE));
-    expect(fixture.scene).toMatchObject({ id: "imported", source: "manual-import", sample: true });
+    if ("export" in fixture) throw new Error("expected a scene");
+    expect(fixture.scene).toMatchObject({ id: "imported", source: "fixture", sample: true });
     expect(fixture.rules).toHaveLength(3);
+    expect(fixture.proposedChange?.sceneId).toBe("imported");
   });
 
   it.each([

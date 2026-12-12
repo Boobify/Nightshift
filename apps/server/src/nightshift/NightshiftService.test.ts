@@ -1,5 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
-import { ProjectId, ThreadId } from "@t3tools/contracts";
+import {
+  ProjectId,
+  ThreadId,
+  type NightshiftChangeRecord,
+  type NightshiftCheckRun,
+} from "@t3tools/contracts";
 import { effectiveState } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
 import * as Deferred from "effect/Deferred";
@@ -410,11 +415,22 @@ it.layer(layerTest)("NightshiftService", (it) => {
             json: JSON.stringify(ZOO_SAMPLE_FIXTURE),
           }),
         );
+        // The kit's fixture stays a fixture, so its proposed change can be applied.
         expect(imported.scene).toMatchObject({
           id: "imported",
-          source: "manual-import",
+          source: "fixture",
           sample: true,
         });
+        const applied = enabled(
+          yield* execute({
+            type: "applyChange",
+            projectId,
+            changeId: "imported.proposed-move",
+            expectedRevision: imported.sceneRevision!,
+          }),
+        );
+        expect(applied.changes[0]?.status).toBe("applied");
+        yield* execute({ type: "revertChange", projectId, changeId: "imported.proposed-move" });
         expect(imported.runs.every((run) => run.sceneRevision === imported.sceneRevision)).toBe(
           true,
         );
@@ -427,7 +443,68 @@ it.layer(layerTest)("NightshiftService", (it) => {
           ["changes", "config", "exportedAt", "rules", "runs", "scene", "schemaVersion"].sort(),
         );
         expect(exported.scene.id).toBe("imported");
-        expect(exported.runs).toHaveLength(imported.runs.length);
+        const exportedText = yield* fs.readFileString(path.join(root, result.exportPath!));
+
+        // The export goes back in: focus, rules, scene, changes and runs with their own ids.
+        const other = yield* setup("import-export");
+        yield* other.execute({ type: "enable", projectId: other.projectId, name: "Copy" });
+        const restoredState = enabled(
+          yield* other.execute({
+            type: "importScene",
+            projectId: other.projectId,
+            json: exportedText,
+          }),
+        );
+        expect(restoredState.scene?.id).toBe("imported");
+        expect(restoredState.sceneRevision).toBe(imported.sceneRevision);
+        expect(restoredState.rules).toEqual(exported.rules);
+        expect(restoredState.changes.map((c) => [c.change.id, c.status])).toEqual(
+          exported.changes.map((c: NightshiftChangeRecord) => [c.change.id, c.status]),
+        );
+        const restoredRun = JSON.parse(
+          yield* other.readText(`runs/${exported.runs[0].id}.json`),
+        ) as NightshiftCheckRun;
+        expect(restoredRun).toMatchObject({
+          source: exported.runs[0].source,
+          sample: exported.runs[0].sample,
+          evidence: expect.arrayContaining([{ kind: "note", ref: "Imported from an export" }]),
+        });
+        // Again: nothing already on record is rewritten.
+        yield* other.execute({
+          type: "importScene",
+          projectId: other.projectId,
+          json: exportedText,
+        });
+        expect(JSON.parse(yield* other.readText(`runs/${exported.runs[0].id}.json`))).toEqual(
+          restoredRun,
+        );
+        // A malformed export changes nothing; a different scene under the same id is refused.
+        const rulesText = yield* other.readText("rules.json");
+        const broken = yield* other.failure({
+          type: "importScene",
+          projectId: other.projectId,
+          json: JSON.stringify({ ...exported, rules: [{ id: 1 }] }),
+        });
+        expect(broken.reason).toBe("invalid-import");
+        const moved = {
+          ...exported,
+          scene: {
+            ...exported.scene,
+            objects: exported.scene.objects.map((o: { position: [number, number] }) => ({
+              ...o,
+              position: [o.position[0] + 1, o.position[1]],
+            })),
+          },
+          rules: [],
+        };
+        expect(
+          (yield* other.failure({
+            type: "importScene",
+            projectId: other.projectId,
+            json: JSON.stringify(moved),
+          })).detail,
+        ).toBe('A different scene "imported" is already on record. Nothing was imported.');
+        expect(yield* other.readText("rules.json")).toBe(rulesText);
       }),
     );
 

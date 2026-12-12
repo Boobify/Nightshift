@@ -16,6 +16,7 @@ import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { canonicalRuleId, values } from "@t3tools/shared/nightshift/checks";
 import { defaultRules, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
+import type { NightshiftProjectExport } from "@t3tools/shared/nightshift/sceneImport";
 import * as DateTime from "effect/DateTime";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -24,7 +25,7 @@ import * as Schema from "effect/Schema";
 
 import type * as NightshiftStore from "./NightshiftStore.ts";
 import { fail, FILE_ID, type Read } from "./NightshiftStore.ts";
-import { readAllRuns } from "./nightshiftRuns.ts";
+import { readAllRuns, readRunIndex, writeRuns } from "./nightshiftRuns.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 
@@ -328,4 +329,73 @@ export const readSceneSummaries = Effect.fn("NightshiftRecords.readSceneSummarie
       sample: scene.sample,
     }));
   return { scenes, reads };
+});
+
+const IMPORTED_NOTE = "Imported from an export";
+
+/**
+ * Restores an export: its focus, rules, scene (made active) and changes, and its runs as immutable
+ * files with their own ids. Everything is checked before anything is written; a run or change
+ * already on record is kept as it is. A scene id already used by different geometry is refused.
+ */
+export const importProjectExport = Effect.fn("NightshiftRecords.importProjectExport")(function* (
+  store: Store,
+  root: string,
+  project: NightshiftProjectConfig,
+  exported: NightshiftProjectExport,
+  now: string,
+) {
+  const { scene } = exported;
+  const badId = [
+    ...(scene ? [scene.id] : []),
+    ...exported.runs.map((run) => run.id),
+    ...exported.changes.map((record) => record.change.id),
+  ].find((id) => !FILE_ID.test(id));
+  if (badId !== undefined) {
+    return yield* fail("invalid-import", `'${badId.slice(0, 64)}' is not a valid id.`);
+  }
+  const existing = scene ? yield* store.readScene(root, scene.id) : {};
+  if (existing.problem) {
+    return yield* fail("storage", `${existing.problem.path} could not be read. Fix it first.`);
+  }
+  if (scene && existing.value && sceneRevision(existing.value) !== sceneRevision(scene)) {
+    return yield* fail(
+      "invalid-import",
+      `A different scene "${scene.id}" is already on record. Nothing was imported.`,
+    );
+  }
+  const known = new Set((yield* readRunIndex(store, root)).entries.map((entry) => entry.id));
+  const changes = yield* Effect.filter(exported.changes, (record) =>
+    store
+      .readJson(root, `changes/${record.change.id}.json`, Schema.Unknown)
+      .pipe(Effect.map((read) => read.value === undefined && !read.problem)),
+  );
+
+  if (scene && !existing.value) yield* store.writeJson(root, `scenes/${scene.id}.json`, scene);
+  yield* store.writeJson(root, "rules.json", exported.rules);
+  yield* Effect.forEach(
+    changes,
+    (record) => store.writeJson(root, `changes/${record.change.id}.json`, record),
+    { discard: true },
+  );
+  // "index" names the run index file, so no run may use it.
+  yield* writeRuns(
+    store,
+    root,
+    exported.runs
+      .filter((run) => !known.has(run.id) && run.id !== "index")
+      .map((run) => ({
+        ...run,
+        evidence: [
+          ...(run.evidence ?? []).slice(0, 99),
+          { kind: "note" as const, ref: IMPORTED_NOTE },
+        ],
+      })),
+  );
+  yield* store.writeJson(root, "project.json", {
+    ...project,
+    focus: exported.config.focus,
+    ...(scene ? { activeSceneId: scene.id } : {}),
+    updatedAt: now,
+  } satisfies NightshiftProjectConfig);
 });
