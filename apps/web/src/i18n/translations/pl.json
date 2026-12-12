@@ -25961,5 +25961,25 @@
   "3e3d03f17d201416": "(added after the run)",
   "d34790b5ac34af58": ["Active scene: ", ["venue"], ". Choose a scene"],
   "de44bf1061709d6c": "Scenes",
-  "47f92a1a010b0138": [["count"], " more are not shown."]
+  "47f92a1a010b0138": [["count"], " more are not shown."],
+  "7428d7638dc5a48d": "Could not update Nightshift",
+  "6b1da89bf7daab6e": "Update",
+  "f532b3c17684b6b4": "This connection cannot update Nightshift on its host.",
+  "39fb59a6122ae5fb": "Nightshift updates",
+  "cb7e37cc5c7f83de": "Check for updates",
+  "395950a9327f0a67": "Update waiting, but this copy has uncommitted changes",
+  "31e904802109059f": "Update waiting, but this copy has local commits that are not on GitHub",
+  "b89f39af8795f63a": "Update waiting, but this copy's history does not match GitHub's",
+  "7ba95930cddac7e1": "Update available: 1 new commit",
+  "c55944723fa2561e": ["Update available: ", ["count"], " new commits"],
+  "efcdeb1df7a721e5": "Updated. Close Nightshift and start it again to finish.",
+  "fd5639b545281ae6": "Could not check for updates.",
+  "036218787a86087c": [
+    "Could not check for updates. Last successful check: ",
+    ["lastChecked"],
+    "."
+  ],
+  "8f02d8341ba65f40": "Up to date.",
+  "b45e6c27ad59750f": ["Up to date. Last checked ", ["lastChecked"], "."],
+  "764bba4145271698": "This copy has no GitHub remote to update from."
 }

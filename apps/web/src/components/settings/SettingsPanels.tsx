@@ -146,6 +146,7 @@ import { environmentSessionStatesAtom } from "~/state/session";
 import { useCheckProviderUpdates } from "../ProviderUpdatesAction";
 import { canUpdateServer } from "../ServerUpdateAction";
 import { downloadLocalUpdate } from "../sidebar/SidebarUpdatePill";
+import { NightshiftSourceUpdateSettingsRow } from "../nightshift/NightshiftSourceUpdate";
 import { useUpdateEverythingRun } from "../sidebar/updateEverythingRun";
 import { awaitsTrackSwitch, channelSwitchLabel } from "../sidebar/updateEverything.logic";
 import { isHostedByThisApp } from "../sidebar/useUpdateEverything";
@@ -2617,6 +2618,7 @@ export function AboutSettingsPanel() {
             />
           </>
         )}
+        <NightshiftSourceUpdateSettingsRow />
         {NIGHTSHIFT_OFFICIAL_SERVICES ? <MobileAppSettingsRow /> : null}
         {primaryEnvironmentId === null ? null : (
           <SettingsRow
