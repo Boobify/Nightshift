@@ -6,7 +6,9 @@ import { applySceneChange } from "./change.ts";
 import { runChecks } from "./checks.ts";
 import { defaultRules, ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
 import { recommend } from "./recommend.ts";
+import { fiveJewelSampleScene } from "./fixtures/fiveJewel.ts";
 import { sceneRevision } from "./revision.ts";
+import { sampleRouteRules } from "./suite.ts";
 
 const { scene, rules, proposedChange } = Result.getOrThrow(
   sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo", capturedAt: "2026-12-12T00:00:00.000Z" }),
@@ -307,5 +309,35 @@ describe("recommend", () => {
       action: { kind: "set-target", ruleId: "earliest-pickup", subjectId: "east" },
     });
     expect(untargeted[0]?.designGoal.text).toBe("Earliest legal jewel pickup: no target set yet");
+  });
+
+  it("keeps each pickup order apart and treats an invalidated run as stale", () => {
+    const five = fiveJewelSampleScene({ sceneId: "five", capturedAt: now });
+    const routeRules = sampleRouteRules();
+    const runs = runChecks(five, routeRules, { now, newId: () => `run-${++runCount}` });
+    const input = {
+      ...base,
+      scene: five,
+      sceneRevision: sceneRevision(five),
+      rules: routeRules,
+      runs,
+    };
+    const keys = recommend(input).recommendations.map((r) => r.key);
+    expect(keys).toContain("check:pair-escape:west:west->gallery");
+    expect(keys).toContain("check:pair-escape:gallery:gallery->west");
+    // Once tunables change, the route results are stale: nothing fails on old evidence.
+    const later = recommend({
+      ...input,
+      invalidations: [
+        {
+          id: "i",
+          dependency: "tunables",
+          reason: "speed",
+          at: "2026-12-12T02:00:00.000Z",
+          by: "user",
+        },
+      ],
+    });
+    expect(later.recommendations.filter((r) => r.tier === "goal-blocker")).toEqual([]);
   });
 });

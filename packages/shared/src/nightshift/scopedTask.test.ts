@@ -55,6 +55,11 @@ const state = {
     liveVerified: false,
   },
   lease: null,
+  latestByCheck: [],
+  designReferences: [],
+  invalidations: [],
+  baselines: [],
+  briefAvailable: false,
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

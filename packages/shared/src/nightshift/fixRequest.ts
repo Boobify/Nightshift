@@ -1,12 +1,12 @@
 import type {
   NightshiftCheckRule,
   NightshiftCheckRun,
-  NightshiftCheckTarget,
   NightshiftProjectConfig,
   NightshiftScene,
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 
+import { targetText } from "./checks/common.ts";
 import { designGoalLabel, obtainedText } from "./checks.ts";
 import { fastestRoute } from "./route.ts";
 
@@ -31,8 +31,7 @@ export const staleRunLine = (currentRevision: string) =>
 
 export const point = ([x, z]: readonly [number, number]) => `(${x}, ${z})`;
 
-export const targetText = (target: NightshiftCheckTarget, units: string) =>
-  `${target.op === ">=" ? "at least" : "at most"} ${target.value} ${units}`.trimEnd();
+export { targetText };
 
 /** A run's units as plain inline text; units are free text in the record. */
 export const unitsOf = (run: Pick<NightshiftCheckRun, "units">) => inlineData(run.units ?? "", 16);

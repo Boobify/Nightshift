@@ -5,6 +5,9 @@ type Verdict = "improved" | "regressed" | "unchanged" | "added" | "removed";
 export interface NightshiftRunComparison {
   readonly ruleId: string;
   readonly subjectId?: string;
+  readonly variant?: string;
+  /** False when both sides exist but were recorded in different environments. */
+  readonly comparable: boolean;
   readonly before?: NightshiftCheckRun;
   readonly after?: NightshiftCheckRun;
   readonly delta?: number;
@@ -22,28 +25,45 @@ function verdictOf(before?: NightshiftCheckRun, after?: NightshiftCheckRun): Ver
   return "unchanged";
 }
 
+/** Results compare only when recorded on the same device and network, emulated or not. */
+export const sameEnvironment = (
+  a: Pick<NightshiftCheckRun, "environmentDetail">,
+  b: Pick<NightshiftCheckRun, "environmentDetail">,
+) =>
+  a.environmentDetail?.device === b.environmentDetail?.device &&
+  a.environmentDetail?.network === b.environmentDetail?.network &&
+  (a.environmentDetail?.emulator ?? false) === (b.environmentDetail?.emulator ?? false);
+
+/** Pairs runs by rule, subject and variant; with several on a side, the first given is used. */
 export function compareRuns(
   before: ReadonlyArray<NightshiftCheckRun>,
   after: ReadonlyArray<NightshiftCheckRun>,
 ): NightshiftRunComparison[] {
   const pairs = new Map<string, { before?: NightshiftCheckRun; after?: NightshiftCheckRun }>();
-  const keyOf = (run: NightshiftCheckRun) => JSON.stringify([run.ruleId, run.subjectId ?? null]);
-  for (const run of before) pairs.set(keyOf(run), { before: run });
-  for (const run of after) pairs.set(keyOf(run), { ...pairs.get(keyOf(run)), after: run });
+  const keyOf = (run: NightshiftCheckRun) =>
+    JSON.stringify([run.ruleId, run.subjectId ?? null, run.variant ?? null]);
+  for (const run of before) if (!pairs.has(keyOf(run))) pairs.set(keyOf(run), { before: run });
+  for (const run of after) {
+    const pair = pairs.get(keyOf(run));
+    if (!pair?.after) pairs.set(keyOf(run), { ...pair, after: run });
+  }
 
   return [...pairs.values()].map(({ before, after }) => {
     const run = (after ?? before)!;
+    const comparable = !before || !after || sameEnvironment(before, after);
     const delta =
-      before?.value !== undefined && after?.value !== undefined
+      comparable && before?.value !== undefined && after?.value !== undefined
         ? after.value - before.value
         : undefined;
     return {
       ruleId: run.ruleId,
       ...(run.subjectId !== undefined ? { subjectId: run.subjectId } : {}),
+      ...(run.variant !== undefined ? { variant: run.variant } : {}),
+      comparable,
       ...(before ? { before } : {}),
       ...(after ? { after } : {}),
       ...(delta !== undefined ? { delta } : {}),
-      verdict: verdictOf(before, after),
+      verdict: comparable ? verdictOf(before, after) : "unchanged",
     };
   });
 }

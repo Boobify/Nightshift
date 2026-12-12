@@ -48,4 +48,23 @@ describe("compareRuns", () => {
     expect(rows.map((r) => r.verdict)).toEqual(["regressed", "regressed", "removed", "added"]);
     expect(unrelatedRegressions(rows, change).map((r) => r.ruleId)).toEqual([vent.ruleId]);
   });
+
+  it("pairs each pickup order and refuses to compare across environments", () => {
+    const [run] = runChecks(scene, rules, context);
+    const phone = { ...run!, environmentDetail: { device: "Phone A", network: "4G" } };
+    const emulated = {
+      ...phone,
+      id: "e",
+      environmentDetail: { ...phone.environmentDetail, emulator: true },
+    };
+    const [row] = compareRuns([phone], [{ ...emulated, value: 1 }]);
+    expect(row).toMatchObject({ comparable: false, verdict: "unchanged" });
+    expect(row).not.toHaveProperty("delta");
+    expect(compareRuns([phone], [{ ...phone, id: "p2" }])[0]?.comparable).toBe(true);
+    const orders = compareRuns([{ ...run!, variant: "a->b" }], [{ ...run!, variant: "b->a" }]);
+    expect(orders.map((r) => [r.variant, r.verdict])).toEqual([
+      ["a->b", "removed"],
+      ["b->a", "added"],
+    ]);
+  });
 });

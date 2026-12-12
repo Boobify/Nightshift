@@ -1,6 +1,8 @@
 import type { NightshiftProjectState, NightshiftRecommendation } from "@t3tools/contracts";
 
 import { designGoalLabel, effectiveState, obtainedText } from "./checks.ts";
+import { ruleTarget } from "./checks/common.ts";
+import { ruleUnits } from "./checks/kinds.ts";
 import { inlineData, quote, shortRevision, targetText, unitsOf } from "./fixRequest.ts";
 
 type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
@@ -71,7 +73,7 @@ export function composeScopedTask(input: {
         run.value === undefined ? "no value" : `${run.value.toFixed(1)} ${units}`.trimEnd();
       const target = run.target ? ` against ${targetText(run.target, units)}` : "";
       const how = obtainedText(run);
-      const runState = revision === null ? run.state : effectiveState(run, revision);
+      const runState = revision === null ? run.state : effectiveState(run, revision, state);
       return `- Run ${quote(run.id)} (rule ${quote(run.ruleId)}): ${runState}, ${value}${target}; ${how}; scene revision ${shortRevision(run.sceneRevision)}${run.sample ? "; SAMPLE" : ""}`;
     }),
     ...(cited.length === 0 ? ["- No check run is cited for this."] : []),
@@ -89,10 +91,11 @@ export function composeScopedTask(input: {
     .filter((run) => revision !== null && run.sceneRevision === revision && run.state === "unknown")
     .flatMap((run) => run.missing)
     .slice(0, 20);
+  const goalTarget = rule ? ruleTarget(rule) : undefined;
   const acceptance = [
     ...(rule
       ? [
-          `- ${quote(rule.title)} passes at the new scene revision${rule.params.minimumSeconds === undefined ? "" : `: ${targetText({ op: ">=", value: rule.params.minimumSeconds }, "s")}`} (${designGoalLabel(rule, state.scene) === "Design goal" ? "design goal" : `${designGoalLabel(rule, state.scene)}:`} ${quote(rule.designGoal.text, 400)})`,
+          `- ${quote(rule.title)} passes at the new scene revision${goalTarget && rule ? `: ${targetText(goalTarget, ruleUnits(rule) ?? "")}` : ""} (${designGoalLabel(rule, state.scene) === "Design goal" ? "design goal" : `${designGoalLabel(rule, state.scene)}:`} ${quote(rule.designGoal.text, 400)})`,
         ]
       : [`- ${quote(recommendation.wouldChange, 400)}`]),
     ...missing.map((line) => `- Still missing: ${quote(line, 400)}`),

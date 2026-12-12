@@ -1,7 +1,7 @@
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
-import { effectiveState, runChecks } from "./checks.ts";
+import { effectiveState, obtainedText, runChecks } from "./checks.ts";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
 import { sceneRevision } from "./revision.ts";
 
@@ -105,5 +105,40 @@ describe("runChecks", () => {
     const [run] = runChecks(scene, rules, context);
     expect(effectiveState(run!, sceneRevision(scene))).toBe("fail");
     expect(effectiveState(run!, "other-revision")).toBe("stale");
+  });
+
+  it("goes stale when a dependency is invalidated after the run, by the rule's kind", () => {
+    const [pickup, vent] = runChecks(scene, rules, context);
+    const revision = sceneRevision(scene);
+    const after = (dependency: "geometry" | "scripts" | "tunables") => ({
+      rules,
+      invalidations: [{ dependency, at: "2026-12-12T00:00:02Z" }],
+    });
+    // The pickup time depends on geometry and tunables, not on scripts.
+    expect(effectiveState(pickup!, revision, after("scripts"))).toBe("fail");
+    expect(effectiveState(pickup!, revision, after("tunables"))).toBe("stale");
+    expect(effectiveState(vent!, revision, after("scripts"))).toBe("stale");
+    // An invalidation before the run finished does not touch it.
+    const before = {
+      rules,
+      invalidations: [{ dependency: "scripts" as const, at: "2026-12-12T00:00:00Z" }],
+    };
+    expect(effectiveState(vent!, revision, before)).toBe("unknown");
+    // A kind that does not depend on geometry survives a new revision.
+    const mode = { ...rules[1]!, id: "mode-practice", kind: "mode-regression" as const };
+    const modeRun = { ...vent!, ruleId: "mode-practice" };
+    expect(effectiveState(modeRun, "other", { rules: [mode], invalidations: [] })).toBe("unknown");
+  });
+
+  it("records computed runs as the rule's and labels where their geometry came from", () => {
+    const [pickup] = runChecks(scene, rules, context);
+    expect(pickup?.recordedBy).toBe("rule");
+    expect(obtainedText(pickup!)).toBe("simulated, navigable-estimate");
+    expect(obtainedText({ ...pickup!, source: "studio-agent" })).toBe(
+      "Simulated on a scene an agent captured (simulated, navigable-estimate)",
+    );
+    expect(
+      obtainedText({ ...pickup!, source: "studio-agent", recordedBy: "agent", method: "measured" }),
+    ).toBe("Reported by an agent with Studio access (measured, navigable-estimate)");
   });
 });

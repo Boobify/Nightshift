@@ -4,6 +4,7 @@ import {
   type NightshiftCheckRule,
   type NightshiftCheckRun,
   type NightshiftFocus,
+  type NightshiftInvalidation,
   type NightshiftOverrides,
   type NightshiftProblem,
   type NightshiftRecommendation,
@@ -12,10 +13,12 @@ import {
 } from "@t3tools/contracts";
 
 import {
+  AGENT_CAPTURED,
   AGENT_REPORTED,
   designGoalLabel,
   effectiveState,
   isAgentReported,
+  isOnAgentScene,
   TARGET_MISSING,
 } from "./checks.ts";
 
@@ -41,17 +44,20 @@ function evidenceReason(
   rule: NightshiftCheckRule,
   scene: NightshiftScene,
 ) {
+  const obtained = [run.method, run.estimateKind].filter(Boolean).join(", ");
   const how = isAgentReported(run)
-    ? `${AGENT_REPORTED} (${[run.method, run.estimateKind].filter(Boolean).join(", ")}) at the current revision.`
-    : run.method === "manual"
-      ? "Recorded manually at the current revision."
-      : run.method === "measured"
-        ? "Measured at the current revision."
-        : run.estimateKind === "straight-line-lower-bound"
-          ? "Straight-line lower bound at the current revision."
-          : run.estimateKind === "navigable-estimate"
-            ? "Simulated from the walkable graph at the current revision."
-            : "Simulated at the current revision.";
+    ? `${AGENT_REPORTED} (${obtained}) at the current revision.`
+    : isOnAgentScene(run)
+      ? `${AGENT_CAPTURED} (${obtained}) at the current revision.`
+      : run.method === "manual"
+        ? "Recorded manually at the current revision."
+        : run.method === "measured"
+          ? "Measured at the current revision."
+          : run.estimateKind === "straight-line-lower-bound"
+            ? "Straight-line lower bound at the current revision."
+            : run.estimateKind === "navigable-estimate"
+              ? "Simulated from the walkable graph at the current revision."
+              : "Simulated at the current revision.";
   return `${how} ${designGoalLabel(rule, scene)}: ${rule.designGoal.text}`.slice(0, 4000);
 }
 
@@ -81,8 +87,10 @@ export function recommend(input: {
   readonly overrides: NightshiftOverrides;
   readonly problems: ReadonlyArray<NightshiftProblem>;
   readonly now: string;
+  readonly invalidations?: ReadonlyArray<NightshiftInvalidation>;
 }) {
   const { scene, sceneRevision } = input;
+  const staleness = { rules: input.rules, invalidations: input.invalidations ?? [] };
   const candidates: Candidate[] = [];
 
   if (input.problems.length > 0) {
@@ -211,7 +219,7 @@ export function recommend(input: {
     const pairs = new Map<string, NightshiftCheckRun[]>();
     for (const run of input.runs) {
       if (run.sceneId !== scene.id || !rulesById.has(run.ruleId)) continue;
-      const key = `check:${run.ruleId}${run.subjectId === undefined ? "" : `:${run.subjectId}`}`;
+      const key = `check:${run.ruleId}${run.subjectId === undefined ? "" : `:${run.subjectId}`}${run.variant === undefined ? "" : `:${run.variant}`}`;
       pairs.set(key, [...(pairs.get(key) ?? []), run]);
     }
 
@@ -224,7 +232,7 @@ export function recommend(input: {
       const [newest, previous] = [...runs].sort(newestFirst);
       if (!newest) continue;
       const rule = rulesById.get(newest.ruleId)!;
-      const state = effectiveState(newest, sceneRevision);
+      const state = effectiveState(newest, sceneRevision, staleness);
       const target = {
         ruleId: newest.ruleId,
         ...(newest.subjectId === undefined ? {} : { subjectId: newest.subjectId }),
@@ -267,7 +275,7 @@ export function recommend(input: {
             reason: newest.summary,
             effort: "small",
             nextExperiment:
-              "Set params.minimumSeconds for this rule in .nightshift/rules.json, or import your design brief, then rerun the checks.",
+              "Set the target in the Checks tab, or import your design brief and install the After Hours suite, then rerun the checks.",
             wouldChange: "A target to hold the measured time against.",
             action: { kind: "set-target", ...target },
           },

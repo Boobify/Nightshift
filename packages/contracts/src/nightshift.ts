@@ -16,6 +16,8 @@ const MAX_EDGES = 20000;
 const MAX_OPS = 500;
 const MAX_LINES = 100;
 const MAX_IMPORT_CHARS = 8_000_000;
+const MAX_LATEST = 400;
+const MAX_DESIGN_CHARS = 512 * 1024;
 
 export const NightshiftEvidenceBasis = Schema.Literals([
   "design-goal",
@@ -138,26 +140,112 @@ export const NightshiftSceneChange = Schema.Struct({
 });
 export type NightshiftSceneChange = typeof NightshiftSceneChange.Type;
 
+export const NightshiftCheckKind = Schema.Literals([
+  "earliest-pickup",
+  "pair-escape",
+  "route-alternatives",
+  "vent-continuity",
+  "vent-crawl-both-ways",
+  "grille-closure-during-use",
+  "no-trapped-thief",
+  "guard-sightline",
+  "objective-coverage",
+  "hazard-tells",
+  "escape-options",
+  "first-session-milestone",
+  "mode-regression",
+  "performance",
+]);
+export type NightshiftCheckKind = typeof NightshiftCheckKind.Type;
+
+export const NightshiftDependency = Schema.Literals(["geometry", "scripts", "tunables"]);
+export type NightshiftDependency = typeof NightshiftDependency.Type;
+
+export const NightshiftGameMode = Schema.Literals([
+  "practice",
+  "ranked",
+  "role-swap",
+  "elo",
+  "loadouts",
+  "reconnect",
+  "timeout",
+  "rematch",
+  "round-reset",
+]);
+export type NightshiftGameMode = typeof NightshiftGameMode.Type;
+
+export const NightshiftPerformanceMetric = Schema.Literals([
+  "frame-time",
+  "instance-count",
+  "initial-transfer",
+  "loading-phase",
+  "touch-reach",
+  "input-coverage",
+]);
+export type NightshiftPerformanceMetric = typeof NightshiftPerformanceMetric.Type;
+
+export const NightshiftCheckParams = Schema.Struct({
+  minimumSeconds: Schema.optionalKey(NonNegative),
+  maximumSeconds: Schema.optionalKey(NonNegative),
+  maxGapPercent: Schema.optionalKey(NonNegative),
+  milestoneSeconds: Schema.optionalKey(NonNegative),
+  mode: Schema.optionalKey(NightshiftGameMode),
+  metric: Schema.optionalKey(NightshiftPerformanceMetric),
+});
+export type NightshiftCheckParams = typeof NightshiftCheckParams.Type;
+
 export const NightshiftCheckRule = Schema.Struct({
   id: Id,
-  kind: Schema.Literals(["earliest-pickup", "vent-continuity", "guard-sightline"]),
+  kind: NightshiftCheckKind,
   title: Name,
   designGoal: Schema.Struct({
     text: Text,
+    // `design:<first 12 hex of the sha256>#<anchor>` for an imported design reference.
     ref: Schema.optionalKey(Text),
     // Where the goal came from; a sample's target is not the user's design goal.
     source: Schema.optionalKey(Schema.Literals(["sample", "user", "design-reference"])),
   }),
-  params: Schema.Struct({ minimumSeconds: Schema.optionalKey(NonNegative) }),
+  params: NightshiftCheckParams,
   enabled: Schema.Boolean,
 });
 export type NightshiftCheckRule = typeof NightshiftCheckRule.Type;
 
 export const NightshiftCheckTarget = Schema.Struct({
-  op: Schema.Literals([">=", "<="]),
+  op: Schema.Literals([">=", "<=", "between"]),
   value: Schema.Finite,
-});
+  // The upper bound of a `between` target.
+  max: Schema.optionalKey(Schema.Finite),
+}).check(
+  Schema.makeFilter(
+    (target) =>
+      target.op !== "between" || target.max !== undefined || "A between target needs max.",
+  ),
+);
 export type NightshiftCheckTarget = typeof NightshiftCheckTarget.Type;
+
+export const NightshiftEnvironmentDetail = Schema.Struct({
+  device: Schema.optionalKey(Name),
+  network: Schema.optionalKey(Name),
+  build: Schema.optionalKey(Name),
+  emulator: Schema.optionalKey(Schema.Boolean),
+  view: Schema.optionalKey(Schema.Literals(["Edit", "Server", "Client"])),
+});
+export type NightshiftEnvironmentDetail = typeof NightshiftEnvironmentDetail.Type;
+
+export const NightshiftEvidence = Schema.Struct({
+  kind: Schema.Literals(["media", "note", "run", "thread"]),
+  ref: Text,
+});
+export type NightshiftEvidence = typeof NightshiftEvidence.Type;
+
+const NightshiftDistribution = Schema.Struct({
+  p50: Schema.Finite,
+  p95: Schema.Finite,
+  p99: Schema.Finite,
+  samples: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+});
+
+const NightshiftDenominator = Schema.Struct({ value: Schema.Finite, label: Name });
 
 export const NightshiftCheckRun = Schema.Struct({
   id: Id,
@@ -182,8 +270,18 @@ export const NightshiftCheckRun = Schema.Struct({
   finishedAt: IsoDateTime,
   summary: Text,
   missing: Schema.Array(Text).check(Schema.isMaxLength(MAX_LINES)),
-  // An agent reported this result; nothing in Nightshift measured it.
-  recordedBy: Schema.optionalKey(Schema.Literal("agent")),
+  // Who recorded it: Nightshift's rule, a person, or an agent. Older runs have none.
+  recordedBy: Schema.optionalKey(Schema.Literals(["rule", "user", "agent"])),
+  environmentDetail: Schema.optionalKey(NightshiftEnvironmentDetail),
+  // Which instance of a check, such as a pickup order `east->west`.
+  variant: Schema.optionalKey(Name),
+  distribution: Schema.optionalKey(NightshiftDistribution),
+  denominator: Schema.optionalKey(NightshiftDenominator),
+  evidence: Schema.optionalKey(
+    Schema.Array(NightshiftEvidence).check(Schema.isMaxLength(MAX_LINES)),
+  ),
+  // A person passed a manual check without evidence and said so.
+  noEvidenceAcknowledged: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftCheckRun = typeof NightshiftCheckRun.Type;
 
@@ -384,6 +482,44 @@ export const NightshiftOverrides = Schema.Record(
 );
 export type NightshiftOverrides = typeof NightshiftOverrides.Type;
 
+export const NightshiftDesignReference = Schema.Struct({
+  // The first 12 hex characters of the sha256.
+  id: Id,
+  name: Name,
+  sha256: Id,
+  importedAt: IsoDateTime,
+  sections: Schema.Array(
+    Schema.Struct({
+      anchor: Name,
+      title: Name,
+      level: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 6 })),
+      line: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+    }),
+  ).check(Schema.isMaxLength(2000)),
+});
+export type NightshiftDesignReference = typeof NightshiftDesignReference.Type;
+
+export const NightshiftInvalidation = Schema.Struct({
+  id: Id,
+  dependency: NightshiftDependency,
+  reason: Text,
+  at: IsoDateTime,
+  by: Schema.Literals(["user", "agent", "scene-change"]),
+});
+export type NightshiftInvalidation = typeof NightshiftInvalidation.Type;
+
+export const NightshiftBaseline = Schema.Struct({
+  id: Id,
+  name: Name,
+  createdAt: IsoDateTime,
+  // Copies of the runs: runs never change, and the snapshot keeps only the newest.
+  runs: Schema.Array(NightshiftCheckRun).check(Schema.isMaxLength(MAX_LATEST)),
+});
+export type NightshiftBaseline = typeof NightshiftBaseline.Type;
+
+const emptyList = <S extends Schema.Top>(schema: S) =>
+  Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
+
 export const NightshiftProjectState = Schema.Union([
   Schema.Struct({ enabled: Schema.Literal(false) }),
   Schema.Struct({
@@ -419,9 +555,38 @@ export const NightshiftProjectState = Schema.Union([
     lease: Schema.NullOr(NightshiftStudioLease).pipe(
       Schema.withDecodingDefault(Effect.succeed(null)),
     ),
+    // The newest run per rule, subject, variant and environment; older servers sent none.
+    latestByCheck: emptyList(NightshiftCheckRun),
+    designReferences: emptyList(NightshiftDesignReference),
+    invalidations: emptyList(NightshiftInvalidation),
+    baselines: emptyList(NightshiftBaseline),
+    // The workspace root holds After-Hours-Full-Revamp.md, which may be imported.
+    briefAvailable: Schema.Boolean.pipe(Schema.withDecodingDefault(Effect.succeed(false))),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
+
+/** What a person records for a check they observed themselves. */
+export const NightshiftUserObservation = Schema.Struct({
+  ruleId: Id,
+  subjectId: Schema.optionalKey(Id),
+  variant: Schema.optionalKey(Name),
+  state: Schema.Literals(["pass", "fail", "unknown", "blocked"]),
+  method: NightshiftResultMethod,
+  estimateKind: Schema.optionalKey(NightshiftEstimateKind),
+  value: Schema.optionalKey(Schema.Finite),
+  units: Schema.optionalKey(Name),
+  environment: Name.check(Schema.isNonEmpty()),
+  environmentDetail: Schema.optionalKey(NightshiftEnvironmentDetail),
+  distribution: Schema.optionalKey(NightshiftDistribution),
+  denominator: Schema.optionalKey(NightshiftDenominator),
+  summary: Text,
+  evidence: Schema.optionalKey(
+    Schema.Array(NightshiftEvidence).check(Schema.isMaxLength(MAX_LINES)),
+  ),
+  noEvidenceAcknowledged: Schema.optionalKey(Schema.Boolean),
+});
+export type NightshiftUserObservation = typeof NightshiftUserObservation.Type;
 
 const command = <const Type extends string, Fields extends Schema.Struct.Fields>(
   type: Type,
@@ -432,7 +597,10 @@ export const NightshiftCommand = Schema.Union([
   command("enable", { name: Name }),
   command("disable", {}),
   command("setFocus", { focus: NightshiftFocus }),
-  command("loadSample", { reset: Schema.optionalKey(Schema.Boolean) }),
+  command("loadSample", {
+    reset: Schema.optionalKey(Schema.Boolean),
+    sample: Schema.optionalKey(Schema.Literals(["zoo", "five-jewel"])),
+  }),
   command("runChecks", {}),
   command("applyChange", { changeId: Id, expectedRevision: Id }),
   command("revertChange", { changeId: Id }),
@@ -463,6 +631,36 @@ export const NightshiftCommand = Schema.Union([
   command("exportProject", {}),
   // From a client, `release` clears any holder: the person outranks an agent's claim.
   command("studioLease", { action: Schema.Literals(["acquire", "release"]), threadId: ThreadId }),
+  // `fromWorkspace` reads After-Hours-Full-Revamp.md from the workspace root instead of `markdown`.
+  command("importDesignReference", {
+    name: Name,
+    markdown: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(MAX_DESIGN_CHARS))),
+    fromWorkspace: Schema.optionalKey(Schema.Literal(true)),
+  }),
+  command("recordObservation", { observation: NightshiftUserObservation }),
+  command("invalidate", {
+    dependency: NightshiftDependency,
+    reason: Text.check(Schema.isNonEmpty()),
+  }),
+  command("setBaseline", {
+    name: Name.check(Schema.isNonEmpty()),
+    runIds: Schema.Array(Id).check(Schema.isMinLength(1), Schema.isMaxLength(MAX_LATEST)),
+  }),
+  command("updateRule", {
+    id: Id,
+    enabled: Schema.optionalKey(Schema.Boolean),
+    params: Schema.optionalKey(NightshiftCheckParams),
+    // An empty string clears the reference.
+    designGoalRef: Schema.optionalKey(Text),
+  }),
+  command("addRule", {
+    id: Id,
+    kind: NightshiftCheckKind,
+    title: Name.check(Schema.isNonEmpty()),
+    params: Schema.optionalKey(NightshiftCheckParams),
+  }),
+  command("removeRule", { id: Id }),
+  command("installSuite", { suite: Schema.Literal("after-hours") }),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
@@ -495,6 +693,7 @@ export class NightshiftError extends Schema.TaggedError<NightshiftError>()("Nigh
     "wrong-place",
     "stale-scene",
     "lease-held",
+    "invalid-input",
   ]),
   detail: Schema.String.check(Schema.isMaxLength(500)),
 }) {
@@ -516,6 +715,8 @@ export const NightshiftObservation = Schema.Struct({
   environment: Name,
   summary: Text,
   missing: Schema.optionalKey(Schema.Array(Text).check(Schema.isMaxLength(MAX_LINES))),
+  variant: Schema.optionalKey(Name),
+  environmentDetail: Schema.optionalKey(NightshiftEnvironmentDetail),
 });
 export type NightshiftObservation = typeof NightshiftObservation.Type;
 
@@ -525,5 +726,10 @@ export const NightshiftSubmission = Schema.Union([
   Schema.Struct({ kind: Schema.Literal("observation"), observation: NightshiftObservation }),
   Schema.Struct({ kind: Schema.Literal("proposal"), change: NightshiftSceneChange }),
   Schema.Struct({ kind: Schema.Literal("lease"), action: Schema.Literals(["acquire", "release"]) }),
+  Schema.Struct({
+    kind: Schema.Literal("invalidate"),
+    dependency: NightshiftDependency,
+    reason: Text.check(Schema.isNonEmpty()),
+  }),
 ]);
 export type NightshiftSubmission = typeof NightshiftSubmission.Type;
