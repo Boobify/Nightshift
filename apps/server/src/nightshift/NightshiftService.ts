@@ -16,6 +16,7 @@ import * as KeyedLock from "@t3tools/shared/KeyedLock";
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { canonicalRuleId, runChecks } from "@t3tools/shared/nightshift/checks";
 import { ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "@t3tools/shared/nightshift/fixture";
+import { fiveJewelSampleScene } from "@t3tools/shared/nightshift/fiveJewel";
 import { recommend } from "@t3tools/shared/nightshift/recommend";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import { decodeSceneImport, sceneProblem } from "@t3tools/shared/nightshift/sceneImport";
@@ -37,18 +38,30 @@ import { MAPPING_FILE, runStudioCommand } from "./studioCommands.ts";
 import { NightshiftRoleMapping } from "./studioScene.ts";
 import { FILE_ID, fail, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
 import {
+  activeScene,
   changeLease,
   exportProject,
   readLease,
   readOverrides,
   readRules,
   samePlace,
-  storeObservation,
   storeProposal,
   storeScene,
 } from "./nightshiftRecords.ts";
+import {
+  changeRules,
+  importDesignReference,
+  installSampleRules,
+  latestByCheck,
+  readProjectExtras,
+  recordInvalidation,
+  recordObservation,
+  setBaseline,
+  storeObservation,
+} from "./nightshiftChecks.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
+const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
 const MAX_RUNS = 100;
 const MAX_CHANGES = 50;
 const MAX_PROBLEMS = 100;
@@ -126,7 +139,7 @@ const make = Effect.gen(function* () {
     if (!project?.enabled) return { enabled: false } as const;
 
     const activeSceneId = project.activeSceneId;
-    const [rules, overrides, mapping, scene, runs, changes, lease] = yield* Effect.all(
+    const [rules, overrides, mapping, scene, runs, changes, lease, extras] = yield* Effect.all(
       [
         readRules(store, root),
         readOverrides(store, root),
@@ -137,10 +150,11 @@ const make = Effect.gen(function* () {
         readAll(root, "runs", NightshiftCheckRun, (run) => run.id),
         readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
         readLease(store, root),
+        readProjectExtras(store, root),
       ],
       { concurrency: "unbounded" },
     );
-    const problems = [rules, overrides, mapping, scene, ...runs, ...changes]
+    const problems = [rules, overrides, mapping, scene, ...runs, ...changes, ...extras.reads]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       .slice(0, MAX_PROBLEMS);
     const values = <A>(reads: ReadonlyArray<Read<A>>) =>
@@ -161,6 +175,7 @@ const make = Effect.gen(function* () {
       overrides: overrides.value ?? {},
       problems,
       now: DateTime.formatIso(yield* DateTime.now),
+      invalidations: extras.invalidations,
     });
     return {
       enabled: true,
@@ -182,6 +197,11 @@ const make = Effect.gen(function* () {
       problems,
       studio: yield* studio.describe(project.studioBinding),
       lease,
+      latestByCheck: latestByCheck(allRuns, scene.value?.id ?? null),
+      designReferences: extras.designReferences,
+      invalidations: extras.invalidations,
+      baselines: extras.baselines,
+      briefAvailable: extras.briefAvailable,
     } satisfies NightshiftProjectState;
   });
 
@@ -266,6 +286,20 @@ const make = Effect.gen(function* () {
       : fail("stale-change", `${applied.failure.reason} Refresh and re-plan the change.`);
   };
 
+  // Applying a change moves geometry: results that depend on it are stale from now on.
+  const sceneChanged = (root: string, reason: string, now: string) =>
+    newId().pipe(
+      Effect.flatMap((id) =>
+        recordInvalidation(store, root, {
+          id,
+          dependency: "geometry",
+          reason,
+          at: now,
+          by: "scene-change",
+        }),
+      ),
+    );
+
   const enabledProject = Effect.fn("NightshiftService.enabledProject")(function* (root: string) {
     const config = yield* readJson(root, "project.json", NightshiftProjectConfig);
     if (config.problem) {
@@ -324,6 +358,23 @@ const make = Effect.gen(function* () {
           updatedAt: now,
         });
       case "loadSample": {
+        if (command.sample === "five-jewel") {
+          const existing = yield* readScene(root, FIVE_JEWEL_SCENE_ID);
+          if (!(existing.value || existing.problem) || command.reset) {
+            const scene = fiveJewelSampleScene({
+              sceneId: FIVE_JEWEL_SCENE_ID,
+              capturedAt: existing.value?.capturedAt ?? now,
+            });
+            yield* writeJson(root, `scenes/${FIVE_JEWEL_SCENE_ID}.json`, scene);
+          }
+          yield* installSampleRules(store, root, "five-jewel");
+          yield* writeJson(root, "project.json", {
+            ...project,
+            activeSceneId: FIVE_JEWEL_SCENE_ID,
+            updatedAt: now,
+          });
+          return yield* measure(root, FIVE_JEWEL_SCENE_ID, now);
+        }
         const existing = yield* readScene(root, SAMPLE_SCENE_ID);
         if ((existing.value || existing.problem) && !command.reset) return;
         const sample = Result.getOrThrow(
@@ -333,7 +384,8 @@ const make = Effect.gen(function* () {
           }),
         );
         yield* writeJson(root, `scenes/${SAMPLE_SCENE_ID}.json`, sample.scene);
-        yield* writeJson(root, "rules.json", sample.rules);
+        // Merged, so a rule the user changed keeps their version.
+        yield* installSampleRules(store, root, "zoo");
         if (sample.proposedChange) {
           yield* writeJson(root, `changes/${sample.proposedChange.id}.json`, {
             change: sample.proposedChange,
@@ -358,12 +410,13 @@ const make = Effect.gen(function* () {
           );
         }
         const applied = yield* applyChange(scene, record.change);
-        return yield* commitChange(root, command.changeId, scene, applied.scene, {
+        yield* commitChange(root, command.changeId, scene, applied.scene, {
           change: record.change,
           status: "applied",
           inverse: applied.inverse,
           appliedAt: now,
         });
+        return yield* sceneChanged(root, `Applied "${record.change.title}"`, now);
       }
       case "revertChange": {
         const { record, scene } = yield* readChange(root, command.changeId);
@@ -374,12 +427,13 @@ const make = Effect.gen(function* () {
           );
         }
         const restored = yield* applyChange(scene, record.inverse);
-        return yield* commitChange(root, command.changeId, scene, restored.scene, {
+        yield* commitChange(root, command.changeId, scene, restored.scene, {
           ...record,
           status: "reverted",
           revertedAt: now,
           restoreVerified: sceneRevision(restored.scene) === record.change.baseRevision,
         });
+        return yield* sceneChanged(root, `Restored "${record.change.title}"`, now);
       }
       case "connectStudio":
       case "refreshStudios":
@@ -411,6 +465,35 @@ const make = Effect.gen(function* () {
           threadTitle: options?.threadTitle ?? command.threadId,
           force: true,
         });
+      case "importDesignReference":
+        return yield* importDesignReference(store, root, command, now);
+      case "recordObservation": {
+        const current = yield* activeScene(store, root, project);
+        yield* recordObservation(store, root, current, command.observation, {
+          runId: yield* newId(),
+          now,
+        });
+        return;
+      }
+      case "invalidate":
+        return yield* recordInvalidation(store, root, {
+          id: yield* newId(),
+          dependency: command.dependency,
+          reason: command.reason,
+          at: now,
+          by: "user",
+        });
+      case "setBaseline":
+        return yield* setBaseline(store, root, command, { id: yield* newId(), now });
+      case "updateRule":
+      case "addRule":
+      case "removeRule":
+        return yield* changeRules(store, root, command);
+      case "installSuite":
+        yield* changeRules(store, root, command);
+        // The new rules are measured at once, so none sits without a result.
+        if (project.activeSceneId !== undefined) yield* measure(root, project.activeSceneId, now);
+        return;
       case "setRecommendationOverride": {
         const current = yield* readOverrides(store, root);
         if (current.problem) {
@@ -521,6 +604,16 @@ const make = Effect.gen(function* () {
             case "proposal": {
               const change = yield* storeProposal(store, root, project, submission.change);
               return `Stored proposal "${change.id}". It is not applied: the user reviews it in the Changes tab.`;
+            }
+            case "invalidate": {
+              yield* recordInvalidation(store, root, {
+                id: yield* newId(),
+                dependency: submission.dependency,
+                reason: `${caller.threadTitle}: ${submission.reason}`,
+                at: now,
+                by: "agent",
+              });
+              return `Recorded that ${submission.dependency} changed. Results that depend on it are stale until measured again.`;
             }
             case "lease": {
               yield* changeLease(store, root, {

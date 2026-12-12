@@ -179,5 +179,5 @@ export const make = Effect.gen(function* () {
       ),
     );
 
-  return { resolve, readJson, readAll, writeText, writeJson, remove, readScene };
+  return { resolve, readJson, readAll, writeText, writeJson, remove, readScene, fs, path };
 });

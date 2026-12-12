@@ -1,4 +1,5 @@
 import {
+  NightshiftDependency,
   NightshiftObservation,
   NightshiftScene,
   NightshiftSceneChange,
@@ -41,13 +42,15 @@ const NightshiftStatusTool = Tool.make("nightshift_status", {
 const NightshiftSubmitTool = Tool.make("nightshift_submit", {
   ...shared,
   description:
-    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after.",
+    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts, tunables or geometry, so results that depend on it are stale.",
   parameters: Schema.Struct({
-    kind: Schema.Literals(["scene", "observation", "proposal", "lease"]),
+    kind: Schema.Literals(["scene", "observation", "proposal", "lease", "invalidate"]),
     scene: Schema.optionalKey(NightshiftScene),
     observation: Schema.optionalKey(NightshiftObservation),
     change: Schema.optionalKey(NightshiftSceneChange),
     action: Schema.optionalKey(Schema.Literals(["acquire", "release"])),
+    dependency: Schema.optionalKey(NightshiftDependency),
+    reason: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(4000))),
   }),
   success: Schema.Struct({ message: Schema.String }),
 })

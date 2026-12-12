@@ -5,8 +5,6 @@ import {
   NightshiftCheckRun,
   NightshiftOverrides,
   NightshiftStudioLease,
-  type NightshiftCheckTarget,
-  type NightshiftObservation,
   type NightshiftProjectConfig,
   type NightshiftScene,
   type NightshiftSceneChange,
@@ -192,20 +190,13 @@ export const samePlace = (
   place !== undefined &&
   (binding.placeId !== undefined
     ? place.placeId === binding.placeId
-    : place.placeName === binding.name && place.file === binding.file);
-
-const contradicts = (
-  observation: NightshiftObservation,
-  target: NightshiftCheckTarget | undefined,
-) => {
-  if (!target || observation.value === undefined) return false;
-  const meets =
-    target.op === ">=" ? observation.value >= target.value : observation.value <= target.value;
-  return meets !== (observation.state === "pass");
-};
+    : place.placeName === binding.name &&
+      place.file === binding.file &&
+      // An unsaved place has neither a place id nor a file: only its session tells it apart.
+      (binding.file !== undefined || place.studioId === binding.studioId));
 
 /** The active scene and its revision; agents may only add to the geometry they measured. */
-const activeScene = Effect.fn("NightshiftRecords.activeScene")(function* (
+export const activeScene = Effect.fn("NightshiftRecords.activeScene")(function* (
   store: Store,
   root: string,
   project: NightshiftProjectConfig,
@@ -218,101 +209,11 @@ const activeScene = Effect.fn("NightshiftRecords.activeScene")(function* (
   return { scene: scene.value, revision: sceneRevision(scene.value) };
 });
 
-const staleRevision = (current: string, given: string) =>
+export const staleRevision = (current: string, given: string) =>
   fail(
     "stale-scene",
     `The scene is at revision ${current.slice(0, 8)} now, not ${given.slice(0, 8)}. Read nightshift_status and measure again at the current revision.`,
   );
-
-export const storeObservation = Effect.fn("NightshiftRecords.storeObservation")(function* (
-  store: Store,
-  root: string,
-  project: NightshiftProjectConfig,
-  observation: NightshiftObservation,
-  ids: { readonly runId: string; readonly now: string },
-) {
-  const { scene, revision } = yield* activeScene(store, root, project);
-  if (observation.sceneRevision !== revision) {
-    return yield* staleRevision(revision, observation.sceneRevision);
-  }
-  const rules = (yield* readRules(store, root)).value ?? [];
-  const ruleId = canonicalRuleId(observation.ruleId);
-  const rule = rules.find((candidate) => candidate.id === ruleId);
-  if (!rule) {
-    return yield* fail(
-      "invalid-import",
-      `There is no rule "${ruleId}". Use one of: ${rules.map((r) => r.id).join(", ") || "none"}.`,
-    );
-  }
-  if (!rule.enabled) {
-    return yield* fail(
-      "invalid-import",
-      `The rule "${ruleId}" is turned off; it takes no results.`,
-    );
-  }
-  // An agent reports what it measured or simulated; a person's own recording is not its to claim.
-  if (observation.method === "manual" || observation.estimateKind === "human-recording") {
-    return yield* fail(
-      "invalid-import",
-      `Agents submit method "measured" or "simulated"; "manual" and "human-recording" are for a person's own recording.`,
-    );
-  }
-  if (
-    observation.subjectId !== undefined &&
-    !scene.objects.some((object) => object.id === observation.subjectId)
-  ) {
-    return yield* fail(
-      "invalid-import",
-      `subjectId "${observation.subjectId}" is not an object in the current scene.`,
-    );
-  }
-  const target =
-    rule.kind === "earliest-pickup" && rule.params.minimumSeconds !== undefined
-      ? ({ op: ">=", value: rule.params.minimumSeconds } as const)
-      : undefined;
-  const judged = observation.state === "pass" || observation.state === "fail";
-  if (target && judged && (observation.value === undefined || observation.units !== "s")) {
-    return yield* fail(
-      "invalid-import",
-      `A ${observation.state} for "${ruleId}" needs the measured value in seconds: send value and units "s".`,
-    );
-  }
-  if (!target && observation.state === "pass" && observation.summary.trim() === "") {
-    return yield* fail(
-      "invalid-import",
-      `A pass for "${ruleId}" needs a summary of what was observed.`,
-    );
-  }
-  if (judged && contradicts(observation, target)) {
-    return yield* fail(
-      "invalid-import",
-      `state "${observation.state}" contradicts value ${observation.value} against the target ${target!.op} ${target!.value}. Send the state the value supports.`,
-    );
-  }
-  const run: NightshiftCheckRun = {
-    id: ids.runId,
-    ruleId,
-    sceneId: scene.id,
-    sceneRevision: revision,
-    ...(observation.subjectId === undefined ? {} : { subjectId: observation.subjectId }),
-    state: observation.state,
-    method: observation.method,
-    ...(observation.estimateKind === undefined ? {} : { estimateKind: observation.estimateKind }),
-    ...(observation.value === undefined ? {} : { value: observation.value }),
-    ...(observation.units === undefined ? {} : { units: observation.units }),
-    ...(target === undefined ? {} : { target }),
-    environment: observation.environment,
-    source: "studio-agent",
-    sample: scene.sample,
-    startedAt: ids.now,
-    finishedAt: ids.now,
-    summary: observation.summary,
-    missing: observation.missing ?? [],
-    recordedBy: "agent",
-  };
-  yield* store.writeJson(root, `runs/${run.id}.json`, run);
-  return run;
-});
 
 export const storeProposal = Effect.fn("NightshiftRecords.storeProposal")(function* (
   store: Store,

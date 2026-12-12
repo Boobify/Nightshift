@@ -241,6 +241,24 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
           }),
         ).toMatchObject({ message: expect.stringContaining('bound to "Heist"') });
         expect(yield* fs.exists(file("scenes/studio-agent-capture.json"))).toBe(false);
+        // An unsaved place has neither id nor file: only the bound session can send it.
+        const { file: _file, ...unsavedNoFile } = unsaved;
+        yield* fs.writeFileString(
+          file("project.json"),
+          JSON.stringify({ ...config, studioBinding: unsavedNoFile }),
+        );
+        expect(
+          yield* call("nightshift_submit", {
+            kind: "scene",
+            scene: { ...scene, place: { placeName: "Heist", studioId: "s-2" } },
+          }),
+        ).toMatchObject({ message: expect.stringContaining('bound to "Heist" (session s-1)') });
+        expect(
+          yield* call("nightshift_submit", {
+            kind: "scene",
+            scene: { ...scene, place: { placeName: "Heist", studioId: "s-1" } },
+          }),
+        ).toMatchObject({ message: expect.stringMatching(/^Stored scene/) });
 
         yield* fs.writeFileString(
           file("project.json"),
@@ -301,6 +319,10 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
           [noValue, "needs the measured value in seconds"],
           [{ ...pickup, units: "ms" }, "needs the measured value in seconds"],
           [{ ...observation, summary: "  " }, 'A pass for "vent-continuity" needs a summary'],
+          [
+            { ...pickup, state: "pass", value: 30, estimateKind: "straight-line-lower-bound" },
+            "A straight-line lower bound cannot prove a pass",
+          ],
         ];
         for (const [refused, reason] of refusals) {
           expect(
@@ -375,6 +397,28 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
           status: "proposed",
           change: { proposedBy: "agent" },
         });
+      }),
+    );
+
+    it.effect("records an agent's invalidation, after which dependent checks read stale", () =>
+      Effect.gen(function* () {
+        const { call } = yield* loadedProject("mcp-invalidate");
+        expect(
+          yield* call("nightshift_submit", { kind: "invalidate", dependency: "scripts" }),
+        ).toMatchObject({ message: expect.stringContaining("kind invalidate needs") });
+        yield* TestClock.adjust("1 minute");
+        expect(
+          yield* call("nightshift_submit", {
+            kind: "invalidate",
+            dependency: "scripts",
+            reason: "Rewrote the grille script",
+          }),
+        ).toMatchObject({ message: expect.stringContaining("Recorded that scripts changed") });
+        const status = (yield* call("nightshift_status", {})) as {
+          checks: Array<{ ruleId: string; state: string }>;
+        };
+        expect(status.checks.find((c) => c.ruleId === "vent-continuity")?.state).toBe("stale");
+        expect(status.checks.find((c) => c.ruleId === "earliest-pickup")?.state).toBe("fail");
       }),
     );
 

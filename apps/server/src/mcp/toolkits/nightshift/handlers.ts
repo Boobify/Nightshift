@@ -1,5 +1,4 @@
 import {
-  type NightshiftCheckRun,
   type NightshiftError,
   type NightshiftProjectState,
   type NightshiftSubmission,
@@ -21,28 +20,29 @@ type EnabledState = Extract<NightshiftProjectState, { enabled: true }>;
 
 const text = (value: string) => inlineData(value, 160);
 
-/** The newest run per rule and subject on the active scene, as the Checks list shows them. */
-const latestChecks = (state: EnabledState) => {
-  const newest = new Map<string, NightshiftCheckRun>();
-  for (const run of state.runs) {
-    if (run.sceneId !== state.scene?.id) continue;
-    const key = `${run.ruleId}\u0000${run.subjectId ?? ""}`;
-    const seen = newest.get(key);
-    if (!seen || run.finishedAt > seen.finishedAt) newest.set(key, run);
-  }
-  return [...newest.values()].map((run) => ({
+/** The newest run per rule, subject, variant and environment on the active scene. */
+const latestChecks = (state: EnabledState) =>
+  state.latestByCheck.map((run) => ({
     ruleId: run.ruleId,
     ...(run.subjectId === undefined ? {} : { subjectId: run.subjectId }),
-    state: state.sceneRevision === null ? run.state : effectiveState(run, state.sceneRevision),
+    ...(run.variant === undefined ? {} : { variant: text(run.variant) }),
+    state:
+      state.sceneRevision === null ? run.state : effectiveState(run, state.sceneRevision, state),
     ...(run.value === undefined ? {} : { value: Number(run.value.toFixed(2)) }),
     ...(run.units === undefined ? {} : { units: text(run.units) }),
-    ...(run.target === undefined ? {} : { target: `${run.target.op} ${run.target.value}` }),
+    ...(run.target === undefined
+      ? {}
+      : {
+          target:
+            run.target.op === "between"
+              ? `${run.target.value}..${run.target.max}`
+              : `${run.target.op} ${run.target.value}`,
+        }),
     method: run.method,
     ...(run.estimateKind === undefined ? {} : { estimateKind: run.estimateKind }),
     ...(isAgentReported(run) ? { reportedBy: "agent" } : {}),
     ...(run.missing.length === 0 ? {} : { missing: run.missing.slice(0, 2).map(text) }),
   }));
-};
 
 /**
  * A compact view of the state for an agent, under `STATUS_MAX_CHARS`: lists are cut from the end
@@ -162,6 +162,8 @@ type SubmitInput = {
   readonly observation?: Extract<NightshiftSubmission, { kind: "observation" }>["observation"];
   readonly change?: Extract<NightshiftSubmission, { kind: "proposal" }>["change"];
   readonly action?: "acquire" | "release";
+  readonly dependency?: Extract<NightshiftSubmission, { kind: "invalidate" }>["dependency"];
+  readonly reason?: string;
 };
 
 const submission = (input: SubmitInput): NightshiftSubmission | string => {
@@ -180,6 +182,10 @@ const submission = (input: SubmitInput): NightshiftSubmission | string => {
       return input.action
         ? { kind: "lease", action: input.action }
         : "kind lease needs `action`: acquire or release.";
+    case "invalidate":
+      return input.dependency && input.reason?.trim()
+        ? { kind: "invalidate", dependency: input.dependency, reason: input.reason }
+        : "kind invalidate needs `dependency` (geometry, scripts or tunables) and a `reason`.";
   }
 };
 
