@@ -23,7 +23,12 @@ import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../config.ts";
 import { fail, orStorage } from "./NightshiftStore.ts";
-import { CONSOLE_TOOL, STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabilities.ts";
+import {
+  CONSOLE_TOOL,
+  GREP_TOOL,
+  STUDIO_READ_TOOLS,
+  capabilityRows,
+} from "./studioCapabilities.ts";
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 import type { NightshiftRoleMapping } from "./studioScene.ts";
@@ -109,6 +114,14 @@ export class NightshiftStudio extends Context.Service<
       options: { readonly verify: boolean },
     ) => Effect.Effect<
       { readonly text: string; readonly side: "server" | "client" },
+      NightshiftError
+    >;
+    /** The bound place's script lines matching each plain name, as Studio's raw reply text. */
+    readonly grepScripts: (
+      binding: NightshiftStudioBinding,
+      patterns: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly pattern: string; readonly text: string }>,
       NightshiftError
     >;
   }
@@ -367,6 +380,22 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       }),
     );
 
+  const grepScripts: NightshiftStudio["Service"]["grepScripts"] = (binding, patterns) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const current = yield* requireLive;
+        if (!current.connection.tools.includes(GREP_TOOL)) {
+          return yield* fail("tool-not-allowed", "This Studio MCP server cannot search scripts.");
+        }
+        const session = yield* requireBound(binding, yield* listStudios);
+        return yield* Effect.forEach(patterns, (pattern) =>
+          callText(GREP_TOOL, { query: pattern, studio_id: session.id }).pipe(
+            Effect.map((text) => ({ pattern, text })),
+          ),
+        );
+      }),
+    );
+
   return NightshiftStudio.of({
     describe,
     subscribeChanges: PubSub.subscribe(changes),
@@ -390,6 +419,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     session,
     capture,
     consoleOutput,
+    grepScripts,
   });
 });
 

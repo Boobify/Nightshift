@@ -1,6 +1,8 @@
 import type { NightshiftCapabilityRow, NightshiftStudioCapability } from "@t3tools/contracts";
 
 export const CONSOLE_TOOL = "get_console_output";
+/** Input `{ query, studio_id }`; answers matching script lines, at most 50. */
+export const GREP_TOOL = "script_grep";
 
 /** The only Studio tools Nightshift itself ever calls. */
 export const STUDIO_READ_TOOLS = [
@@ -10,6 +12,8 @@ export const STUDIO_READ_TOOLS = [
   "search_game_tree",
   "inspect_instance",
   "script_search",
+  // Searched for launch readiness API names when the project has no Luau files on disk.
+  GREP_TOOL,
   // Only read for the bound session while a playtest records.
   CONSOLE_TOOL,
 ];
@@ -45,10 +49,10 @@ const TABLE: ReadonlyArray<{
   },
   {
     capability: "script inspection",
-    native: ["script_search"],
-    agent: ["script_read", "script_grep"],
+    native: ["script_search", GREP_TOOL],
+    agent: ["script_read"],
     otherwise: "manual",
-    note: "Finds scripts by name; reading their source is left to an agent.",
+    note: "Finds scripts by name and searches their source for launch readiness API names; reading whole scripts is left to an agent.",
   },
   {
     capability: "screenshots",

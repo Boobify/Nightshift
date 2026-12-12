@@ -1,6 +1,6 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
 // Keys: tools, studios, states[studioId] (plain text), console[studioId] (plain text), trees[studioId],
-// instances[studioId][path], log,
+// instances[studioId][path], grep[query] (plain text, `path:line: text` per match), log,
 // exitOn { tool, after }, swapStudiosAfter { tool, studios }, and hangOn, oversizeOn, errorOn (tool names).
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
@@ -25,6 +25,8 @@ function toolResult(current, name, args) {
       return text(current.states?.[studio] ?? "");
     case "get_console_output":
       return text(current.console?.[studio] ?? "");
+    case "script_grep":
+      return text(current.grep?.[args?.query] ?? "");
     case "search_game_tree":
       return json(current.trees?.[studio] ?? []);
     case "inspect_instance": {

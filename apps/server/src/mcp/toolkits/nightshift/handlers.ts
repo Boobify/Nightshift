@@ -45,6 +45,20 @@ const latestChecks = (state: EnabledState) =>
     ...(run.missing.length === 0 ? {} : { missing: run.missing.slice(0, 2).map(text) }),
   }));
 
+/** Each enabled launch readiness rule as `<ruleId>: <state>`, so "launch-ready" is a concrete list. */
+const launchItems = (state: EnabledState) =>
+  state.rules
+    .filter((rule) => rule.enabled && rule.kind === "launch-readiness")
+    .map((rule) => {
+      const run = state.latestByCheck.find((candidate) => candidate.ruleId === rule.id);
+      const now = !run
+        ? "unknown"
+        : state.sceneRevision === null
+          ? run.state
+          : effectiveState(run, state.sceneRevision, state);
+      return `${rule.id}: ${now}`;
+    });
+
 /**
  * A compact view of the state for an agent, under `STATUS_MAX_CHARS`: lists are cut from the end
  * until it fits, and `omitted` says how many items each list lost.
@@ -60,6 +74,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       action: r.action.kind,
     })),
     checks: latestChecks(state),
+    launch: launchItems(state),
     gaps: (state.scene?.gaps ?? []).map(text),
     // So an agent can find the session whose log to submit.
     playtests: state.playtests.slice(0, 5).map((p) => ({
@@ -82,6 +97,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
   const totals: Record<keyof typeof lists, number> = {
     recommendations: state.recommendations.length,
     checks: lists.checks.length,
+    launch: lists.launch.length,
     gaps: lists.gaps.length,
     playtests: lists.playtests.length,
     problems: lists.problems.length,
@@ -128,6 +144,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
         : null,
       recommendations: lists.recommendations,
       checks: lists.checks,
+      ...(lists.launch.length === 0 ? {} : { launch: lists.launch }),
       playtests: lists.playtests,
       memory: memory.entries,
       problems: lists.problems,
