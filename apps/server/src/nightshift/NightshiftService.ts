@@ -1,5 +1,4 @@
 import {
-  canonicalJsonDigest,
   NIGHTSHIFT_SCHEMA_VERSION,
   NightshiftChangeRecord,
   NightshiftCheckRun,
@@ -12,7 +11,6 @@ import {
   type NightshiftPlaytestLogBatch,
   type NightshiftPlaytestLogInput,
   type NightshiftScenario,
-  type NightshiftStudioBinding,
   type NightshiftProjectState,
   type NightshiftSubmission,
   type ProjectId,
@@ -30,7 +28,6 @@ import * as Context from "effect/Context";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
-import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -73,17 +70,14 @@ import {
   readScenario,
   runPlaytestCommand,
 } from "./nightshiftPlaytests.ts";
-import { lineEvent, logLines, newConsoleLines, readEvents } from "./playtestLog.ts";
+import { lineEvent, logLines } from "./playtestLog.ts";
+import * as PlaytestLive from "./playtestLive.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
 const MAX_RUNS = 100;
 const MAX_CHANGES = 50;
 const MAX_PROBLEMS = 100;
-const LOG_BATCH = 200;
-const CONSOLE_POLL = "2 seconds";
-// The newest lines of one console read; older ones were stored by an earlier read.
-const MAX_CONSOLE_LINES = 2000;
 const FIXTURE_RESTORE_BOUNDARY =
   "Restores use the inverse change stored in .nightshift/changes/. Git does not track this folder's media, and a Roblox place file is not restored by Git.";
 
@@ -107,7 +101,6 @@ export class NightshiftService extends Context.Service<
     readonly status: (
       projectId: ProjectId,
     ) => Effect.Effect<NightshiftProjectState, NightshiftError>;
-    /** Stores what an agent hands back. Each kind stores its own record and nothing else. */
     /** One playtest's record, then its log from `fromIndex` in batches, until the session ends. */
     readonly playtestLog: (
       input: NightshiftPlaytestLogInput,
@@ -115,6 +108,7 @@ export class NightshiftService extends Context.Service<
     readonly getScenario: (
       input: NightshiftGetScenarioInput,
     ) => Effect.Effect<NightshiftScenario, NightshiftError>;
+    /** Stores what an agent hands back. Each kind stores its own record and nothing else. */
     readonly submit: (
       projectId: ProjectId,
       submission: NightshiftSubmission,
@@ -135,26 +129,17 @@ const make = Effect.gen(function* () {
   const studio = yield* NightshiftStudio.NightshiftStudio;
   const projects = yield* ProjectService.ProjectService;
   const lock = yield* KeyedLock.make<ProjectId>();
-  const layerScope = yield* Effect.scope;
   // Only touched while holding the project's lock.
   const signals = new Map<ProjectId, PubSub.PubSub<void>>();
-  // Log appends from Studio wake only log readers, so a busy console never re-sends snapshots.
-  const logSignals = new Map<ProjectId, PubSub.PubSub<void>>();
-  // Sessions started by this process; a `running` one missing here was cut off by a restart.
-  const livePlaytests = new Set<string>();
-  const consolePulls = new Map<string, Fiber.Fiber<void>>();
 
-  const signalIn = (map: Map<ProjectId, PubSub.PubSub<void>>) =>
-    Effect.fnUntraced(function* (projectId: ProjectId) {
-      const existing = map.get(projectId);
-      if (existing) return existing;
-      // Readers re-read from disk, so a slow subscriber needs only the newest signal.
-      const created = yield* PubSub.sliding<void>(1);
-      map.set(projectId, created);
-      return created;
-    });
-  const signalFor = signalIn(signals);
-  const logSignalFor = signalIn(logSignals);
+  const signalFor = Effect.fnUntraced(function* (projectId: ProjectId) {
+    const existing = signals.get(projectId);
+    if (existing) return existing;
+    // Readers re-read from disk, so a slow subscriber needs only the newest signal.
+    const created = yield* PubSub.sliding<void>(1);
+    signals.set(projectId, created);
+    return created;
+  });
 
   const rootOf = Effect.fn("NightshiftService.rootOf")(function* (projectId: ProjectId) {
     const project = yield* projects
@@ -188,7 +173,7 @@ const make = Effect.gen(function* () {
           readAll(root, "changes", NightshiftChangeRecord, (record) => record.change.id),
           readLease(store, root),
           readProjectExtras(store, root),
-          readPlaytestSummaries(store, root, livePlaytests, now),
+          readPlaytestSummaries(store, root, sessions.live, now),
         ],
         { concurrency: "unbounded" },
       );
@@ -362,86 +347,16 @@ const make = Effect.gen(function* () {
     return config.value;
   });
 
-  const stopConsolePull = (playtestId: string) =>
-    Effect.suspend(() => {
-      const fiber = consolePulls.get(playtestId);
-      consolePulls.delete(playtestId);
-      return fiber ? Fiber.interrupt(fiber) : Effect.void;
-    });
-
-  // Appends under the project's lock and wakes only the session's log readers.
-  const appendFromStudio = (
-    projectId: ProjectId,
-    root: string,
-    playtestId: string,
-    events: Parameters<typeof appendPlaytestEvents>[3],
-  ) =>
-    lock.withLock(
-      projectId,
-      Effect.gen(function* () {
-        const now = DateTime.formatIso(yield* DateTime.now);
-        const playtest = yield* readPlaytest(store, root, playtestId, livePlaytests, now);
-        if (playtest.status !== "running") return;
-        yield* appendPlaytestEvents(store, root, playtest, events, now);
-        yield* PubSub.publish(yield* logSignalFor(projectId), undefined);
-      }),
-    );
-
-  /**
-   * Reads the bound session's console every 2 s while the session records, storing only lines
-   * the previous read did not have. Any failure (disconnect, rebinding, a refused read) stops it
-   * and says so in the log.
-   */
-  const pullConsole = Effect.fn("NightshiftService.pullConsole")(
-    function* (
-      projectId: ProjectId,
-      root: string,
-      playtestId: string,
-      binding: NightshiftStudioBinding,
-    ) {
-      let previous: ReadonlyArray<string> = [];
-      let verify = true;
-      while (true) {
-        const read = yield* studio.consoleOutput(binding, { verify });
-        verify = false;
-        const lines = logLines(read.text).slice(-MAX_CONSOLE_LINES);
-        const fresh = newConsoleLines(previous, lines);
-        previous = lines;
-        if (fresh.length > 0) {
-          yield* appendFromStudio(
-            projectId,
-            root,
-            playtestId,
-            fresh.map((line) => lineEvent(line, read.side, true)),
-          );
-        }
-        yield* Effect.sleep(CONSOLE_POLL);
-      }
-    },
-    (effect, projectId, root, playtestId) =>
-      effect.pipe(
-        Effect.catch((error) =>
-          appendFromStudio(projectId, root, playtestId, [
-            {
-              side: "manual",
-              level: "warning",
-              text: `Console capture stopped: ${error.detail}`.slice(0, 4000),
-            },
-          ]).pipe(Effect.ignore({ log: true })),
-        ),
-        Effect.ensuring(Effect.sync(() => consolePulls.delete(playtestId))),
-      ),
-  );
-  const startConsolePull = (
-    projectId: ProjectId,
-    root: string,
-    playtestId: string,
-    binding: NightshiftStudioBinding,
-  ) =>
-    pullConsole(projectId, root, playtestId, binding).pipe(
-      Effect.forkIn(layerScope),
-      Effect.tap((fiber) => Effect.sync(() => consolePulls.set(playtestId, fiber))),
-    );
+  const live = yield* PlaytestLive.make({
+    store,
+    studio,
+    lock,
+    signalFor,
+    rootOf,
+    enabledProject,
+    scope: yield* Effect.scope,
+  });
+  const { sessions } = live;
 
   const run = Effect.fn("NightshiftService.run")(function* (
     root: string,
@@ -636,21 +551,21 @@ const make = Effect.gen(function* () {
         const started = yield* runPlaytestCommand(store, root, project, command, {
           now,
           newId: newId(),
-          live: livePlaytests,
+          sessions,
           native,
         });
         if (native && started && binding) {
-          yield* startConsolePull(command.projectId, root, started.id, binding);
+          yield* live.startConsolePull(command.projectId, root, started.id, binding);
         }
         return;
       }
       case "finishPlaytest":
       case "cancelPlaytest":
-        yield* stopConsolePull(command.playtestId);
+        yield* live.stopConsolePull(command.playtestId);
         yield* runPlaytestCommand(store, root, project, command, {
           now,
           newId: newId(),
-          live: livePlaytests,
+          sessions,
           native: false,
         });
         return;
@@ -663,7 +578,7 @@ const make = Effect.gen(function* () {
         yield* runPlaytestCommand(store, root, project, command, {
           now,
           newId: newId(),
-          live: livePlaytests,
+          sessions,
           native: false,
         });
         return;
@@ -793,16 +708,17 @@ const make = Effect.gen(function* () {
                 store,
                 root,
                 submission.playtestId,
-                livePlaytests,
+                sessions,
                 now,
               );
               const { stored, dropped } = yield* appendPlaytestEvents(
                 store,
                 root,
+                sessions,
                 playtest,
                 logLines(submission.log).map((line) => lineEvent(line, "manual", false)),
                 now,
-                playtest.source === "manual" ? "studio-agent" : playtest.source,
+                { source: playtest.source === "manual" ? "studio-agent" : playtest.source },
               );
               return dropped > 0
                 ? `Stored ${stored} lines; ${dropped} more were dropped: a playtest log holds at most 20000 events.`
@@ -845,61 +761,6 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  const playtestLog: NightshiftService["Service"]["playtestLog"] = (input) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const { projectId, playtestId } = input;
-        const root = yield* rootOf(projectId);
-        yield* requireFileId(playtestId);
-        const commands = yield* PubSub.subscribe(
-          yield* lock.withLock(projectId, signalFor(projectId)),
-        );
-        const appends = yield* PubSub.subscribe(
-          yield* lock.withLock(projectId, logSignalFor(projectId)),
-        );
-        let index = input.fromIndex;
-        let sentRecord: string | null = null;
-        const pull = lock.withLock(
-          projectId,
-          Effect.gen(function* () {
-            yield* enabledProject(root);
-            const now = DateTime.formatIso(yield* DateTime.now);
-            const playtest = yield* readPlaytest(store, root, playtestId, livePlaytests, now);
-            const events = yield* readEvents(store, root, playtestId, index, playtest.startedAt);
-            const record = canonicalJsonDigest(playtest);
-            const batches: NightshiftPlaytestLogBatch[] = [];
-            for (let i = 0; i === 0 || i < events.length; i += LOG_BATCH) {
-              const chunk = events.slice(i, i + LOG_BATCH);
-              const withRecord = i === 0 && record !== sentRecord;
-              if (chunk.length === 0 && !withRecord) break;
-              batches.push({
-                ...(withRecord ? { playtest } : {}),
-                fromIndex: index + i,
-                events: chunk,
-                running: true,
-              });
-            }
-            sentRecord = record;
-            index += events.length;
-            // The session ended and its tail is read: the last batch says so, and the stream ends.
-            if (playtest.status !== "running") {
-              const last = batches.pop() ?? { fromIndex: index, events: [], running: true };
-              batches.push({ ...last, running: false });
-            }
-            return batches;
-          }),
-        );
-        return Stream.concat(
-          Stream.make(undefined),
-          Stream.merge(Stream.fromSubscription(commands), Stream.fromSubscription(appends)),
-        ).pipe(
-          Stream.mapEffect(() => pull),
-          Stream.flatMap((batches) => Stream.fromIterable(batches)),
-          Stream.takeUntil((batch) => !batch.running),
-        );
-      }),
-    );
-
   const getScenario: NightshiftService["Service"]["getScenario"] = (input) =>
     lock.withLock(
       input.projectId,
@@ -910,7 +771,14 @@ const make = Effect.gen(function* () {
       }),
     );
 
-  return NightshiftService.of({ subscribe, execute, status, submit, playtestLog, getScenario });
+  return NightshiftService.of({
+    subscribe,
+    execute,
+    status,
+    submit,
+    playtestLog: live.playtestLog,
+    getScenario,
+  });
 });
 
 export const layer = Layer.effect(NightshiftService, make);

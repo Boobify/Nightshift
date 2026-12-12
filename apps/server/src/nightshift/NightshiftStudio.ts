@@ -1,4 +1,5 @@
 import {
+  canonicalJsonDigest,
   NightshiftError,
   type NightshiftScene,
   type NightshiftStudioBinding,
@@ -226,8 +227,11 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
 
   const listStudios = Effect.gen(function* () {
     const reply = yield* callJson("list_roblox_studios", {}, StudiosReply);
-    studios = reply.studios.slice(0, STUDIO_LIMITS.maxStudios).map(toSession);
-    yield* changed;
+    const next = reply.studios.slice(0, STUDIO_LIMITS.maxStudios).map(toSession);
+    // A re-check that finds the same sessions re-sends no project's snapshot.
+    const same = canonicalJsonDigest(next) === canonicalJsonDigest(studios);
+    studios = next;
+    if (!same) yield* changed;
     return studios;
   });
 

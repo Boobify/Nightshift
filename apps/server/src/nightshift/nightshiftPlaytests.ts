@@ -15,7 +15,7 @@ import type * as NightshiftStore from "./NightshiftStore.ts";
 import { fail, FILE_ID, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
 import { recordObservation } from "./nightshiftChecks.ts";
 import { activeScene } from "./nightshiftRecords.ts";
-import { appendEvents, MAX_PLAYTEST_EVENTS } from "./playtestLog.ts";
+import { MAX_PLAYTEST_EVENTS, type LogIndex } from "./playtestLog.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 type PlaytestCommand = Extract<
@@ -33,6 +33,11 @@ type PlaytestCommand = Extract<
       | "cancelPlaytest";
   }
 >;
+/** What this process knows of its sessions: those it started, and where their log lines are. */
+export interface Sessions {
+  readonly live: Set<string>;
+  readonly log: LogIndex;
+}
 type PlaytestEventInput = Omit<NightshiftPlaytestEvent, "t" | "at">;
 
 const MAX_LISTED = 50;
@@ -103,11 +108,12 @@ const settle = Effect.fn("NightshiftPlaytests.settle")(function* (
   return settled;
 });
 
+/** One session, its event count taken from its log file, which is written first. */
 export const readPlaytest = Effect.fn("NightshiftPlaytests.readPlaytest")(function* (
   store: Store,
   root: string,
   playtestId: string,
-  live: ReadonlySet<string>,
+  sessions: Sessions,
   now: string,
 ) {
   yield* requireFileId(playtestId);
@@ -119,7 +125,9 @@ export const readPlaytest = Effect.fn("NightshiftPlaytests.readPlaytest")(functi
   );
   if (read.problem) return yield* fail("storage", `Playtest '${playtestId}' could not be read.`);
   if (!read.value) return yield* fail("invalid-input", `There is no playtest '${playtestId}'.`);
-  return yield* settle(store, root, read.value, live, now);
+  const playtest = yield* settle(store, root, read.value, sessions.live, now);
+  const log = yield* sessions.log.sync(store, root, playtestId);
+  return { ...playtest, eventCount: log.ends.length };
 });
 
 export const readScenario = Effect.fn("NightshiftPlaytests.readScenario")(function* (
@@ -181,18 +189,25 @@ export const readPlaytestSummaries = Effect.fn("NightshiftPlaytests.readSummarie
 export const appendPlaytestEvents = Effect.fn("NightshiftPlaytests.appendEvents")(function* (
   store: Store,
   root: string,
+  sessions: Sessions,
   playtest: NightshiftPlaytest,
   events: ReadonlyArray<PlaytestEventInput>,
   now: string,
-  source?: NightshiftPlaytest["source"],
+  options: {
+    readonly source?: NightshiftPlaytest["source"];
+    /** The one notice that console capture stopped at the cap, kept past it. */
+    readonly pastCap?: boolean;
+  } = {},
 ) {
+  const { source } = options;
   const t = Math.max(0, Date.parse(now) - Date.parse(playtest.startedAt));
-  const room = Math.max(0, MAX_PLAYTEST_EVENTS - playtest.eventCount);
+  const log = yield* sessions.log.sync(store, root, playtest.id);
+  const room = options.pastCap ? events.length : Math.max(0, MAX_PLAYTEST_EVENTS - log.ends.length);
   const kept = events.slice(0, room).map((event) => ({ ...event, t, at: now }));
-  yield* appendEvents(store, root, playtest.id, kept);
+  yield* sessions.log.append(store, log, kept);
   const updated: NightshiftPlaytest = {
     ...playtest,
-    eventCount: playtest.eventCount + kept.length,
+    eventCount: log.ends.length + kept.length,
     ...(kept.length < events.length ? { logTruncated: true as const } : {}),
     ...(source === undefined ? {} : { source }),
   };
@@ -276,12 +291,13 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
   context: {
     readonly now: string;
     readonly newId: Effect.Effect<string>;
-    readonly live: Set<string>;
+    readonly sessions: Sessions;
     /** Whether Studio's console will be read natively for a session started now. */
     readonly native: boolean;
   },
 ) {
-  const { now, live } = context;
+  const { now, sessions } = context;
+  const { live } = sessions;
   switch (command.type) {
     case "saveScenario": {
       const { scenario } = command;
@@ -342,7 +358,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
       return playtest;
     }
     case "recordPlaytestEvent": {
-      const playtest = yield* readPlaytest(store, root, command.playtestId, live, now);
+      const playtest = yield* readPlaytest(store, root, command.playtestId, sessions, now);
       const lines = command.text
         .split(/\r?\n/)
         .map((line) => line.trimEnd().slice(0, 4000))
@@ -350,6 +366,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
       yield* appendPlaytestEvents(
         store,
         root,
+        sessions,
         playtest,
         lines.map((text) => ({ side: "manual" as const, level: command.level ?? "info", text })),
         now,
@@ -358,7 +375,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
     }
     case "setStepOutcome":
     case "setAssertionOutcome": {
-      const playtest = yield* readPlaytest(store, root, command.playtestId, live, now);
+      const playtest = yield* readPlaytest(store, root, command.playtestId, sessions, now);
       yield* requireRunning(playtest);
       const note = command.note?.trim() ? { note: command.note.trim() } : {};
       let updated: NightshiftPlaytest;
@@ -392,7 +409,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
       return null;
     }
     case "attachPlaytestEvidence": {
-      const playtest = yield* readPlaytest(store, root, command.playtestId, live, now);
+      const playtest = yield* readPlaytest(store, root, command.playtestId, sessions, now);
       if (playtest.evidence.length >= MAX_EVIDENCE) {
         return yield* fail("invalid-input", "A playtest holds at most 100 evidence items.");
       }
@@ -404,7 +421,7 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
     }
     case "finishPlaytest":
     case "cancelPlaytest": {
-      const playtest = yield* readPlaytest(store, root, command.playtestId, live, now);
+      const playtest = yield* readPlaytest(store, root, command.playtestId, sessions, now);
       yield* requireRunning(playtest);
       const finishing = command.type === "finishPlaytest";
       // A cancelled run is clearly not a pass: only its failures are written as results.

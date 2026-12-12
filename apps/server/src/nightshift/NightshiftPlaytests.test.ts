@@ -34,8 +34,11 @@ const SCENARIO: NightshiftScenario = {
 
 const minuteLater = TestClock.adjust("1 minute");
 
-const prepared = Effect.fn("NightshiftPlaytestsTest.prepared")(function* (name: string) {
-  const project = yield* setup(name);
+const prepared = Effect.fn("NightshiftPlaytestsTest.prepared")(function* (
+  name: string,
+  fileSystem?: FileSystem.FileSystem,
+) {
+  const project = yield* setup(name, fileSystem ? { fileSystem } : {});
   const { projectId } = project;
   yield* project.execute({ type: "enable", projectId, name: "Heist" });
   yield* project.execute({ type: "loadSample", projectId });
@@ -315,96 +318,249 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
     );
   });
 
+  describe("the log file", () => {
+    it.effect("counts complete lines only, and keeps a partial last line apart", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { projectId, execute, start, file, readText, service } = yield* prepared("partial");
+        const playtestId = yield* start;
+        yield* execute({ type: "recordPlaytestEvent", projectId, playtestId, text: "one\ntwo" });
+        // A crash between the append and the record write leaves half a line.
+        yield* fs.writeFileString(file(`playtests/${playtestId}.log.jsonl`), '{"t":12', {
+          flag: "a",
+        });
+        const [first] = yield* service
+          .playtestLog({ projectId, playtestId, fromIndex: 0 })
+          .pipe(Stream.take(1), Stream.runCollect);
+        expect(first!.playtest?.eventCount).toBe(2);
+        expect(first!.events.map((e) => e.text)).toEqual(["one", "two"]);
+
+        yield* execute({ type: "recordPlaytestEvent", projectId, playtestId, text: "three" });
+        const lines = (yield* readText(`playtests/${playtestId}.log.jsonl`)).split("\n");
+        expect(lines[2]).toBe('{"t":12');
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        const all = yield* service.playtestLog({ projectId, playtestId, fromIndex: 0 }).pipe(
+          Stream.flatMap((batch) => Stream.fromIterable(batch.events)),
+          Stream.runCollect,
+        );
+        expect(all.map((e) => e.text)).toEqual([
+          "one",
+          "two",
+          "This log line could not be read.",
+          "three",
+        ]);
+      }),
+    );
+
+    it.effect("serves a large log one 200-event byte range at a time", () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const isLog = (path: string) => path.endsWith(".log.jsonl");
+        let wholeReads = 0;
+        const ranges: number[] = [];
+        const spy = FileSystem.FileSystem.of({
+          ...fs,
+          readFile: (path) => {
+            if (isLog(path)) wholeReads++;
+            return fs.readFile(path);
+          },
+          readFileString: (path, encoding) => {
+            if (isLog(path)) wholeReads++;
+            return fs.readFileString(path, encoding);
+          },
+          stream: (path, options) => {
+            const bytes = options?.bytesToRead;
+            // Every range Nightshift reads is given in bytes; anything else counts as unbounded.
+            if (isLog(path)) ranges.push(typeof bytes === "number" ? bytes : Infinity);
+            return fs.stream(path, options);
+          },
+        });
+        const { projectId, execute, start, readText, service } = yield* prepared("large", spy);
+        const playtestId = yield* start;
+        const lines = Array.from({ length: 20_000 }, (_, i) => `line ${i} ${"x".repeat(100)}`);
+        yield* execute({
+          type: "recordPlaytestEvent",
+          projectId,
+          playtestId,
+          text: lines.join("\n"),
+        });
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        const stored = yield* readText(`playtests/${playtestId}.log.jsonl`);
+        const firstBatchBytes = new TextEncoder().encode(
+          stored.split("\n").slice(0, 200).join("\n") + "\n",
+        ).length;
+
+        ranges.length = 0;
+        const [first] = yield* service
+          .playtestLog({ projectId, playtestId, fromIndex: 0 })
+          .pipe(Stream.take(1), Stream.runCollect);
+        expect(first!.events).toHaveLength(200);
+        // The index was already built, so only the first batch's bytes were read.
+        expect(ranges).toEqual([firstBatchBytes]);
+
+        ranges.length = 0;
+        const batches = yield* service
+          .playtestLog({ projectId, playtestId, fromIndex: 0 })
+          .pipe(Stream.runCollect);
+        expect(batches).toHaveLength(100);
+        expect(Math.max(...ranges)).toBeLessThan(firstBatchBytes * 1.1);
+        expect(wholeReads).toBe(0);
+      }),
+    );
+  });
+
   describe("console capture", () => {
-    it.effect(
-      "pulls the bound session's console every 2 s, once per line, until disconnected",
-      () =>
-        Effect.gen(function* () {
-          const fs = yield* FileSystem.FileSystem;
-          const path = yield* Path.Path;
-          const { projectId, execute, start, record, service } = yield* prepared("console");
-          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "nightshift-console-" });
-          const scenarioFile = path.join(scratch, "scenario.json");
-          const log = path.join(scratch, "log.jsonl");
-          const studioId = "6f1c2b9e-0d3a-4c55-9a1e-111111111111";
-          const writeScenario = (tools: ReadonlyArray<string>, console: string) =>
-            fs.writeFileString(
-              scenarioFile,
-              JSON.stringify({
-                log,
-                tools,
-                studios: [{ id: studioId, name: "Heist", file: "Heist.rbxl", mode: "Edit" }],
-                console: { [studioId]: console },
-              }),
-            );
-          const connect = execute({
-            type: "connectStudio",
-            projectId,
-            command: { command: process.execPath, args: [FAKE, scenarioFile] },
-          });
+    const S1 = "6f1c2b9e-0d3a-4c55-9a1e-111111111111";
+    const S2 = "6f1c2b9e-0d3a-4c55-9a1e-222222222222";
+    const HEIST = { id: S1, name: "Heist", file: "Heist.rbxl", mode: "Edit" };
+    const VAULT = { id: S2, name: "Vault", file: "Vault.rbxl", mode: "Edit" };
+    const TOOLS = ["list_roblox_studios", "get_console_output"];
 
-          // Without the tool, the session is manual.
-          yield* writeScenario(["list_roblox_studios"], "");
-          yield* connect;
-          const bound = enabled(yield* execute({ type: "bindStudio", projectId, studioId }));
-          expect(bound.studio.consoleCapture).toBe(false);
-          const manual = yield* start;
-          expect((yield* record(manual)).source).toBe("manual");
-          yield* execute({ type: "cancelPlaytest", projectId, playtestId: manual });
+    // A project bound to the fake's Heist session, with a running session whose first read is in.
+    const capturing = Effect.fn("NightshiftPlaytestsTest.capturing")(function* (name: string) {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const project = yield* prepared(name);
+      const { projectId, execute, service } = project;
+      const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "nightshift-console-" });
+      const scenarioFile = path.join(scratch, "scenario.json");
+      const log = path.join(scratch, "log.jsonl");
+      const writeScenario = (changes: Record<string, unknown>) =>
+        fs.writeFileString(
+          scenarioFile,
+          JSON.stringify({
+            log,
+            tools: TOOLS,
+            studios: [HEIST, VAULT],
+            console: { [S1]: "boot" },
+            ...changes,
+          }),
+        );
+      yield* writeScenario({});
+      const connect = execute({
+        type: "connectStudio",
+        projectId,
+        command: { command: process.execPath, args: [FAKE, scenarioFile] },
+      });
+      yield* connect;
+      yield* execute({ type: "bindStudio", projectId, studioId: S1 });
+      const playtestId = yield* project.start;
+      const eventsAfter = (fromIndex: number) =>
+        service.playtestLog({ projectId, playtestId, fromIndex }).pipe(
+          Stream.flatMap((batch) => Stream.fromIterable(batch.events)),
+          Stream.take(1),
+          Stream.runCollect,
+          Effect.map((events) => events[0]!),
+          Effect.forkScoped,
+        );
+      expect((yield* Fiber.join(yield* eventsAfter(0))).text).toBe("boot");
+      // Requests to the fake are answered in order: after a session refresh, every read is logged.
+      const consoleReads = execute({ type: "refreshStudios", projectId }).pipe(
+        Effect.andThen(fs.readFileString(log)),
+        Effect.map(
+          (text) =>
+            text
+              .trim()
+              .split("\n")
+              .filter((line) => line.includes('"get_console_output"')).length,
+        ),
+      );
+      return { ...project, playtestId, writeScenario, connect, eventsAfter, consoleReads };
+    });
 
-          yield* writeScenario(
-            ["list_roblox_studios", "get_console_output"],
-            "boot\n[Client] hello",
-          );
-          yield* connect;
-          const playtestId = yield* start;
-          expect((yield* record(playtestId)).source).toBe("studio-native");
-          const eventsAfter = (fromIndex: number) =>
-            service.playtestLog({ projectId, playtestId, fromIndex }).pipe(
-              Stream.flatMap((batch) => Stream.fromIterable(batch.events)),
-              Stream.take(1),
-              Stream.runCollect,
-              Effect.forkScoped,
-            );
-          const firstPull = yield* eventsAfter(0);
-          expect((yield* Fiber.join(firstPull))[0]).toMatchObject({
-            side: "server",
-            sideInferred: true,
-            text: "boot",
-          });
+    it.effect("reads the console every 2 s, once per line, until disconnected", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, record, playtestId, writeScenario, eventsAfter, consoleReads } =
+          yield* capturing("console");
+        expect((yield* record(playtestId)).source).toBe("studio-native");
 
-          // The next read repeats the console; only the new line is stored.
-          yield* writeScenario(
-            ["list_roblox_studios", "get_console_output"],
-            "boot\n[Client] hello\nError: nil jewel",
-          );
-          const secondPull = yield* eventsAfter(2);
-          yield* TestClock.adjust("2 seconds");
-          expect((yield* Fiber.join(secondPull))[0]).toMatchObject({
-            level: "error",
-            text: "Error: nil jewel",
-          });
-          expect((yield* record(playtestId)).eventCount).toBe(3);
+        // The next read repeats the console; only the new line is stored.
+        yield* writeScenario({ console: { [S1]: "boot\n[Client] hello\nError: nil jewel" } });
+        const second = yield* eventsAfter(1);
+        yield* TestClock.adjust("2 seconds");
+        expect(yield* Fiber.join(second)).toMatchObject({ side: "client", text: "[Client] hello" });
+        expect((yield* record(playtestId)).eventCount).toBe(3);
+        expect(yield* consoleReads).toBe(2);
 
-          // A disconnect stops the capture, and the log says so.
-          const stopped = yield* eventsAfter(3);
-          yield* execute({ type: "disconnectStudio", projectId });
-          yield* TestClock.adjust("2 seconds");
-          expect((yield* Fiber.join(stopped))[0]).toMatchObject({
-            side: "manual",
-            level: "warning",
-            text: expect.stringContaining("Console capture stopped"),
-          });
-          const calls = (yield* fs.readFileString(log))
-            .trim()
-            .split("\n")
-            .map((line) => JSON.parse(line) as { params?: { name?: string; arguments?: unknown } })
-            .filter((message) => message.params?.name === "get_console_output");
-          expect(calls.map((call) => call.params?.arguments)).toEqual([
-            { studio_id: studioId },
-            { studio_id: studioId },
-          ]);
-        }),
+        const stopped = yield* eventsAfter(3);
+        yield* execute({ type: "disconnectStudio", projectId });
+        yield* TestClock.adjust("2 seconds");
+        expect(yield* Fiber.join(stopped)).toMatchObject({
+          side: "manual",
+          level: "warning",
+          text: expect.stringContaining("Console capture stopped"),
+        });
+      }),
+    );
+
+    it.effect("is manual when the server has no console tool", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, start, record, writeScenario, connect } =
+          yield* capturing("no-tool");
+        yield* writeScenario({ tools: ["list_roblox_studios"] });
+        yield* connect;
+        const state = enabled(yield* execute({ type: "bindStudio", projectId, studioId: S1 }));
+        expect(state.studio.consoleCapture).toBe(false);
+        // The capturing session still runs; a second one cannot start, so cancel it first.
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId: state.playtests[0]!.id });
+        expect((yield* record(yield* start)).source).toBe("manual");
+      }),
+    );
+
+    it.effect("stops when the project is bound to another session", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, eventsAfter, consoleReads } = yield* capturing("rebind");
+        const stopped = yield* eventsAfter(1);
+        yield* execute({ type: "bindStudio", projectId, studioId: S2 });
+        yield* TestClock.adjust("2 seconds");
+        expect((yield* Fiber.join(stopped)).text).toBe(
+          "Console capture stopped: the Studio binding changed.",
+        );
+        yield* TestClock.adjust("10 seconds");
+        expect(yield* consoleReads).toBe(1);
+      }),
+    );
+
+    it.effect("stops within 30 s when the bound session opens another place", () =>
+      Effect.gen(function* () {
+        const { writeScenario, eventsAfter } = yield* capturing("swap");
+        yield* writeScenario({ studios: [{ ...HEIST, name: "Heist v2" }, VAULT] });
+        const stopped = yield* eventsAfter(1);
+        yield* TestClock.adjust("30 seconds");
+        expect((yield* Fiber.join(stopped)).text).toBe(
+          "Console capture stopped: The Studio session now has a different place open.",
+        );
+      }),
+    );
+
+    it.effect("stops on finish and on cancel", () =>
+      Effect.gen(function* () {
+        for (const type of ["finishPlaytest", "cancelPlaytest"] as const) {
+          const { projectId, execute, playtestId, consoleReads } = yield* capturing(type);
+          yield* execute({ type, projectId, playtestId });
+          yield* TestClock.adjust("10 seconds");
+          expect(yield* consoleReads).toBe(1);
+        }
+      }),
+    );
+
+    it.effect("stops once the log is full, saying so", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, record, playtestId, readText, writeScenario, eventsAfter } =
+          yield* capturing("full");
+        // The console's first line is in; pasted lines fill the rest, and the next read overflows.
+        const lines = Array.from({ length: 19_999 }, (_, i) => `line ${i}`).join("\n");
+        yield* execute({ type: "recordPlaytestEvent", projectId, playtestId, text: lines });
+        yield* writeScenario({ console: { [S1]: "boot\nnew" } });
+        const last = yield* eventsAfter(20_000);
+        yield* TestClock.adjust("2 seconds");
+        expect((yield* Fiber.join(last)).text).toBe(
+          "Console capture stopped: the log reached 20000 events.",
+        );
+        expect(yield* record(playtestId)).toMatchObject({ logTruncated: true });
+        const stored = (yield* readText(`playtests/${playtestId}.log.jsonl`)).trim().split("\n");
+        expect(stored).toHaveLength(20_001);
+      }),
     );
   });
 });

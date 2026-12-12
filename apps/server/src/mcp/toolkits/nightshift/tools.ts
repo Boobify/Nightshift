@@ -42,7 +42,7 @@ const NightshiftStatusTool = Tool.make("nightshift_status", {
 const NightshiftSubmitTool = Tool.make("nightshift_submit", {
   ...shared,
   description:
-    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts, tunables or geometry, so results that depend on it are stale. playtest-log: console lines for playtestId, one per line, prefixed [Server] or [Client] when known.",
+    "Store one result in this project's Nightshift records, as data. kind scene: a scene you captured with Studio tools. observation: a check result for the current sceneRevision. proposal: a scene change for the user to review; never applied here. lease: acquire before changing the Studio place, release after. invalidate: you changed scripts or tunables; results that depend on them go stale. playtest-log: console lines for playtestId, one per line, prefixed [Server] or [Client] when known.",
   parameters: Schema.Struct({
     kind: Schema.Literals([
       "scene",
