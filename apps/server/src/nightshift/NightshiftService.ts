@@ -322,6 +322,7 @@ const make = Effect.gen(function* () {
       now,
       invalidations: extras.invalidations,
       demo: demo.demo.checklist,
+      playtests: playtests.playtests,
     });
     // The newest runs, and every run a recommendation cites, so its evidence can be shown.
     const cited = new Set(

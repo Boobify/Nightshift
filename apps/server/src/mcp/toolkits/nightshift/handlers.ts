@@ -7,6 +7,7 @@ import {
 import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
 import { memoryExcerpt } from "@t3tools/shared/nightshift/memory";
+import { signalsLines } from "@t3tools/shared/nightshift/playtestSignals";
 import { viewFilePaths } from "@t3tools/shared/nightshift/sceneViews";
 import * as Effect from "effect/Effect";
 
@@ -120,6 +121,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     if (memory.omitted > 0) omitted.memory = memory.omitted;
     const binding = state.project.studioBinding;
     const views = state.views;
+    const signalled = state.playtests.find((p) => p.signals !== undefined);
     return {
       project: text(state.project.name),
       focus: state.project.focus,
@@ -156,6 +158,10 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       checks: lists.checks,
       ...(lists.launch.length === 0 ? {} : { launch: lists.launch }),
       playtests: lists.playtests,
+      // The newest session with [NS] markers: what its log showed when it ended.
+      ...(signalled?.signals
+        ? { signals: { playtestId: signalled.id, lines: signalsLines(signalled.signals) } }
+        : {}),
       memory: memory.entries,
       problems: lists.problems,
       views: views

@@ -263,7 +263,12 @@ export const recordObservation = Effect.fn("NightshiftChecks.recordObservation")
   root: string,
   current: { readonly scene: NightshiftScene; readonly revision: string },
   observation: NightshiftUserObservation,
-  ids: { readonly runId: string; readonly now: string },
+  ids: {
+    readonly runId: string;
+    readonly now: string;
+    // Where a measurement came from, such as a playtest's console capture; a form is an import.
+    readonly source?: NightshiftCheckRun["source"];
+  },
 ) {
   const rules = (yield* readRules(store, root)).value ?? [];
   const ruleId = canonicalRuleId(observation.ruleId);
@@ -295,7 +300,7 @@ export const recordObservation = Effect.fn("NightshiftChecks.recordObservation")
     ...(observation.state === "pass" && evidence.length === 0 && observation.noEvidenceAcknowledged
       ? { noEvidenceAcknowledged: true as const }
       : {}),
-    source: "manual-import",
+    source: ids.source ?? "manual-import",
     sample: current.scene.sample,
     startedAt: ids.now,
     finishedAt: ids.now,
