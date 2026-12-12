@@ -160,7 +160,8 @@ export function sceneFromFixture(
 
   const proposedChange: NightshiftSceneChange | null = move
     ? {
-        id: `${sceneId}:proposed-move`,
+        // A file name under .nightshift/changes/, so no ':'.
+        id: `${sceneId}.proposed-move`,
         sceneId,
         baseRevision: sceneRevision(scene),
         title: `Move ${move.id} to (${move.to.join(", ")})`,

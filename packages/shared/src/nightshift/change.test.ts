@@ -1,4 +1,5 @@
-import type { NightshiftCheckRun } from "@t3tools/contracts";
+import { NightshiftSceneChange, type NightshiftCheckRun } from "@t3tools/contracts";
+import * as Schema from "effect/Schema";
 import * as Result from "effect/Result";
 import { describe, expect, it } from "vite-plus/test";
 
@@ -11,6 +12,7 @@ const { scene, rules, proposedChange } = Result.getOrThrow(
   sceneFromFixture(ZOO_SAMPLE_FIXTURE, { sceneId: "zoo", capturedAt: "2026-12-12T00:00:00Z" }),
 );
 const change = proposedChange!;
+const decodeChange = Schema.decodeSync(NightshiftSceneChange);
 let runCount = 0;
 const context = { now: "2026-12-12T00:00:01Z", newId: () => `run-${++runCount}` };
 const outcome = ({ id: _id, sceneRevision: _revision, ...rest }: NightshiftCheckRun) => rest;
@@ -74,5 +76,12 @@ describe("applySceneChange", () => {
     expect(runChecks(restored, rules, context).map(outcome)).toEqual(
       runChecks(scene, rules, context).map(outcome),
     );
+  });
+
+  it("keeps the inverse id and title within the schema bounds", () => {
+    const long = { ...change, id: "c".repeat(128), title: "t".repeat(256) };
+    const { inverse } = Result.getOrThrow(applySceneChange(scene, long));
+    expect(decodeChange(inverse)).toEqual(inverse);
+    expect(inverse.id).not.toBe(long.id);
   });
 });

@@ -49,41 +49,51 @@ export function runChecks(
 
       const spawn = scene.objects.find((o) => o.role === "spawn");
       const minimum = rule.params.minimumSeconds;
-      return scene.objects
-        .filter((o) => o.role === "jewel")
-        .map((jewel): NightshiftCheckRun => {
-          const route = spawn ? fastestRoute(scene, spawn.id, jewel.id) : null;
-          const missing = [
-            ...(spawn ? [] : ["No spawn point in the scene"]),
-            ...(spawn && !route ? [`No walkable route from the spawn to ${jewel.name}`] : []),
-            ...(minimum === undefined ? ["No minimum time set on the rule"] : []),
-          ];
-          const measured = {
+      const jewels = scene.objects.filter((o) => o.role === "jewel");
+      if (jewels.length === 0) {
+        return [
+          {
             ...base(rule),
-            subjectId: jewel.id,
-            method: "simulated" as const,
-            estimateKind: "navigable-estimate" as const,
-          };
-          if (!route || minimum === undefined) {
-            return {
-              ...measured,
-              state: "unknown",
-              summary: `${capitalise(jewel.name)} could not be measured.`,
-              missing,
-            };
-          }
-          const value = route.seconds + (jewel.pickupSeconds ?? 0);
+            state: "unknown",
+            method: "simulated",
+            summary: "The earliest pickup could not be measured.",
+            missing: ["No jewel in this scene"],
+          },
+        ];
+      }
+      return jewels.map((jewel): NightshiftCheckRun => {
+        const route = spawn ? fastestRoute(scene, spawn.id, jewel.id) : null;
+        const missing = [
+          ...(spawn ? [] : ["No spawn point in the scene"]),
+          ...(spawn && !route ? [`No walkable route from the spawn to ${jewel.name}`] : []),
+          ...(minimum === undefined ? ["No minimum time set on the rule"] : []),
+        ];
+        const measured = {
+          ...base(rule),
+          subjectId: jewel.id,
+          method: "simulated" as const,
+          estimateKind: "navigable-estimate" as const,
+        };
+        if (!route || minimum === undefined) {
           return {
             ...measured,
-            state: value >= minimum ? "pass" : "fail",
-            value,
-            units: "s",
-            target: { op: ">=", value: minimum },
-            route: route.path,
-            summary: `${capitalise(jewel.name)} is reachable in ${value.toFixed(1)} s. Your goal is at least ${minimum} s.`,
+            state: "unknown",
+            summary: `${capitalise(jewel.name)} could not be measured.`,
             missing,
           };
-        });
+        }
+        const value = route.seconds + (jewel.pickupSeconds ?? 0);
+        return {
+          ...measured,
+          state: value >= minimum ? "pass" : "fail",
+          value,
+          units: "s",
+          target: { op: ">=", value: minimum },
+          route: route.path,
+          summary: `${capitalise(jewel.name)} is reachable in ${value.toFixed(1)} s. Your goal is at least ${minimum} s.`,
+          missing,
+        };
+      });
     });
 }
 

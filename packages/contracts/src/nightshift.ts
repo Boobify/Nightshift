@@ -1,6 +1,6 @@
 import * as Schema from "effect/Schema";
 
-import { IsoDateTime } from "./baseSchemas.ts";
+import { IsoDateTime, ProjectId } from "./baseSchemas.ts";
 
 export const NIGHTSHIFT_SCHEMA_VERSION = 1;
 
@@ -208,5 +208,152 @@ export class NightshiftStaleChange extends Schema.TaggedError<NightshiftStaleCha
 ) {
   override get message(): string {
     return `Change '${this.changeId}' is stale: ${this.reason}`;
+  }
+}
+
+export const NightshiftFocus = Schema.Literals([
+  "demo-tonight",
+  "full-rebuild",
+  "fix-a-bug",
+  "explore",
+]);
+export type NightshiftFocus = typeof NightshiftFocus.Type;
+
+export const NightshiftProjectConfig = Schema.Struct({
+  schemaVersion: Schema.Literal(NIGHTSHIFT_SCHEMA_VERSION),
+  enabled: Schema.Boolean,
+  name: Name,
+  focus: NightshiftFocus,
+  activeSceneId: Schema.optionalKey(Id),
+  createdAt: IsoDateTime,
+  updatedAt: IsoDateTime,
+});
+export type NightshiftProjectConfig = typeof NightshiftProjectConfig.Type;
+
+export const NightshiftChangeRecord = Schema.Struct({
+  change: NightshiftSceneChange,
+  status: Schema.Literals(["proposed", "applied", "reverted"]),
+  // The tested restore path, stored when the change is applied.
+  inverse: Schema.optionalKey(NightshiftSceneChange),
+  appliedAt: Schema.optionalKey(IsoDateTime),
+  revertedAt: Schema.optionalKey(IsoDateTime),
+  restoreVerified: Schema.optionalKey(Schema.Boolean),
+});
+export type NightshiftChangeRecord = typeof NightshiftChangeRecord.Type;
+
+export const NightshiftRecommendationOverride = Schema.Struct({
+  state: Schema.Literals(["pinned", "snoozed", "dismissed"]),
+  until: Schema.optionalKey(IsoDateTime),
+  updatedAt: IsoDateTime,
+});
+export type NightshiftRecommendationOverride = typeof NightshiftRecommendationOverride.Type;
+
+const RecommendationKey = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(512));
+
+export const NightshiftRecommendationTier = Schema.Literals([
+  "data-loss",
+  "goal-blocker",
+  "regression",
+  "untested-change",
+  "polish",
+]);
+export type NightshiftRecommendationTier = typeof NightshiftRecommendationTier.Type;
+
+export const NightshiftRecommendation = Schema.Struct({
+  key: RecommendationKey,
+  tier: NightshiftRecommendationTier,
+  title: Text,
+  reason: Text,
+  runIds: Schema.Array(Id).check(Schema.isMaxLength(MAX_LINES)),
+  changeIds: Schema.Array(Id).check(Schema.isMaxLength(MAX_LINES)),
+  effort: Schema.Literals(["small", "medium", "large", "unknown"]),
+  prerequisite: Schema.optionalKey(Text),
+  nextExperiment: Text,
+  wouldChange: Text,
+  action: Schema.Struct({
+    kind: Schema.Literals([
+      "plan-fix",
+      "run-checks",
+      "record-observation",
+      "load-sample",
+      "review-change",
+    ]),
+    ruleId: Schema.optionalKey(Id),
+    subjectId: Schema.optionalKey(Id),
+    changeId: Schema.optionalKey(Id),
+  }),
+  override: Schema.optionalKey(Schema.Literal("pinned")),
+});
+export type NightshiftRecommendation = typeof NightshiftRecommendation.Type;
+
+export const NightshiftProblem = Schema.Struct({ path: Text, reason: Text });
+export type NightshiftProblem = typeof NightshiftProblem.Type;
+
+export const NightshiftOverrides = Schema.Record(
+  RecommendationKey,
+  NightshiftRecommendationOverride,
+);
+export type NightshiftOverrides = typeof NightshiftOverrides.Type;
+
+export const NightshiftProjectState = Schema.Union([
+  Schema.Struct({ enabled: Schema.Literal(false) }),
+  Schema.Struct({
+    enabled: Schema.Literal(true),
+    project: NightshiftProjectConfig,
+    scene: Schema.NullOr(NightshiftScene),
+    sceneRevision: Schema.NullOr(Id),
+    rules: Schema.Array(NightshiftCheckRule),
+    runs: Schema.Array(NightshiftCheckRun),
+    changes: Schema.Array(NightshiftChangeRecord),
+    recommendations: Schema.Array(NightshiftRecommendation),
+    hiddenRecommendationCount: Schema.Number,
+    overrides: NightshiftOverrides,
+    restoreBoundary: Text,
+    problems: Schema.Array(NightshiftProblem).check(Schema.isMaxLength(MAX_LINES)),
+  }),
+]);
+export type NightshiftProjectState = typeof NightshiftProjectState.Type;
+
+const command = <const Type extends string, Fields extends Schema.Struct.Fields>(
+  type: Type,
+  fields: Fields,
+) => Schema.Struct({ type: Schema.Literal(type), projectId: ProjectId, ...fields });
+
+export const NightshiftCommand = Schema.Union([
+  command("enable", { name: Name }),
+  command("disable", {}),
+  command("setFocus", { focus: NightshiftFocus }),
+  command("loadSample", { reset: Schema.optionalKey(Schema.Boolean) }),
+  command("runChecks", {}),
+  command("applyChange", { changeId: Id, expectedRevision: Id }),
+  command("revertChange", { changeId: Id }),
+  command("setRecommendationOverride", {
+    key: RecommendationKey,
+    state: Schema.Literals(["pinned", "snoozed", "dismissed", "clear"]),
+    until: Schema.optionalKey(IsoDateTime),
+  }),
+]);
+export type NightshiftCommand = typeof NightshiftCommand.Type;
+
+export const NightshiftCommandResult = Schema.Struct({ state: NightshiftProjectState });
+export type NightshiftCommandResult = typeof NightshiftCommandResult.Type;
+
+export const NightshiftSubscribeInput = Schema.Struct({ projectId: ProjectId });
+export type NightshiftSubscribeInput = typeof NightshiftSubscribeInput.Type;
+
+export class NightshiftError extends Schema.TaggedError<NightshiftError>()("NightshiftError", {
+  reason: Schema.Literals([
+    "project-not-found",
+    "not-enabled",
+    "stale-change",
+    "unknown-change",
+    "invalid-id",
+    "not-a-fixture",
+    "storage",
+  ]),
+  detail: Schema.String.check(Schema.isMaxLength(500)),
+}) {
+  override get message(): string {
+    return this.detail;
   }
 }

@@ -49,6 +49,14 @@ describe("runChecks", () => {
     });
   });
 
+  it("reports a scene with no jewel as unknown instead of dropping the check", () => {
+    const noJewel = { ...scene, objects: scene.objects.filter((o) => o.role !== "jewel") };
+    const pickups = runChecks(noJewel, rules, context).filter((r) => r.ruleId === rules[0]!.id);
+    expect(pickups).toHaveLength(1);
+    expect(pickups[0]).toMatchObject({ state: "unknown", missing: ["No jewel in this scene"] });
+    expect(pickups[0]?.subjectId).toBeUndefined();
+  });
+
   it("derives staleness from the scene revision", () => {
     const [run] = runChecks(scene, rules, context);
     expect(effectiveState(run!, sceneRevision(scene))).toBe("fail");

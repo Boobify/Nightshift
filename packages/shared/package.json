@@ -779,6 +779,10 @@
     "./nightshift/compare": {
       "types": "./src/nightshift/compare.ts",
       "import": "./src/nightshift/compare.ts"
+    },
+    "./nightshift/recommend": {
+      "types": "./src/nightshift/recommend.ts",
+      "import": "./src/nightshift/recommend.ts"
     }
   },
   "scripts": {

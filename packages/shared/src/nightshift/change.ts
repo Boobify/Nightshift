@@ -30,9 +30,9 @@ export function applySceneChange(scene: NightshiftScene, change: NightshiftScene
   };
   const inverse: NightshiftSceneChange = {
     ...change,
-    id: `${change.id}:undo`,
+    id: `${change.id.slice(0, 123)}:undo`,
     baseRevision: sceneRevision(next),
-    title: `Undo: ${change.title}`,
+    title: `Undo: ${change.title}`.slice(0, 256),
     ops: [...change.ops].reverse().map((op) => ({ ...op, from: op.to, to: op.from })),
   };
   return Result.succeed({ scene: next, inverse });
