@@ -15,7 +15,7 @@ Latest results, 2026-12-12, after the final fix wave, at commit `44965f58` with 
 
 | Area                 | Result                                                       |
 | -------------------- | ------------------------------------------------------------ |
-| `packages/shared`    | Test Files 22 passed (22); Tests 172 passed (172)            |
+| `packages/shared`    | Test Files 22 passed (22); Tests 173 passed (173)            |
 | `packages/contracts` | Test Files 1 passed (1); Tests 4 passed (4)                  |
 | `apps/server`        | Test Files 14 passed (14); Tests 113 passed, 1 skipped (114) |
 | `apps/web`           | Test Files 12 passed (12); Tests 68 passed (68)              |
