@@ -4,6 +4,7 @@ import {
   type NightshiftContextItem,
 } from "@t3tools/shared/nightshift/contextBlock";
 import { contextLabel, formatRef, parseRef } from "@t3tools/shared/nightshift/askAbout";
+import { contextViews } from "@t3tools/shared/nightshift/sceneViews";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { ImageIcon, PinIcon } from "lucide-react";
 import { use, useState, type RefObject } from "react";
@@ -128,6 +129,7 @@ function PinBody(props: {
     sceneRevision: props.sceneRevision,
     timestamp,
     sample: scene?.sample ?? false,
+    views: contextViews(props.state.views),
   });
   const labelOf = (item: NightshiftContextItem) => {
     switch (item.kind) {

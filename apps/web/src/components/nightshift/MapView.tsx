@@ -20,7 +20,9 @@ import { AskButton } from "./AskAboutThis";
 import { useNightshiftSelectionStore } from "./selection";
 import { PinPlanScreenshot, PinToThread } from "./PinToThread";
 import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
+import { ScenePictures } from "./ScenePictures";
 import { ScenePlan } from "./ScenePlan";
+import { Toggle, ToggleGroup } from "../ui/toggle-group";
 import { routeLegs, sliceScene } from "./scenePlan.logic";
 
 import { checkRows } from "./today.logic";
@@ -59,6 +61,7 @@ export function MapView(props: NightshiftTabProps) {
   const { state, threadRef } = props;
   const { selectedObjectId } = useNightshiftView(threadRef);
   const [slice, setSlice] = useState({ sceneId: state.scene?.id, level: ALL_LEVELS });
+  const [mode, setMode] = useState<"plan" | "picture">("plan");
   const plan = useRef<SVGSVGElement>(null);
   const scene = state.scene;
   // A slice belongs to the scene it was picked on; a new scene starts at all heights.
@@ -122,8 +125,78 @@ export function MapView(props: NightshiftTabProps) {
     }
   };
 
+  const modeSwitch = (
+    <ToggleGroup
+      aria-label={gt`Map view`}
+      value={[mode]}
+      onValueChange={(values) => {
+        const next = values[0];
+        if (next === "plan" || next === "picture") setMode(next);
+      }}
+    >
+      <Toggle value="plan">
+        <T>Plan</T>
+      </Toggle>
+      <Toggle value="picture">
+        <T>Picture</T>
+      </Toggle>
+    </ToggleGroup>
+  );
+  const details = selected ? (
+    <ObjectDetails
+      object={selected}
+      rows={selectedRows}
+      pin={
+        <PinToThread
+          state={state}
+          items={[
+            { kind: "object", object: selected },
+            ...selectedRows.map(({ run, state: runState }) => ({
+              kind: "run" as const,
+              run,
+              state: runState,
+              staleCause:
+                state.sceneRevision === null ? null : staleCause(run, state.sceneRevision, state),
+            })),
+          ]}
+          composerDraftTarget={props.composerDraftTarget}
+        />
+      }
+      baseId={baseId}
+      roleLabel={messages(ROLE_LABELS[selected.role])}
+      selectReason={messages(
+        SELECT_REASONS[
+          state.studio.capabilities.find((row) => row.capability === "selection")?.support ??
+            "unknown"
+        ],
+      )}
+      basisLabel={messages(BASIS_LABELS[selected.basis])}
+    />
+  ) : (
+    <p className="text-sm text-muted-foreground">
+      <T>Select an object on the map to see its details.</T>
+    </p>
+  );
+
+  if (mode === "picture") {
+    return (
+      <div className="flex min-w-0 flex-col gap-4 p-3">
+        {modeSwitch}
+        <ScenePictures
+          state={state}
+          projectId={props.projectId}
+          commands={props.commands}
+          selectedId={selectedObjectId}
+          onSelect={select}
+        />
+        {details}
+      </div>
+    );
+  }
+
   return (
     <div className="flex min-w-0 flex-col gap-4 p-3">
+      {modeSwitch}
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <Select
           value={level}
@@ -217,43 +290,7 @@ export function MapView(props: NightshiftTabProps) {
 
       <PlanLegend scene={shown} hasRoute={shownRoute !== null} ghosts={ghosts} />
 
-      {selected ? (
-        <ObjectDetails
-          object={selected}
-          rows={selectedRows}
-          pin={
-            <PinToThread
-              state={state}
-              items={[
-                { kind: "object", object: selected },
-                ...selectedRows.map(({ run, state: runState }) => ({
-                  kind: "run" as const,
-                  run,
-                  state: runState,
-                  staleCause:
-                    state.sceneRevision === null
-                      ? null
-                      : staleCause(run, state.sceneRevision, state),
-                })),
-              ]}
-              composerDraftTarget={props.composerDraftTarget}
-            />
-          }
-          baseId={baseId}
-          roleLabel={messages(ROLE_LABELS[selected.role])}
-          selectReason={messages(
-            SELECT_REASONS[
-              state.studio.capabilities.find((row) => row.capability === "selection")?.support ??
-                "unknown"
-            ],
-          )}
-          basisLabel={messages(BASIS_LABELS[selected.basis])}
-        />
-      ) : (
-        <p className="text-sm text-muted-foreground">
-          <T>Select an object on the map to see its details.</T>
-        </p>
-      )}
+      {details}
     </div>
   );
 }

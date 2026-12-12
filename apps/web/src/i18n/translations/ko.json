@@ -23138,5 +23138,22 @@
   ],
   "8f02d8341ba65f40": "Up to date.",
   "b45e6c27ad59750f": ["Up to date. Last checked ", ["lastChecked"], "."],
-  "764bba4145271698": "This copy has no GitHub remote to update from."
+  "764bba4145271698": "This copy has no GitHub remote to update from.",
+  "8ac5e3c76d571ffb": "Map view",
+  "0faf657712a9d10a": "Plan",
+  "53e6db1861032ff5": "Picture",
+  "89f2ae943f554ca5": "Top down",
+  "7c34338542d53569": "From the north-east",
+  "5df279c2bd5c9205": "From the south-east",
+  "4bc4e499d7f64d17": "From the south-west",
+  "84d85f7a20a0dc14": "From the north-west",
+  "d41eacdcff153cde": ["Number ", ["number"], ": ", ["name"], ", ", ["role"]],
+  "8a3b77f5ea3eb3f7": "Views",
+  "e0bb1019fa7d142d": "Pictures need a place captured from Studio",
+  "d9d244306077a53d": "Capture views",
+  "6562ab7a5f2ac58b": "No pictures yet",
+  "1b28de07290bc29a": "Bind the place in the Studio tab, keep Studio in Edit mode, then capture views. Studio takes one picture from above and four from the corners.",
+  "7b279317ea2d2a4d": "STALE",
+  "f2851a800477e055": "Label positions are computed, not read from Studio",
+  "b7e5852d70b078ed": "North (−Z) is up, east (+X) is right"
 }
