@@ -78,6 +78,7 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     changeEvidence: [],
     evidenceRuns: [],
     scenes: [],
+    views: null,
     recommendationsOmitted: 0,
     ...overrides,
   };

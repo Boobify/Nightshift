@@ -8,7 +8,7 @@ What the inspector does, per project, once you turn it on:
 
 - **Today** names the one decision that matters next, with the evidence behind it, and lists what is up next.
 - **Checks** holds the rules that encode the design goals (route times, vents, guard play, first session, modes, performance, launch readiness) and every result with how it was obtained.
-- **Map** draws the scene as a scaled overhead plan with routes and gaps.
+- **Map** draws the scene as a scaled overhead plan with routes and gaps, or, in Picture mode, shows Studio's pictures of a captured place with numbered marks you can click.
 - **Changes** reviews a proposed scene change, applies it to the sample, reruns the checks and restores it.
 - **Studio** connects to Roblox Studio's MCP server read-only, binds the project to one place and captures its scene.
 - **Playtest**, **Demo** and **Memory** keep playtest sessions and logs, demo footage and a demo checklist, and project notes that agents can read.

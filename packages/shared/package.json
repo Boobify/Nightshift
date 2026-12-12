@@ -843,6 +843,10 @@
     "./nightshift/askAbout": {
       "types": "./src/nightshift/askAbout.ts",
       "import": "./src/nightshift/askAbout.ts"
+    },
+    "./nightshift/sceneViews": {
+      "types": "./src/nightshift/sceneViews.ts",
+      "import": "./src/nightshift/sceneViews.ts"
     }
   },
   "scripts": {

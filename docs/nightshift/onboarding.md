@@ -49,7 +49,7 @@ What to expect from a capture: roles (jewel, vent, spawn, van, door, guard point
 ## 6. Walk the sample and make your first decision (two minutes)
 
 1. **Read the decision.** Today shows: "The east jewel is reachable in 12.4 s. Your goal is at least 25 s." It is a goal blocker, measured as a simulated navigable estimate at the current scene revision. Below it, the vent and guard checks are `Unknown`: nobody has observed them.
-2. **See it on the map.** "Show on map" opens a scaled plan centred on the east jewel, with the route, each leg's time and the geometry gaps.
+2. **See it on the map.** "Show on map" opens a scaled plan centred on the east jewel, with the route, each leg's time and the geometry gaps. Its `Plan / Picture` switch shows Studio's pictures of a place you captured from Studio, with numbered marks; the sample has no pictures.
 3. **Plan a fix.** "Plan a fix" opens an editable request (goal, evidence, constraints, a plan-only last line). Adding it puts the text in the thread's composer. Nothing is sent until you send it.
 4. **Review the proposed change.** The **Changes** tab shows the sample's proposal "Move east to (210, 160)": the move in studs, its expected effect (12.4 s to 28.3 s, estimated) and the source diff of the scene file.
 5. **Apply it to the sample.** The old results turn stale (they were measured at another revision) and Today now says there is an untested change.

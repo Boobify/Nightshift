@@ -96,6 +96,7 @@ import {
 import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
 import { readScripts } from "./nightshiftScripts.ts";
 import { readContextLog, readMemory, runMemoryCommand, submitMemory } from "./nightshiftMemory.ts";
+import { readLatestViews, runCaptureViews } from "./studioViews.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
@@ -203,6 +204,7 @@ const make = Effect.gen(function* () {
       memory,
       contextLog,
       scenes,
+      views,
     ] = yield* Effect.all(
       [
         readRules(store, root),
@@ -220,6 +222,7 @@ const make = Effect.gen(function* () {
         readMemory(store, root),
         readContextLog(store, root),
         readSceneSummaries(store, root),
+        readLatestViews(store, root, activeSceneId),
       ],
       { concurrency: "unbounded" },
     );
@@ -301,6 +304,7 @@ const make = Effect.gen(function* () {
       ...memory.reads,
       contextLog.read,
       ...scenes.reads,
+      ...views.reads,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       // The active scene is also read for the picker; one problem per file.
@@ -374,6 +378,7 @@ const make = Effect.gen(function* () {
         ...new Set(evidenceIds.flatMap((evidence) => [...evidence.before, ...evidence.after])),
       ]).filter((run) => !carried.has(run.id)),
       scenes: scenes.scenes,
+      views: views.views,
     } satisfies NightshiftProjectState;
   });
 
@@ -688,6 +693,8 @@ const make = Effect.gen(function* () {
         }
         return;
       }
+      case "captureViews":
+        return yield* runCaptureViews(store, studio, root, project, now);
       case "importScene": {
         const imported = decodeSceneImport(command.json, {
           fixtureSceneId: "imported",

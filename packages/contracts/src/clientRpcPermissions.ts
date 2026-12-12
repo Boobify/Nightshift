@@ -162,6 +162,7 @@ export function clientRpcRequiredScopes(
     (input.type === "connectStudio" ||
       input.type === "bindStudio" ||
       input.type === "captureScene" ||
+      input.type === "captureViews" ||
       input.type === "refreshStudios" ||
       input.type === "importMedia")
   ) {

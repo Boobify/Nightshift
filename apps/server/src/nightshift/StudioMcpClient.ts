@@ -32,7 +32,13 @@ const ToolsListResult = Schema.Struct({
 });
 const ToolCallResult = Schema.Struct({
   content: Schema.Array(
-    Schema.Struct({ type: Schema.String, text: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({
+      type: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+      // Image content: base64 bytes and their claimed type, both untrusted.
+      data: Schema.optionalKey(Schema.String),
+      mimeType: Schema.optionalKey(Schema.String),
+    }),
   ),
   isError: Schema.optionalKey(Schema.Boolean),
 });
@@ -97,6 +103,11 @@ export interface StudioMcpConnection {
   readonly tools: ReadonlyArray<string>;
   /** Calls an allowlisted tool and returns its text content. */
   readonly callTool: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Effect.Effect<string, StudioMcpError>;
+  /** Calls an allowlisted tool and returns its first image content's base64 data. */
+  readonly callImage: (
     name: string,
     args: Record<string, unknown>,
   ) => Effect.Effect<string, StudioMcpError>;
@@ -262,7 +273,7 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
     if (cursor === undefined) break;
   }
 
-  const callTool: StudioMcpConnection["callTool"] = (name, args) =>
+  const call = (name: string, args: Record<string, unknown>) =>
     options.allowlist.includes(name)
       ? request("tools/call", { name, arguments: args }, ToolCallResult, name).pipe(
           Effect.flatMap((result) => {
@@ -271,15 +282,29 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
               .join("");
             return result.isError
               ? Effect.fail(mcpError("tool", text || `${name} failed.`))
-              : Effect.succeed(text);
+              : Effect.succeed({ text, content: result.content });
           }),
         )
       : Effect.fail(mcpError("refused", `Nightshift does not call '${name}'.`));
+
+  const callTool: StudioMcpConnection["callTool"] = (name, args) =>
+    call(name, args).pipe(Effect.map((reply) => reply.text));
+
+  const callImage: StudioMcpConnection["callImage"] = (name, args) =>
+    call(name, args).pipe(
+      Effect.flatMap(({ content }) => {
+        const image = content.find((item) => item.type === "image" && item.data !== undefined);
+        return image?.data === undefined
+          ? Effect.fail(mcpError("tool", `${name} returned no image.`))
+          : Effect.succeed(image.data);
+      }),
+    );
 
   return {
     pid: Number(handle.pid),
     tools,
     callTool,
+    callImage,
     closed: Deferred.await(closed),
   } satisfies StudioMcpConnection;
 });

@@ -16,6 +16,8 @@ export const STUDIO_READ_TOOLS = [
   GREP_TOOL,
   // Only read for the bound session while a playtest records.
   CONSOLE_TOOL,
+  // Moves only Studio's temporary capture camera; Edit mode only.
+  "screen_capture",
 ];
 
 const MAX_TOOLS_PER_ROW = 20;
@@ -56,9 +58,10 @@ const TABLE: ReadonlyArray<{
   },
   {
     capability: "screenshots",
-    agent: ["screen_capture", "video_capture", "capture_plugin_gui"],
+    native: ["screen_capture"],
+    agent: ["video_capture", "capture_plugin_gui"],
     otherwise: "manual",
-    note: "Attach a screenshot you took as evidence.",
+    note: "Takes top-down and angled pictures of the bound place in Edit mode; only Studio's temporary capture camera moves.",
   },
   {
     capability: "play control",

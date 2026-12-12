@@ -25,6 +25,9 @@ These are the only Studio tools Nightshift itself will call (`STUDIO_READ_TOOLS`
 | `script_search`       | Finding scripts by name                                                 |
 | `script_grep`         | Searching script source for launch readiness API names (see below)      |
 | `get_console_output`  | Reading the bound session's console, only while a playtest is recording |
+| `screen_capture`      | Capture views: pictures of the bound place, in Edit mode only           |
+
+`screen_capture` sets Studio's temporary capture camera for each picture and returns the image; Nightshift sends no edit, and nothing in the place is changed. It is the one listed tool that moves something in Studio: that temporary camera.
 
 Nightshift will never call a tool that edits, saves, plays, runs Luau, uploads, inserts assets, or generates content, even when the Studio MCP server offers one. Those appear in the capability table as "agent" rows.
 
@@ -48,7 +51,7 @@ The Studio tab builds its table from the tools the connected server lists. Befor
 | reading                       | `search_game_tree`, `inspect_instance`, `get_studio_state` (verified only by a successful tree read or inspect) |                                                           | unsupported |
 | selection                     |                                                                                                                 | a tool whose name contains "select"                       | unsupported |
 | script inspection             | `script_search`, `script_grep`                                                                                  | `script_read`                                             | manual      |
-| screenshots                   |                                                                                                                 | `screen_capture`, `video_capture`, `capture_plugin_gui`   | manual      |
+| screenshots                   | `screen_capture`                                                                                                | `video_capture`, `capture_plugin_gui`                     | manual      |
 | play control                  |                                                                                                                 | `start_stop_play`                                         | manual      |
 | multiplayer                   |                                                                                                                 | a tool whose name contains "multiplayer" or "server_test" | manual      |
 | device and network simulation |                                                                                                                 | `execute_luau`                                            | manual      |
@@ -75,6 +78,17 @@ A capture reads the instance tree (depth 10, up to 5000 rows), matches roles fro
 - A capture has no walkable graph. Route checks use the straight-line distance at walk speed 16 studs/s: a value below the target is a `fail`, a value at or above it is `unknown`, because a lower bound cannot prove the goal is met.
 - A real place gets rules with no target until you set one or import the design brief; a sample's target is never written as your goal.
 - The capture's gaps (no walkable graph, objects without a position or unique id, the capture limit, instances below the search depth) are listed with the scene.
+
+## Pictures of the map (Capture views)
+
+The Game map's `Plan / Picture` switch shows Studio's pictures of the active scene. "Capture views" needs the same permission as a capture, a bound and verified session, a scene captured from that place (a sample has none), and Studio in Edit mode; otherwise it says which is missing and takes nothing.
+
+- It reads `Workspace.Camera`'s `FieldOfView` with `inspect_instance` (70° is assumed when it cannot, and the manifest says which), then asks `screen_capture` for five pictures of the scene's bounds: one from above, and four from the corners about 45° down, each far enough back to fit the bounds.
+- The top camera is not straight down (that leaves its up direction undefined): it sits above the centre, nudged a little toward +Z, so up in the picture is world -Z (north) and right is +X (east).
+- Each reply must be a PNG or JPEG by its first bytes and at most 1.5 MiB; its size is read from the image header. File names are Nightshift's (`top.jpg`, `north-east.jpg`, ...), never the tool's.
+- Gameplay objects (all roles but waypoints) get numbers by role, then id; an object keeps its number in later pictures of the same scene, and a number is never reused. The marks are drawn over the picture, not into it, and their positions are computed from the camera, not read from Studio's pixels. Pictures of an older scene revision are marked `STALE`.
+- Clicking a mark or a legend row selects the object as the plan does, so "Ask about this" works from the picture.
+- Agents get the newest pictures' file paths, whether they are stale, and the legend in `nightshift_status` and in context blocks.
 
 ## Getting more than Nightshift reads: agent results
 
@@ -121,6 +135,7 @@ The lease is advisory: Nightshift makes no Studio writes, so it cannot enforce i
 - Real-place writes are not implemented, by design. "Apply" in the Changes tab works only on sample (fixture) scenes; other scenes say why it is unavailable.
 - The live check was read-only against one session in Play mode: connect, list sessions, bind ("Verified: the same place is open"), capture from the Server data model, disconnect. That capture matched 0 gameplay objects because the Play-mode `Workspace` held only `Camera` and `Terrain` at that moment; a capture of a populated Edit place has not been exercised live.
 - The console reply format of `get_console_output` and the server/client side of each line are assumptions; sides are inferred and labelled as such. Not verified live.
+- Capture views has run only against a test stand-in; the live reply shape (a JPEG image) comes from a read-only check by hand, and label positions have not been compared with real pictures.
 - The session list refreshes on connect, refresh, bind and capture, not continuously.
 - Two unsaved places with the same name share a scene id (history keeps every capture).
 - The capability table's notes are English text from the server.
