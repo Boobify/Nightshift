@@ -3,6 +3,7 @@ import type { DesktopBridge } from "@t3tools/contracts";
 import { safeErrorLogAttributes } from "@t3tools/client-runtime/errors";
 import * as Schema from "effect/Schema";
 import { useSyncExternalStore } from "react";
+import { NIGHTSHIFT_THEME_ID } from "@t3tools/shared/nightshift/identity";
 import {
   applyThemePalette,
   CUSTOM_THEMES_STORAGE_KEY,
@@ -199,7 +200,8 @@ export function readThemePreference(): Theme {
   if (raw !== null && isKnownThemePreference(raw)) {
     return canonicalThemePreference(raw);
   }
-  return DEFAULT_THEME_SNAPSHOT.theme;
+  // A profile that never chose a theme starts in Nightshift; any stored choice is kept.
+  return raw === null ? NIGHTSHIFT_THEME_ID : DEFAULT_THEME_SNAPSHOT.theme;
 }
 
 function writeThemePreference(theme: Theme): void {

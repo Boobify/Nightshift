@@ -1,12 +1,49 @@
 import type { SVGProps } from "react";
 
+// Nightshift keeps upstream's component name so call sites rebase cleanly; the artwork is
+// assets/nightshift/wordmark.svg and icon.svg, with no T3 glyphs.
+const NIGHTSHIFT_GOLD = "#e3b341";
+
 export function T3Wordmark(props: SVGProps<SVGSVGElement>) {
   return (
-    <svg {...props} viewBox="15.5309 37 94.3941 56.96" xmlns="http://www.w3.org/2000/svg">
+    <svg {...props} viewBox="-2 2 358 98" xmlns="http://www.w3.org/2000/svg">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M4 66V34M4 48a14 14 0 0 1 28 0V66" />
+        <path transform="translate(46)" d="M4 66V34" />
+        <path transform="translate(64)" d="M36 34V78A14 14 0 0 1 9 83M36 50a16 16 0 1 1 0-.01" />
+        <path transform="translate(114)" d="M4 66V10M4 48a14 14 0 0 1 28 0V66" />
+        <path transform="translate(158)" d="M8 16V58a8 8 0 0 0 8 8h4M0 34h20" />
+        <path
+          transform="translate(188)"
+          d="M26 38c-2-3-6-4-11-4c-7 0-11 3-11 8c0 5 4 7 11 8c7 1 11 3 11 8c0 5-4 8-11 8c-5 0-9-1-12-4"
+        />
+        <path transform="translate(228)" d="M4 66V10M4 48a14 14 0 0 1 28 0V66" />
+        <path transform="translate(274)" d="M4 66V34" />
+        <path transform="translate(290)" d="M8 66V22a12 12 0 0 1 12-12h4M0 34h20" />
+        <path transform="translate(326)" d="M8 16V58a8 8 0 0 0 8 8h4M0 34h20" />
+      </g>
+      <circle cx="50" cy="18" r="5.5" fill={NIGHTSHIFT_GOLD} />
+      <circle cx="278" cy="18" r="5.5" fill={NIGHTSHIFT_GOLD} />
+    </svg>
+  );
+}
+
+/** The app icon's crescent and clock hand in one color, for icon-sized slots. */
+export function NightshiftMark(props: SVGProps<SVGSVGElement>) {
+  return (
+    <svg {...props} viewBox="30 40 190 190" xmlns="http://www.w3.org/2000/svg">
       <path
-        d="M33.4509 93V47.56H15.5309V37H64.3309V47.56H46.4109V93H33.4509ZM86.7253 93.96C82.832 93.96 78.9653 93.4533 75.1253 92.44C71.2853 91.3733 68.032 89.88 65.3653 87.96L70.4053 78.04C72.5386 79.5867 75.0186 80.8133 77.8453 81.72C80.672 82.6267 83.5253 83.08 86.4053 83.08C89.6586 83.08 92.2186 82.44 94.0853 81.16C95.952 79.88 96.8853 78.12 96.8853 75.88C96.8853 73.7467 96.0586 72.0667 94.4053 70.84C92.752 69.6133 90.0853 69 86.4053 69H80.4853V60.44L96.0853 42.76L97.5253 47.4H68.1653V37H107.365V45.4L91.8453 63.08L85.2853 59.32H89.0453C95.9253 59.32 101.125 60.8667 104.645 63.96C108.165 67.0533 109.925 71.0267 109.925 75.88C109.925 79.0267 109.099 81.9867 107.445 84.76C105.792 87.48 103.259 89.6933 99.8453 91.4C96.432 93.1067 92.0586 93.96 86.7253 93.96Z"
+        d="M104.38 49.82A86 86 0 1 0 206.18 151.62A72 72 0 1 1 104.38 49.82Z"
         fill="currentColor"
       />
+      <path d="M122 134L136 70" stroke="currentColor" strokeWidth="18" strokeLinecap="round" />
+      <circle cx="122" cy="134" r="13" fill="currentColor" />
     </svg>
   );
 }

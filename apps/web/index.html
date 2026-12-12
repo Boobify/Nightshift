@@ -52,6 +52,20 @@
         // Keep this small boot-time copy in sync with the built-in palettes so
         // the selected theme is visible before the app has mounted.
         const BUILT_IN_THEME_PALETTES = {
+          nightshift: {
+            dark: {
+              background: "#14171a",
+              foreground: "#e6eaee",
+              accent: "#4fd1c5",
+              chrome: "#14171a",
+            },
+            light: {
+              background: "#f7f8fa",
+              foreground: "#1b2026",
+              accent: "#0f766e",
+              chrome: "#f7f8fa",
+            },
+          },
           "t3-chat": {
             light: {
               background: "oklch(0.982446 0.010114 325.653)",
@@ -133,6 +147,7 @@
           "system",
           "light",
           "dark",
+          "nightshift",
           "t3-chat",
           "grove",
           "ocean",
@@ -219,7 +234,8 @@
         };
 
         try {
-          const storedTheme = window.localStorage.getItem("t3code:theme");
+          // A profile that never chose a theme starts in Nightshift, as useTheme does.
+          const storedTheme = window.localStorage.getItem("t3code:theme") ?? "nightshift";
           const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
           const LEGACY_THEME_IDS = {
             "t3-chat-dark": "t3-chat",
@@ -248,7 +264,11 @@
             themeModes !== null;
           const theme = isKnownTheme && storedTheme ? storedTheme : "system";
           const isThemed = isKnownTheme && themeModes !== null;
-          const baseAppearance = customTheme ? customTheme.appearance : "light";
+          const baseAppearance = customTheme
+            ? customTheme.appearance
+            : themeId === "nightshift"
+              ? "dark"
+              : "light";
           const systemMode = prefersDark ? "dark" : "light";
           const storedAppearanceMode = window.localStorage.getItem(
             THEME_APPEARANCE_MODE_STORAGE_KEY,
@@ -452,6 +472,14 @@
         text-align: center;
         font: 13px system-ui;
         opacity: 0.7;
+      }
+
+      #boot-shell-disclosure {
+        position: absolute;
+        bottom: 24px;
+        margin: 0;
+        font: 11px system-ui;
+        opacity: 0.55;
       }
 
       /* App CSS locks body and #root scrolling once main loads, so the error screen scrolls itself. */
@@ -690,15 +718,16 @@
       if (desktopDisplayName) document.title = desktopDisplayName;
     </script>
     <!-- vite.config.ts stamps the web build's channel into this title. -->
-    <title>T3 Code</title>
+    <title>Nightshift</title>
   </head>
   <body>
     <div id="root">
       <div id="boot-shell">
-        <div id="boot-shell-card" aria-label="T3 Code splash screen">
-          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="T3 Code" />
+        <div id="boot-shell-card" aria-label="Nightshift splash screen">
+          <img id="boot-shell-logo" src="/apple-touch-icon.png" alt="Nightshift" />
           <p id="boot-shell-progress" role="status" aria-live="polite"></p>
         </div>
+        <p id="boot-shell-disclosure">Unofficial fork of T3 Code</p>
       </div>
     </div>
     <script>

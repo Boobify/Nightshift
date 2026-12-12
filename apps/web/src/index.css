@@ -1263,8 +1263,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
   --info: var(--color-blue-500);
   --info-foreground: var(--color-blue-700);
   /* Nightshift: warm gold for the next decision, restrained aqua for selection. */
-  --nightshift-decision: var(--color-yellow-600);
-  --nightshift-select: var(--color-cyan-600);
+  --nightshift-decision: #946c00;
+  --nightshift-select: #0f766e;
   /* Read aloud: a soft wash on the block being read and a strong one on the spoken word. */
   --read-aloud-block: color-mix(in srgb, var(--info) 9%, transparent);
   --read-aloud-word: color-mix(in srgb, var(--info) 32%, transparent);
@@ -1325,8 +1325,8 @@ html[data-mobile-composer-route-transition="true"]::view-transition-old(t3-mobil
     --border: --alpha(var(--color-white) / 8%);
     --input: --alpha(var(--color-white) / 11%);
     --info-foreground: var(--color-blue-400);
-    --nightshift-decision: var(--color-yellow-400);
-    --nightshift-select: var(--color-cyan-400);
+    --nightshift-decision: #e3b341;
+    --nightshift-select: #4fd1c5;
     --read-aloud-block: color-mix(in srgb, var(--info) 22%, transparent);
     --read-aloud-word: color-mix(in srgb, var(--info) 55%, transparent);
     --guest-foreground: var(--color-fuchsia-300);

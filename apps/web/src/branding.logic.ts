@@ -22,10 +22,9 @@ export function resolveWebAppStageLabel(input: {
   readonly hostedAppChannel: string | null | undefined;
   readonly development: boolean;
 }): string {
-  return (
-    // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel name, part of the product name
-    resolveHostedAppChannelLabel(input.hostedAppChannel) ?? (input.development ? "Dev" : "Beta")
-  );
+  // Nightshift labels only dev builds; "Latest" formats as the bare name.
+  // oxlint-disable-next-line t3code/no-untranslated-copy -- release channel name, part of the product name
+  return input.development ? "Dev" : "Latest";
 }
 
 export function resolveServerBackedAppStageLabel(input: {
