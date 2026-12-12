@@ -8,11 +8,16 @@ import {
   changeGhosts,
   clampScale,
   fitView,
+  isInView,
+  labelFontSize,
+  labelOffsets,
   planBounds,
+  planFit,
   routeLegs,
   scaleBar,
   VIEWPORT,
   viewToWorld,
+  wheelIntent,
   worldToView,
   zoomAt,
 } from "./scenePlan.logic";
@@ -106,5 +111,80 @@ describe("changeGhosts", () => {
     };
     const ghosts = changeGhosts([record("applied", [210, 160], "2026-12-12T02:00:00Z")], moved);
     expect(ghosts.get("east")).toEqual({ kind: "applied", from: [60, 60], to: [210, 160] });
+  });
+});
+
+describe("map interaction", () => {
+  it("zooms on Ctrl or ⌘ with the wheel, which is also how a trackpad pinch arrives; a plain wheel scrolls", () => {
+    expect(wheelIntent({ ctrlKey: false, metaKey: false })).toBe("scroll");
+    expect(wheelIntent({ ctrlKey: true, metaKey: false })).toBe("zoom");
+    expect(wheelIntent({ ctrlKey: false, metaKey: true })).toBe("zoom");
+  });
+
+  it("fits every object and both ends of every ghost inside the viewport", () => {
+    const ghosts = new Map([
+      ["east", { kind: "proposed" as const, from: [60, 60] as const, to: [210, 160] as const }],
+      ["vent", { kind: "applied" as const, from: [-80, -40] as const, to: [0, 60] as const }],
+    ]);
+    const view = planFit(scene.objects, ghosts);
+    const points = [
+      ...scene.objects.map((o) => o.position),
+      ...[...ghosts.values()].flatMap((g) => [g.from, g.to]),
+    ];
+    for (const point of points) expect(isInView(view, point)).toBe(true);
+    expect(planFit(scene.objects, new Map()).scale).toBeGreaterThan(view.scale);
+  });
+
+  it("tells whether a point is inside the viewport, less a margin", () => {
+    const view = { cx: 0, cz: 0, scale: 1 };
+    expect(isInView(view, [0, 0])).toBe(true);
+    expect(isInView(view, [VIEWPORT.width / 2 - 1, 0])).toBe(true);
+    expect(isInView(view, [VIEWPORT.width / 2 - 1, 0], 20)).toBe(false);
+    expect(isInView(view, [0, VIEWPORT.height])).toBe(false);
+  });
+
+  it("keeps labels at least 11 screen pixels tall in a narrow panel and never below 10 view units", () => {
+    expect(labelFontSize(VIEWPORT.width)).toBe(11);
+    expect(labelFontSize(VIEWPORT.width * 2)).toBe(10);
+    expect(labelFontSize(VIEWPORT.width / 2)).toBe(22);
+    expect(labelFontSize(0)).toBe(10);
+  });
+});
+
+describe("labelOffsets", () => {
+  const box = (left: number, top: number, width = 40, height = 10) => ({
+    left,
+    top,
+    width,
+    height,
+  });
+
+  it("leaves labels that do not touch where they are", () => {
+    expect(labelOffsets([box(0, 0), box(100, 0), box(0, 50)])).toEqual([0, 0, 0]);
+  });
+
+  it("moves a later label below, then above, an earlier one it would overlap", () => {
+    expect(labelOffsets([box(0, 0), box(10, 2)])).toEqual([0, 11]);
+    expect(labelOffsets([box(0, 0), box(0, 11), box(5, 0)])).toEqual([0, 0, -11]);
+  });
+
+  it("keeps a label in place when every nearby slot is taken", () => {
+    const stack = [-2, -1, 0, 1, 2].map((row) => box(0, row * 11));
+    expect(labelOffsets([...stack, box(0, 0)]).at(-1)).toBe(0);
+  });
+});
+
+describe("changeGhosts ordering", () => {
+  it("orders changes by their parsed time, not by how the timestamp is written", () => {
+    const at = (createdAt: string, to: readonly [number, number]): NightshiftChangeRecord => ({
+      change: { ...proposedChange!, createdAt, ops: [{ ...proposedChange!.ops[0]!, to }] },
+      status: "proposed",
+    });
+    // 02:00+05:00 is 21:00 the day before, so the 01:00Z change is the newer one.
+    const ghosts = changeGhosts(
+      [at("2026-12-12T02:00:00+05:00", [1, 1]), at("2026-12-12T01:00:00Z", [2, 2])],
+      scene,
+    );
+    expect(ghosts.get("east")?.to).toEqual([2, 2]);
   });
 });

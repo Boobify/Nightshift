@@ -72,6 +72,67 @@ export const viewToWorld = (view: PlanView, [vx, vy]: Point): Point => [
   (vy - VIEWPORT.height / 2) / view.scale + view.cz,
 ];
 
+/** The fitted view of the objects and both ends of every ghost, so nothing drawn starts off screen. */
+export const planFit = (
+  objects: ReadonlyArray<Pick<NightshiftSceneObject, "position" | "size">>,
+  ghosts: ReadonlyMap<string, ChangeGhost>,
+) =>
+  fitView(
+    planBounds(
+      objects,
+      [...ghosts.values()].flatMap((g) => [g.from, g.to]),
+    ),
+  );
+
+export const isInView = (view: PlanView, point: Point, margin = 0) => {
+  const [x, y] = worldToView(view, point);
+  return (
+    x >= margin && x <= VIEWPORT.width - margin && y >= margin && y <= VIEWPORT.height - margin
+  );
+};
+
+/** A plain wheel scrolls the panel; Ctrl or ⌘ zooms, and a trackpad pinch arrives as Ctrl+wheel. */
+export const wheelIntent = (event: { readonly ctrlKey: boolean; readonly metaKey: boolean }) =>
+  event.ctrlKey || event.metaKey ? "zoom" : "scroll";
+
+const MIN_LABEL_SCREEN_PX = 11;
+
+/** Label size in view units for a plan drawn `renderedWidth` pixels wide: at least 11 px on screen. */
+export const labelFontSize = (renderedWidth: number) =>
+  renderedWidth > 0
+    ? Math.max(10, Math.round((MIN_LABEL_SCREEN_PX * VIEWPORT.width) / renderedWidth))
+    : 10;
+
+export interface LabelBox {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+const overlaps = (a: LabelBox, b: LabelBox) =>
+  a.left < b.left + b.width &&
+  b.left < a.left + a.width &&
+  a.top < b.top + b.height &&
+  b.top < a.top + a.height;
+
+/**
+ * Vertical offsets that keep each label off the ones before it, tried one and two rows below
+ * then above; a label with no free slot stays put. Earlier labels win.
+ */
+export function labelOffsets(boxes: ReadonlyArray<LabelBox>): number[] {
+  const placed: LabelBox[] = [];
+  return boxes.map((box) => {
+    const row = box.height + 1;
+    const dy =
+      [0, row, -row, 2 * row, -2 * row].find((offset) =>
+        placed.every((other) => !overlaps({ ...box, top: box.top + offset }, other)),
+      ) ?? 0;
+    placed.push({ ...box, top: box.top + dy });
+    return dy;
+  });
+}
+
 /** Keeps zoom between a quarter of the fitted scale and 40 times it. */
 export const clampScale = (scale: number, fitScale: number) =>
   Math.min(Math.max(scale, fitScale / 4), fitScale * 40);
@@ -143,14 +204,15 @@ export function changeGhosts(
   changes: ReadonlyArray<NightshiftChangeRecord>,
   scene: Pick<NightshiftScene, "id" | "objects">,
 ) {
-  const at = (record: NightshiftChangeRecord) => record.appliedAt ?? record.change.createdAt;
+  const at = (record: NightshiftChangeRecord) =>
+    Date.parse(record.appliedAt ?? record.change.createdAt);
   const newestFirst = changes
     .filter(
       (record) =>
         record.change.sceneId === scene.id &&
         (record.status === "proposed" || record.status === "applied"),
     )
-    .toSorted((a, b) => at(b).localeCompare(at(a)));
+    .toSorted((a, b) => at(b) - at(a));
   const ids = new Set(scene.objects.map((o) => o.id));
   const ghosts = new Map<string, ChangeGhost>();
   for (const record of newestFirst) {

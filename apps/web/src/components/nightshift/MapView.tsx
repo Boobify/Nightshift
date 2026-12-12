@@ -52,9 +52,11 @@ export function MapView(props: NightshiftTabProps) {
   const baseId = useId();
   const { state, threadRef } = props;
   const { selectedObjectId } = useNightshiftView(threadRef);
-  const [level, setLevel] = useState(ALL_LEVELS);
+  const [slice, setSlice] = useState({ sceneId: state.scene?.id, level: ALL_LEVELS });
   const plan = useRef<SVGSVGElement>(null);
   const scene = state.scene;
+  // A slice belongs to the scene it was picked on; a new scene starts at all heights.
+  const level = slice.sceneId === scene?.id ? slice.level : ALL_LEVELS;
 
   if (scene === null) {
     return (
@@ -91,7 +93,10 @@ export function MapView(props: NightshiftTabProps) {
   const spawn = scene.objects.find((o) => o.role === "spawn");
   const path = jewel && spawn ? fastestRoute(scene, spawn.id, jewel.id)?.path : undefined;
   const route = jewel && path ? routeLegs(scene, path, jewel.pickupSeconds ?? 0) : null;
-  const ghosts = changeGhosts(state.changes, scene);
+  // The plan leaves out a route or a change that touches an object the slice hides.
+  const shownIds = new Set(shown.objects.map((o) => o.id));
+  const shownRoute = route && path?.every((id) => shownIds.has(id)) ? route : null;
+  const ghosts = changeGhosts(state.changes, shown);
   const selectedRows = selected
     ? checkRows({
         rules: state.rules,
@@ -109,7 +114,7 @@ export function MapView(props: NightshiftTabProps) {
         <Select
           value={level}
           disabled={levels.length === 0}
-          onValueChange={(value) => setLevel(value ?? ALL_LEVELS)}
+          onValueChange={(value) => setSlice({ sceneId: scene.id, level: value ?? ALL_LEVELS })}
         >
           <SelectTrigger
             size="sm"
@@ -140,9 +145,10 @@ export function MapView(props: NightshiftTabProps) {
 
       <ScenePlan
         ref={plan}
-        key={scene.id}
+        // A new scene or slice opens fitted to what it shows.
+        key={`${scene.id}:${level}`}
         scene={shown}
-        route={route}
+        route={shownRoute}
         ghosts={ghosts}
         selectedId={selectedObjectId}
         onSelect={select}
@@ -179,7 +185,7 @@ export function MapView(props: NightshiftTabProps) {
         </section>
       ) : null}
 
-      <PlanLegend scene={shown} hasRoute={route !== null} ghosts={ghosts} />
+      <PlanLegend scene={shown} hasRoute={shownRoute !== null} ghosts={ghosts} />
 
       {selected ? (
         <ObjectDetails
