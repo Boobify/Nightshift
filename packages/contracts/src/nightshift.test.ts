@@ -1,0 +1,51 @@
+import { describe, expect, it } from "vite-plus/test";
+import * as Schema from "effect/Schema";
+
+import { NightshiftCheckRun, NightshiftFixtureImport } from "./nightshift.ts";
+
+const decodeRun = Schema.decodeUnknownSync(NightshiftCheckRun);
+const decodeFixture = Schema.decodeUnknownSync(NightshiftFixtureImport);
+
+const run = {
+  id: "run-1",
+  ruleId: "rule-1",
+  sceneId: "scene-1",
+  sceneRevision: "abc",
+  state: "pass",
+  method: "simulated",
+  environment: "Offline fixture",
+  source: "fixture",
+  sample: true,
+  startedAt: "2026-12-12T00:00:00.000Z",
+  finishedAt: "2026-12-12T00:00:00.000Z",
+  summary: "ok",
+  missing: [],
+};
+
+describe("NightshiftCheckRun", () => {
+  it("rejects a run recorded as stale, since staleness is derived", () => {
+    expect(decodeRun(run).state).toBe("pass");
+    expect(() => decodeRun({ ...run, state: "stale" })).toThrow();
+  });
+});
+
+describe("NightshiftFixtureImport", () => {
+  const fixture = {
+    kind: "synthetic-fixture",
+    venue: "v",
+    units: "studs",
+    speed: 10,
+    pickupSeconds: 0,
+    minimumSeconds: 1,
+    points: { spawn: [0, 0] },
+    edges: [],
+  };
+
+  it("rejects non-finite coordinates and oversized imports", () => {
+    expect(decodeFixture(fixture).points).toEqual({ spawn: [0, 0] });
+    expect(() => decodeFixture({ ...fixture, points: { spawn: [0, "1"] } })).toThrow();
+    expect(() => decodeFixture({ ...fixture, points: { spawn: [0, Infinity] } })).toThrow();
+    const points = Object.fromEntries(Array.from({ length: 5001 }, (_, i) => [`p${i}`, [0, 0]]));
+    expect(() => decodeFixture({ ...fixture, points })).toThrow();
+  });
+});

@@ -755,6 +755,30 @@
     "./turnFoldReplies": {
       "types": "./src/turnFoldReplies.ts",
       "import": "./src/turnFoldReplies.ts"
+    },
+    "./nightshift/fixture": {
+      "types": "./src/nightshift/fixture.ts",
+      "import": "./src/nightshift/fixture.ts"
+    },
+    "./nightshift/revision": {
+      "types": "./src/nightshift/revision.ts",
+      "import": "./src/nightshift/revision.ts"
+    },
+    "./nightshift/route": {
+      "types": "./src/nightshift/route.ts",
+      "import": "./src/nightshift/route.ts"
+    },
+    "./nightshift/checks": {
+      "types": "./src/nightshift/checks.ts",
+      "import": "./src/nightshift/checks.ts"
+    },
+    "./nightshift/change": {
+      "types": "./src/nightshift/change.ts",
+      "import": "./src/nightshift/change.ts"
+    },
+    "./nightshift/compare": {
+      "types": "./src/nightshift/compare.ts",
+      "import": "./src/nightshift/compare.ts"
     }
   },
   "scripts": {
