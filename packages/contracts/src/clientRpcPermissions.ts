@@ -149,12 +149,13 @@ export function clientRpcRequiredScopes(
     return [AuthAccessWriteScope, AuthOrchestrationReadScope];
   }
   // Connecting Studio starts a program on the host (a typed command, or the one saved before).
+  // Importing media reads a file anywhere on the host, which project file access does not cover.
   if (
     method === WS_METHODS.nightshiftExecute &&
     typeof input === "object" &&
     input !== null &&
     "type" in input &&
-    input.type === "connectStudio"
+    (input.type === "connectStudio" || input.type === "importMedia")
   ) {
     return [AuthFilesystemWriteScope, AuthTerminalOperateScope];
   }

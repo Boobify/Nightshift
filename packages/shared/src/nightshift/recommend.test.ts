@@ -5,7 +5,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { applySceneChange } from "./change.ts";
 import { runChecks } from "./checks.ts";
 import { defaultRules, ZOO_SAMPLE_FIXTURE, sceneFromFixture } from "./fixture.ts";
-import { recommend } from "./recommend.ts";
+import { STARTER_CHECKLIST } from "./demo.ts";
+import { demoStatusLine, recommend } from "./recommend.ts";
 import { fiveJewelSampleScene } from "./fixtures/fiveJewel.ts";
 import { sceneRevision } from "./revision.ts";
 import { sampleRouteRules } from "./suite.ts";
@@ -365,5 +366,31 @@ describe("recommend", () => {
       ],
     });
     expect(later.recommendations.filter((r) => r.tier === "goal-blocker")).toEqual([]);
+  });
+
+  it("asks for the first missing demo item tonight, with its smallest next capture", () => {
+    const [coldJoin, bothRoles, rematch] = STARTER_CHECKLIST;
+    const demo = [
+      { item: coldJoin!, status: "ready" as const },
+      { item: bothRoles!, status: "stale" as const },
+      { item: rematch!, status: "missing" as const },
+    ];
+    const demoTonight = recommend({ ...base, demo }).recommendations.find((r) =>
+      r.key.startsWith("demo:"),
+    );
+    expect(demoTonight).toMatchObject({
+      key: "demo:missing:rematch",
+      tier: "goal-blocker",
+      title:
+        "Rematch under five seconds has no evidence yet. Record the end screen through to the rematch with a visible clock.",
+      action: { kind: "open-demo" },
+    });
+    // Only in that focus.
+    expect(
+      recommend({ ...base, focus: "full-rebuild", demo }).recommendations.some((r) =>
+        r.key.startsWith("demo:"),
+      ),
+    ).toBe(false);
+    expect(demoStatusLine(demo)).toBe("Footage ready: 1/3 items. Retention is unknown.");
   });
 });

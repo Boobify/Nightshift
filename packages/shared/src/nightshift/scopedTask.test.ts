@@ -62,6 +62,9 @@ const state = {
   briefAvailable: false,
   scenarios: [],
   playtests: [],
+  media: [],
+  mediaFolder: "",
+  demo: { checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" },
 } satisfies Extract<NightshiftProjectState, { enabled: true }>;
 const pickup = recommendations[0]!;
 

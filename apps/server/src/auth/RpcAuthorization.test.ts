@@ -146,7 +146,7 @@ describe("RPC scope middleware", () => {
   );
 });
 
-it.effect("requires terminal operate before Nightshift starts the Studio MCP program", () =>
+it.effect("requires terminal operate before Nightshift runs Studio or reads host files", () =>
   Effect.gen(function* () {
     const group = WsRpcGroup.omit(
       ...[...WsRpcGroup.requests.keys()].filter(
@@ -171,16 +171,32 @@ it.effect("requires terminal operate before Nightshift starts the Studio MCP pro
       ),
     );
     yield* client[WS_METHODS.nightshiftExecute]({ type: "runChecks", projectId });
+    // Browser-made bytes arrive in the request, so writing the project is enough.
+    yield* client[WS_METHODS.nightshiftExecute]({
+      type: "saveMediaBytes",
+      projectId,
+      name: "plan.png",
+      base64: "iVBORw0KGgo=",
+      truth: "simulation",
+    });
     for (const command of [
       { type: "connectStudio", projectId },
       { type: "connectStudio", projectId, command: { command: "calc.exe", args: [] } },
+      // Reads a file anywhere on the host, not just the project's.
+      {
+        type: "importMedia",
+        projectId,
+        sourcePath: "C:/Users/someone/clip.mp4",
+        truth: "actual-gameplay",
+        kind: "clip",
+      },
     ] as const) {
       expect(yield* client[WS_METHODS.nightshiftExecute](command).pipe(Effect.flip)).toMatchObject({
         _tag: "EnvironmentAuthorizationError",
         requiredPermission: AuthTerminalOperateScope,
       });
     }
-    expect(handled).toEqual(["runChecks"]);
+    expect(handled).toEqual(["runChecks", "saveMediaBytes"]);
   }),
 );
 

@@ -18,6 +18,8 @@ const MAX_LINES = 100;
 const MAX_IMPORT_CHARS = 8_000_000;
 const MAX_LATEST = 400;
 const MAX_DESIGN_CHARS = 512 * 1024;
+// 4 MiB of bytes as base64.
+const MAX_MEDIA_BASE64_CHARS = Math.ceil((4 * 1024 * 1024) / 3) * 4;
 
 export const NightshiftEvidenceBasis = Schema.Literals([
   "design-goal",
@@ -467,6 +469,7 @@ export const NightshiftRecommendation = Schema.Struct({
       "open-studio",
       "set-target",
       "open-playtest",
+      "open-demo",
     ]),
     ruleId: Schema.optionalKey(Id),
     subjectId: Schema.optionalKey(Id),
@@ -671,6 +674,95 @@ export type NightshiftPlaytestLogBatch = typeof NightshiftPlaytestLogBatch.Type;
 export const NightshiftGetScenarioInput = Schema.Struct({ projectId: ProjectId, scenarioId: Id });
 export type NightshiftGetScenarioInput = typeof NightshiftGetScenarioInput.Type;
 
+/** What a piece of media shows: only `actual-gameplay` can prove a gameplay claim. */
+export const NightshiftMediaTruth = Schema.Literals([
+  "actual-gameplay",
+  "simulation",
+  "draft-copy",
+  "concept",
+]);
+export type NightshiftMediaTruth = typeof NightshiftMediaTruth.Type;
+
+export const NightshiftMediaKind = Schema.Literals(["screenshot", "clip", "other"]);
+export type NightshiftMediaKind = typeof NightshiftMediaKind.Type;
+
+const NightshiftMediaMarker = Schema.Struct({
+  label: Name.check(Schema.isNonEmpty()),
+  atSeconds: Schema.optionalKey(NonNegative),
+});
+
+/** One file in `.nightshift/media/`, stored as `<id>.<ext>`; `name` is the file it came from. */
+export const NightshiftMediaItem = Schema.Struct({
+  id: Id,
+  file: Name,
+  name: Name,
+  kind: NightshiftMediaKind,
+  truth: NightshiftMediaTruth,
+  capturedAt: Schema.optionalKey(IsoDateTime),
+  importedAt: IsoDateTime,
+  sizeBytes: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  sha256: Id,
+  sceneRevision: Schema.optionalKey(Id),
+  note: Schema.optionalKey(Text),
+  markers: Schema.Array(NightshiftMediaMarker).check(Schema.isMaxLength(MAX_LINES)),
+});
+export type NightshiftMediaItem = typeof NightshiftMediaItem.Type;
+
+export const NightshiftDemoEvidence = Schema.Struct({
+  kind: Schema.Literals(["run", "playtest", "media"]),
+  ref: Id,
+});
+export type NightshiftDemoEvidence = typeof NightshiftDemoEvidence.Type;
+
+export const NightshiftChecklistItem = Schema.Struct({
+  id: Id,
+  label: Name.check(Schema.isNonEmpty()),
+  // The smallest capture that would give this item evidence.
+  nextCapture: Text,
+  // Media must be labelled actual gameplay to count; false for items such as written reset steps.
+  gameplay: Schema.Boolean,
+  evidence: Schema.Array(NightshiftDemoEvidence).check(Schema.isMaxLength(20)),
+  // The person's own tick; it never makes an item ready.
+  ticked: Schema.optionalKey(Schema.Boolean),
+});
+export type NightshiftChecklistItem = typeof NightshiftChecklistItem.Type;
+
+export const NightshiftChecklistStatus = Schema.Literals([
+  "ready",
+  "missing",
+  "stale",
+  "did-not-pass",
+  "not-gameplay",
+]);
+export type NightshiftChecklistStatus = typeof NightshiftChecklistStatus.Type;
+
+export const NightshiftRunSheet = Schema.Struct({
+  rows: Schema.Array(
+    Schema.Struct({
+      seconds: NonNegative,
+      startingState: Text,
+      inputs: Text,
+      audienceSees: Text,
+      otherPlayer: Text,
+      recovery: Text,
+    }),
+  ).check(Schema.isMaxLength(MAX_LINES)),
+  resetSteps: Text,
+  fallbackMediaId: Schema.optionalKey(Id),
+});
+export type NightshiftRunSheet = typeof NightshiftRunSheet.Type;
+
+const MAX_DEMO_ITEMS = 50;
+
+export const NightshiftDemoState = Schema.Struct({
+  checklist: Schema.Array(
+    Schema.Struct({ item: NightshiftChecklistItem, status: NightshiftChecklistStatus }),
+  ).check(Schema.isMaxLength(MAX_DEMO_ITEMS)),
+  runSheet: NightshiftRunSheet,
+  drafts: Text,
+});
+export type NightshiftDemoState = typeof NightshiftDemoState.Type;
+
 const emptyList = <S extends Schema.Top>(schema: S) =>
   Schema.Array(schema).pipe(Schema.withDecodingDefault(Effect.succeed([])));
 
@@ -719,6 +811,15 @@ export const NightshiftProjectState = Schema.Union([
     // Newest first, at most 50 each; full records are read on demand.
     scenarios: emptyList(NightshiftScenarioSummary),
     playtests: emptyList(NightshiftPlaytestSummary),
+    // Newest first, metadata only: bytes are served through the app's asset route.
+    media: emptyList(NightshiftMediaItem),
+    // The absolute `.nightshift/media` folder on the server's machine.
+    mediaFolder: Schema.String.pipe(Schema.withDecodingDefault(Effect.succeed(""))),
+    demo: NightshiftDemoState.pipe(
+      Schema.withDecodingDefault(
+        Effect.succeed({ checklist: [], runSheet: { rows: [], resetSteps: "" }, drafts: "" }),
+      ),
+    ),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -842,13 +943,49 @@ export const NightshiftCommand = Schema.Union([
   command("attachPlaytestEvidence", { playtestId: Id, evidence: NightshiftEvidence }),
   command("finishPlaytest", { playtestId: Id }),
   command("cancelPlaytest", { playtestId: Id }),
+  // Copies a file already on the server's machine; its bytes never travel through the RPC.
+  command("importMedia", {
+    sourcePath: StudioText.check(Schema.isNonEmpty()),
+    truth: NightshiftMediaTruth,
+    kind: NightshiftMediaKind,
+    capturedAt: Schema.optionalKey(IsoDateTime),
+    note: Schema.optionalKey(Text),
+  }),
+  // A small image made in the browser, such as the plan screenshot.
+  command("saveMediaBytes", {
+    name: Name.check(Schema.isNonEmpty()),
+    base64: Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_MEDIA_BASE64_CHARS)),
+    truth: NightshiftMediaTruth,
+  }),
+  // An empty note clears it.
+  command("updateMedia", {
+    mediaId: Id,
+    truth: Schema.optionalKey(NightshiftMediaTruth),
+    kind: Schema.optionalKey(NightshiftMediaKind),
+    capturedAt: Schema.optionalKey(IsoDateTime),
+    note: Schema.optionalKey(Text),
+    markers: Schema.optionalKey(
+      Schema.Array(NightshiftMediaMarker).check(Schema.isMaxLength(MAX_LINES)),
+    ),
+  }),
+  command("removeMedia", { mediaId: Id }),
+  command("saveDemo", {
+    checklist: Schema.optionalKey(
+      Schema.Array(NightshiftChecklistItem).check(Schema.isMaxLength(MAX_DEMO_ITEMS)),
+    ),
+    runSheet: Schema.optionalKey(NightshiftRunSheet),
+    drafts: Schema.optionalKey(Text),
+  }),
+  command("exportHandoff", {}),
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
 export const NightshiftCommandResult = Schema.Struct({
   state: NightshiftProjectState,
-  // `exportProject` only: the export's path relative to the workspace root.
+  // `exportProject` and `exportHandoff`: the export's path relative to the workspace root.
   exportPath: Schema.optionalKey(Text),
+  // `importMedia` and `saveMediaBytes`: the new item's id.
+  mediaId: Schema.optionalKey(Id),
 });
 export type NightshiftCommandResult = typeof NightshiftCommandResult.Type;
 

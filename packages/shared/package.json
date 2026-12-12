@@ -827,6 +827,10 @@
     "./nightshift/playtest": {
       "types": "./src/nightshift/playtest.ts",
       "import": "./src/nightshift/playtest.ts"
+    },
+    "./nightshift/demo": {
+      "types": "./src/nightshift/demo.ts",
+      "import": "./src/nightshift/demo.ts"
     }
   },
   "scripts": {

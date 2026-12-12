@@ -2,6 +2,7 @@ import {
   canonicalJsonDigest,
   type NightshiftChangeRecord,
   type NightshiftCheckRule,
+  type NightshiftDemoState,
   type NightshiftCheckRun,
   type NightshiftFocus,
   type NightshiftInvalidation,
@@ -88,6 +89,7 @@ export function recommend(input: {
   readonly problems: ReadonlyArray<NightshiftProblem>;
   readonly now: string;
   readonly invalidations?: ReadonlyArray<NightshiftInvalidation>;
+  readonly demo?: NightshiftDemoState["checklist"];
 }) {
   const { scene, sceneRevision } = input;
   const staleness = { rules: input.rules, invalidations: input.invalidations ?? [] };
@@ -126,6 +128,27 @@ export function recommend(input: {
         nextExperiment: "Compare the scene with its last known revision and record the undo.",
         wouldChange: "An inverse change stored with the record.",
         action: { kind: "review-change", changeId: record.change.id },
+      },
+    });
+  }
+
+  const missingDemo = input.demo?.find((entry) => entry.status === "missing");
+  if (input.focus === "demo-tonight" && missingDemo) {
+    const { item } = missingDemo;
+    candidates.push({
+      recommendation: {
+        key: `demo:missing:${item.id}`,
+        tier: "goal-blocker",
+        title: `${item.label} has no evidence yet. ${item.nextCapture.replace(/\.+$/, "")}.`,
+        reason: "The demo checklist links no check run, playtest or media item to this item.",
+        runIds: [],
+        changeIds: [],
+        effort: "small",
+        nextExperiment: item.nextCapture,
+        wouldChange: item.gameplay
+          ? "A linked capture labelled actual gameplay, a passing check or a passed playtest."
+          : "A linked record for this item.",
+        action: { kind: "open-demo" },
       },
     });
   }
@@ -380,4 +403,10 @@ export function recommend(input: {
     .map((c) => c.recommendation);
   hidden.sort((a, b) => a.key.localeCompare(b.key));
   return { recommendations, hidden, hiddenCount: hidden.length };
+}
+
+/** The honest status line for Today in the demo focus; Nightshift holds no audience metrics. */
+export function demoStatusLine(checklist: NightshiftDemoState["checklist"]) {
+  const ready = checklist.filter((entry) => entry.status === "ready").length;
+  return `Footage ready: ${ready}/${checklist.length} items. Retention is unknown.`;
 }
