@@ -19,6 +19,7 @@ import {
 } from "@t3tools/shared/nightshift/identity";
 
 import { cliTestFiles } from "../../scripts/lib/cli-test-files";
+import { nightshiftBrandTransform } from "../../scripts/lib/nightshift-brand-transform";
 import { loadRepoEnv } from "../../scripts/lib/public-config";
 import { resolveTaggedSourceVersion } from "../../scripts/lib/tagged-source-version";
 import { thirdPartyLicensesPlugin } from "../../scripts/lib/third-party-licenses";
@@ -412,6 +413,7 @@ export default defineConfig(({ command, mode }) => {
     },
     assetsInclude: ["**/*.wasm"],
     plugins: [
+      nightshiftBrandTransform(),
       bootstrapTitlePlugin(),
       devCompressionPlugin(),
       desktopFrontendPlugin(),
@@ -548,7 +550,10 @@ export default defineConfig(({ command, mode }) => {
         },
       },
     },
-    worker: { format: "es", plugins: () => [wholeCjkFontsOnlyPlugin()] },
+    worker: {
+      format: "es",
+      plugins: () => [nightshiftBrandTransform(), wholeCjkFontsOnlyPlugin()],
+    },
     test: {
       projects: [
         ...(namesUnitTest === false ? [] : [defineProject(unitTestProject)]),
