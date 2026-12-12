@@ -2,7 +2,7 @@
 
 A short script for showing Nightshift, from opening a project to restoring the sample. It runs on the built-in "Zoo crossing" sample, which is synthetic fixture data: say so, the app does (`SAMPLE`). No Studio is needed.
 
-The screenshots are from the controller's run of this loop in the real app (development build in a browser, isolated data folder) and live in `C:\Users\Owner\.t3\scratch\2026-12-12-astra-prompt-md-t3-context-e2da09cf\evidence\screenshots\`.
+The screenshots are from the controller's run of this loop in the real app (development build in a browser, isolated data folder) and live in the `evidence\screenshots\` folder kept beside the checkout, outside the repository.
 
 | Step | Do                                                                        | Point out                                                                                                                                                                                                                             | Screenshot                                                              |
 | ---- | ------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |

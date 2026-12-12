@@ -36,7 +36,7 @@ These upstream tests fail on Windows before and after the fork's changes, for re
 
 ## Verified by hand in the real app
 
-All by the controller, recorded in the ledger, with screenshots in `C:\Users\Owner\.t3\scratch\2026-12-12-astra-prompt-md-t3-context-e2da09cf\evidence\screenshots\`.
+All by the controller, recorded in the ledger, with screenshots in the `evidence\screenshots\` folder kept beside the checkout, outside the repository.
 
 | What                                 | How                                                                                    | Result                                                                                                                                                                                                                                                                                                                                                                                            |
 | ------------------------------------ | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
