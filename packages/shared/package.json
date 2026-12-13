@@ -832,6 +832,10 @@
       "types": "./src/nightshift/playtest.ts",
       "import": "./src/nightshift/playtest.ts"
     },
+    "./nightshift/playtestSignals": {
+      "types": "./src/nightshift/playtestSignals.ts",
+      "import": "./src/nightshift/playtestSignals.ts"
+    },
     "./nightshift/demo": {
       "types": "./src/nightshift/demo.ts",
       "import": "./src/nightshift/demo.ts"

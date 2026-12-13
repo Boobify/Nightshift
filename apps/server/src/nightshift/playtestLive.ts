@@ -129,6 +129,8 @@ export const make = Effect.fn("NightshiftPlaytestLive.make")(function* (deps: {
       const bound = canonicalJsonDigest(binding);
       let previous: ReadonlyArray<string> = [];
       let verifiedAt = Number.NEGATIVE_INFINITY;
+      // The first read can hold lines printed before the session started, so only later reads are timed.
+      let first = true;
       while (true) {
         const current = yield* currentBinding(root);
         if (current === undefined || canonicalJsonDigest(current) !== bound) {
@@ -149,8 +151,12 @@ export const make = Effect.fn("NightshiftPlaytestLive.make")(function* (deps: {
           projectId,
           root,
           playtestId,
-          fresh.map((line) => lineEvent(line, read.side, true)),
+          fresh.map((line) => ({
+            ...lineEvent(line, read.side, true),
+            ...(first ? {} : { captured: true as const }),
+          })),
         );
+        first = false;
         if (stop) return;
         yield* Effect.sleep(CONSOLE_POLL);
       }

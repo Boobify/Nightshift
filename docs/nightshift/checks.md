@@ -49,6 +49,7 @@ Roblox ranks Home recommendations on play-through rate, first-play bounce (under
 - **Where the code comes from**, in order: Luau files on disk in the project (`.luau`, `.lua`, the Rojo or Script Sync case); if there are none, the bound Studio place through `script_grep` (see [studio.md](./studio.md)); otherwise every code item is `unknown` with "No scripts to read". The result says which was read and how many files.
 - **What a pass means**: the API name appears in a script line outside a `--` comment, at the file and line shown (first match, with a count). The method is `static`: it shows the call exists, not that it runs or works. Not found is `fail`, naming the API. Economy events apply only when the scripts use `MarketplaceService`; otherwise the item is `unknown` with "Not applicable", never a pass. A manual item is never passed without a recorded observation.
 - **Staleness** follows scripts only: "Mark scripts changed" makes launch results stale; a scene revision change does not. Each disk result records a digest of the file list, sizes and times (a Studio result, of the matches); running the checks again with the same scene, rules and scripts writes nothing.
+- **Measured from playtests**: when a playtest ends with a first round time from its [`[NS]` markers](./playtest-markers.md) (`t` on the game's clock, or live console read times, labelled "from log times"), it is stored as a measured run of `launch-first-round-under-60s`: pass at 60 s or under, fail "inside the 61–180 s bounce window" up to 180 s, fail "past both bounce windows" above. The same time goes to a first-session rule whose title or goal names a round, or the open `first-session-milestone`, when the `player_joined` marker gives the entry and intro variant. Pasted or agent lines without `t` record nothing; a cancelled session records only failures; a session records once, when it ends.
 - **Recommendations**: open launch items become at most three polish recommendations, one per theme (first session, friends and sharing, analytics), below every geometry failure and regression.
 - The Launch group comes with "Install the After Hours checks", not with the plain zoo sample. Agents see the list and each item's state in `nightshift_status`.
 
@@ -95,7 +96,7 @@ You must give:
 
 Evidence is one item per line as `<kind> <ref>`, with kind `media`, `note`, `run`, `thread` or `playtest`; "Add media from the library" fills in a media line. A straight-line lower bound can never be recorded as a pass. Refusals appear in the open form; nothing is written.
 
-A playtest assertion linked to a rule becomes a manual result when the session finishes (see the Playtest tab). A timed rule cannot be passed this way, because an assertion carries no value; the reason is shown on the session.
+A playtest assertion linked to a rule becomes a manual result when the session finishes (see the Playtest tab). A first round time from a session's markers becomes a measured result (see [Launch readiness](#launch-readiness)). A timed rule cannot be passed this way, because an assertion carries no value; the reason is shown on the session.
 
 ## Environments and comparisons
 

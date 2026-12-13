@@ -23397,5 +23397,104 @@
   "739501cfc7112104": "Mark as sandbox",
   "9827a26955300013": ["Mark ", { "i": 1, "v": "v" }, " as the sandbox?"],
   "8b8f7cbcf94f7bf0": "Nightshift may build and generate in this place. Use a scratch place, not your game.",
-  "5708f0e42d685de3": "Nightshift only reads your game place. It never edits, saves or plays it, and generates models only in a sandbox place you mark below."
+  "5708f0e42d685de3": "Nightshift only reads your game place. It never edits, saves or plays it, and generates models only in a sandbox place you mark below.",
+  "663708ca1f6235aa": "First round time unknown: no player_joined marker.",
+  "c0558428c71e079c": "First round time unknown: no round_start marker.",
+  "5827f4f4e07bdb45": "First round time unknown: the markers carry no t, and pasted or agent lines carry the time they were submitted.",
+  "e98233719f102ba4": "First round time unknown: the first round started before the first join in this log.",
+  "409c22854f5b27ea": [["seconds"], " s from joining to the first round: within 60 s."],
+  "f78c56a73489a42b": [
+    ["seconds"],
+    " s from joining to the first round: inside the 61–180 s bounce window."
+  ],
+  "47434e60166975e9": [
+    ["seconds"],
+    " s from joining to the first round: past both bounce windows."
+  ],
+  "e660f0d7677f0b12": "From [NS] t markers, on the game's clock.",
+  "0111cc9b46930a36": "From log times, to within one 2 s console read.",
+  "f27eb81fb119ff4b": ["Too few rounds to judge (", ["n"], ")"],
+  "dbdb596fe70473a8": ["Wins per side: ", ["sides"], " (n = ", ["n"], ")"],
+  "cfaf4125c0426411": "Median first round: none timed yet",
+  "7cc7d1853cd748d3": ["Median first round: ", ["seconds"], " s (n = ", ["n"], ")"],
+  "2f91993357f7089b": ["Clip of round ", ["round"], ", margin ", ["margin"]],
+  "8e17064691b3ff3a": ["Attach a clip of round ", ["round"], ", margin ", ["margin"]],
+  "629e3be79399b6ca": "How to add markers",
+  "ff3b45a179bd489c": "Signals",
+  "1c655b028c174e60": "No [NS] markers in this log.",
+  "af1aa23d9bc410ad": [
+    { "i": 1, "v": "v" },
+    " markers · ",
+    { "i": 2, "v": "v" },
+    " lines were not markers"
+  ],
+  "0bbf6ef7a7423c09": "· only the first 5000 markers were read",
+  "e3823e9c6fbd5830": "No rounds in this log.",
+  "2f2b3e4c559c72a1": "Round",
+  "35990f4ebf4d7b60": "Winner",
+  "2a22bc99bd797854": "Margin",
+  "b8ee31bb4f485919": "Reason",
+  "06e8ab3221ccd4e4": "not ended",
+  "ad5e2e8c8ffa5190": [
+    "Close calls (won by under ",
+    { "i": 1, "v": "v" },
+    " s):",
+    " ",
+    { "i": 2, "v": "v" }
+  ],
+  "436ea1688654acad": [
+    "No player stood still for more than ",
+    { "i": 1, "v": "v" },
+    " s inside a round."
+  ],
+  "efe8060186290195": [
+    "Stuck: ",
+    { "i": 1, "v": "v" },
+    " stayed within 1 stud for",
+    " ",
+    { "i": 2, "v": "v" },
+    " in round ",
+    { "i": 3, "v": "v" }
+  ],
+  "bd580082073b98da": "Out of bounds: not evaluated, no scene with bounds for this session.",
+  "7e81f0a1bc66b90a": "Out of bounds: no position past the scene's extent and 20 studs.",
+  "d1a4d8e058128efe": [
+    "Out of bounds: ",
+    { "i": 1, "v": "v" },
+    " positions past the scene's extent and 20 studs, first at",
+    " ",
+    { "i": 2, "v": "v" }
+  ],
+  "33c1454c5df94127": [
+    "Stored as measured run ",
+    { "i": 1, "v": "v" },
+    " for",
+    " ",
+    { "i": 2, "v": "v" }
+  ],
+  "16f9ac07bbf758f2": ["Not stored for ", { "i": 1, "v": "v" }, ": ", { "i": 2, "v": "v" }],
+  "6e612d61fa9a8e06": [
+    "Round ",
+    { "i": 1, "v": "v" },
+    ", won by ",
+    { "i": 2, "v": "v" },
+    " by",
+    " ",
+    { "i": 3, "v": "v" }
+  ],
+  "fc744ff6328d33ea": "Attach a clip",
+  "27c34abaffd4e02e": "No ended session has [NS] markers yet.",
+  "2c8021452161af93": [
+    { "i": 1, "v": "v" },
+    " rounds in ",
+    { "i": 2, "v": "v" },
+    " sessions with markers"
+  ],
+  "0c48d2743cad1bb5": [
+    "Close calls (won by under ",
+    { "i": 1, "v": "v" },
+    " s): ",
+    { "i": 2, "v": "v" }
+  ],
+  "00f1e845fab7d725": "Rounds"
 }
