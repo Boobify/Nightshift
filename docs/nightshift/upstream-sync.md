@@ -129,9 +129,9 @@ The 17 other files both sides changed merged cleanly; for each, `git diff 506312
 
 No upstream commit adds telemetry or analytics calls, new outbound URLs other than the tagger's, `~/.t3` paths, ports, or PATH edits.
 
-### Follow-up merge of after-hours 56c8a516
+### Follow-up merge of after-hours a8356af50d
 
-`after-hours` moved on while the trial ran, so it was merged in as well (`a114ba80e3`). Only the web catalogs and `agentContextBudget.json` conflicted; they were resolved the same way (this branch's catalog order, then the 129 keys `after-hours` added, minus one key `after-hours` removed from source; budget remeasured at 70524). The isolation search still prints 168 lines and the brand search 364, and `apps/server/src/persistence` is unchanged from the fork base.
+`after-hours` moved on while the trial ran, so it was merged in as well (`a114ba80e3`, second parent `a8356af50d`, which includes `56c8a516`; the commit title names `56c8a516`). Only the web catalogs and `agentContextBudget.json` conflicted; they were resolved the same way (this branch's catalog order, then the 129 keys `after-hours` added, minus one key `after-hours` removed from source; budget remeasured at 70524). The isolation search still prints 168 lines and the brand search 364, and `apps/server/src/persistence` is unchanged from the fork base.
 
 ### Test results on the trial branch
 
