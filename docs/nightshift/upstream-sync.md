@@ -1,6 +1,6 @@
 # Syncing with upstream T3 Code
 
-Nightshift is branch `after-hours` on top of T3 Code commit `50631219`. The remote `upstream` points at `https://github.com/pingdotgg/t3code.git`. This page is for rebasing onto a newer upstream commit.
+Nightshift is branch `after-hours` on top of T3 Code commit `50631219`. The remote `upstream` points at `https://github.com/pingdotgg/t3code.git`. This page is for rebasing onto, or merging, a newer upstream commit. A trial merge of `d6f35a9a85` is recorded in [Trial merge of d6f35a9a85](#trial-merge-of-d6f35a9a85) below.
 
 ## How the patch is shaped
 
@@ -92,3 +92,49 @@ Run all of these.
 3. **Brand string audit.** In source: `git grep -n "T3 Code" -- apps/web/src apps/desktop/src packages/client-runtime/src packages/shared/src ':!*.test.*' ':!**/i18n/**'` (362 lines at `e5475dc3`; most are rewritten by the transform; check that attribution lines carry `nightshift-brand-keep`). In the build: run `vp run build:desktop`, then count `T3 Code` in `apps/web/dist` and `apps/desktop/dist-electron`. At `a9fcd755` English UI copy from web, desktop, client-runtime and shared contained none; the remaining hits were non-English catalogs, `packages/contracts` messages, the GitHub App name and the marked attribution.
 4. **Focused tests** from [test-results.md](./test-results.md), plus `vp run check` on the touched paths, `vp run knip:check` and `vp run i18n:check`.
 5. **Launch checks:** `.\Nightshift.cmd --rebuild` with `NIGHTSHIFT_HOME` set to a scratch folder (backend on 4773, nothing written to `~/.nightshift` or `~/.t3`, T3 Code still on 3773), then the sample loop from [demo-walkthrough.md](./demo-walkthrough.md).
+
+## Trial merge of d6f35a9a85
+
+On branch `upstream-merge-trial` (from `after-hours` at `3beaf0a6`), upstream `d6f35a9a85` (150 commits past `50631219`, 510 files) was merged with `git merge --no-ff`, not rebased: merge commit `4dbaaf6749`, plus `30084c3d08` (test fix). Node 26.14.0 and pnpm 12.26.0 are unchanged upstream, and the merged `pnpm-lock.yaml` equals upstream's.
+
+### Textual conflicts (24, all generated)
+
+| File                                                     | How it was resolved                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/desktop/src/preview/AnnotationStyles.generated.ts` | `node apps/desktop/scripts/build-preview-annotation-css.mjs` (output equals upstream's)                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| `apps/server/src/provider/agentContextBudget.json`       | Run `vp test run src/provider/AgentContextBudget.test.ts` in `apps/server` and copy the measured values (upstream's Claude and Codex counts; MCP tool list 64165 + Nightshift's 6244 = 70409)                                                                                                                                                                                                                                                                                                                                                |
+| `apps/{web,mobile}/src/i18n/translations/*.json` (22)    | A three-way JSON merge of the index stages `:1:` (base), `:2:` (ours), `:3:` (theirs): theirs' keys and order, then keys only ours added; keys upstream deleted stay deleted. Then `vp fmt` on the catalogs, `vp run i18n:generate` in `apps/web` and `apps/mobile` to see which keys source no longer uses (one: Nightshift rewrote "See your agents, import projects, and set up your phone." in `SettingsPanels.tsx`), drop those from the ordered merge rather than committing the re-sorted output, and `vp run i18n:check` at the root |
+
+The 17 other files both sides changed merged cleanly; for each, `git diff 50631219 after-hours -- <f>` and `git diff upstream/main HEAD -- <f>` show the same Nightshift hunks.
+
+### Silent conflicts found
+
+- **Channel switch (`f6eb980099`).** Upstream's desktop now offers to relaunch into another channel when a second instance with a different stage label hits the profile lock. Nightshift's profile names never match T3 Code's, so it cannot hand off to the official app. Nightshift labels packaged builds `Latest`, which upstream's decoder (`Dev`, `Beta`, `Nightly`) ignores, so a `Latest` launch just focuses the window as before. Its test assumed `Beta` and `t3code://`; fixed in `30084c3d08`.
+- **Upstream's tip commit fails its own lint.** `d6f35a9a85`'s new "defaults Claude in Chrome on ..." test fails `effect-tsgo` (SecureRandom inside one `Layer.mergeAll`) on plain upstream too; the pre-commit hook blocks the merge commit, so the merge commit fixes that layer.
+- **Dictation cleanup tagger (`b3afee6948`).** It downloads a pinned, SHA-256-checked model (`github.com/anomalyco/hex` releases, about 27 MB) into `<state folder>/speech/cleanup` the first time an English transcript is cleaned, so only after the user has dictated. It stays inside the Nightshift home and sends nothing about the user. Left on, like upstream's existing speech-model downloads.
+- No upstream change touched `packages/contracts` RPC tables, `ws.ts`, `RpcAuthorization.ts`, the MCP toolkits, the right-panel registration, the Vite configs, `README.md`, `electron-launcher.mjs`, `DesktopUserData.ts`, `AnalyticsService.ts`, `Nightshift.cmd`, `scripts/nightshift-launch.ts`, or `packages/shared/src/nightshift/`. The isolation search printed the same 168 lines before and after, and the brand search the same 364.
+
+### Upstream commits touching updates, services, PATH, home or packaging
+
+| Commit       | What                                                                          | Handling                                                                                              |
+| ------------ | ----------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| `b048271557` | `t3 update` repoints a Windows shim through a junctioned T3 home              | Inside `runUpdate`, which still returns early on `NightshiftUpdatesLocked`                            |
+| `909192d8be` | Service updates move the Windows `t3` command through a junction              | Service code; `t3 service` and the boot service stay locked                                           |
+| `9cbc983008` | `t3 install` refreshes a `t3.cmd` written through a junction                  | Same callers as before (explicit `t3 install`, the npx offer); the desktop "add to PATH" stays locked |
+| `dbbff87695` | Windows cleanup keeps a runtime reached through a junction                    | Runtime cleanup in the T3 home in use (the Nightshift home); no new path                              |
+| `b3afee6948` | Dictation cleanup tagger; ONNX bindings pruned in `build-desktop-artifact.ts` | See above; the packaging change is additive                                                           |
+| `f6eb980099` | Channel switch on the profile lock                                            | See above                                                                                             |
+| `653c4c10a8` | Linux glibc check without reverse DNS                                         | Linux only                                                                                            |
+| `3350c92fba` | Release v0.1.16 version bumps                                                 | Version strings only; updates stay locked                                                             |
+
+No upstream commit adds telemetry or analytics calls, new outbound URLs other than the tagger's, `~/.t3` paths, ports, or PATH edits.
+
+### Checklist for the next merge
+
+1. `git merge --no-commit --no-ff upstream/main` on a branch made from `after-hours`.
+2. Resolve generated files with the commands in the table above; never hand-merge the catalogs.
+3. For each file both sides changed, compare Nightshift's hunks before and after (see above).
+4. Read every upstream commit touching `apps/desktop/src/{app,updates,backend,electron}`, `apps/server/src/{cli,cloud,telemetry}`, `scripts/build-*`, and grep the upstream diff for new `https://` URLs, `homedir`, PATH and registry writes.
+5. Run the isolation and brand searches above and compare counts.
+6. `pnpm install --frozen-lockfile`, `vp run check`, `vp run i18n:check`, `vp run knip:check`, each package's `vp run test` (server with `--maxWorkers=4` on Windows: more workers exhaust Windows resources and crash with `0xC0000142`), then compare failures with a clean `upstream/main` worktree.
+7. Commit with the pre-commit hook on; it lints the whole merge.
