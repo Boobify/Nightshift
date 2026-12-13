@@ -7,6 +7,15 @@ import {
   type NightshiftStudioState,
 } from "@t3tools/contracts";
 import { writeFileStringAtomically } from "@t3tools/shared/atomicWrite";
+import {
+  buildFixedScript,
+  EXECUTE_LUAU,
+  LUAU_CODE_FIELD,
+  parseFixedReply,
+  type ArrangePayload,
+  type FixedScriptKind,
+  type PathsPayload,
+} from "@t3tools/shared/nightshift/fixedScripts";
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
@@ -34,6 +43,7 @@ import {
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
 import {
+  dataModelFromState,
   splitStudioJson,
   studioExcerpt,
   unreadableReply,
@@ -154,6 +164,33 @@ export class NightshiftStudio extends Context.Service<
       instancePath: string,
       generationId?: string,
     ) => Effect.Effect<Effect.Success<ReturnType<typeof sandboxPictures>>, NightshiftError>;
+    /**
+     * Runs the fixed path script on the bound place, in Edit mode only: it reads the parts and
+     * computes paths, and writes nothing. Returns its checked reply.
+     */
+    readonly measurePaths: (
+      binding: NightshiftStudioBinding,
+      payload: PathsPayload,
+    ) => Effect.Effect<
+      { readonly studioId: string; readonly reply: Effect.Success<ReturnType<typeof parsePaths>> },
+      NightshiftError
+    >;
+    /**
+     * Runs the fixed arrange script in the sandbox after the sandbox guard; a refusal fails, and
+     * once sent, `ok: false` carries why it did not move the model.
+     */
+    readonly sandboxArrange: (
+      guard: SandboxGuard,
+      payload: ArrangePayload,
+    ) => Effect.Effect<
+      | {
+          readonly studioId: string;
+          readonly ok: true;
+          readonly reply: Effect.Success<ReturnType<typeof parseArrange>>;
+        }
+      | { readonly studioId: string; readonly ok: false; readonly text: string },
+      NightshiftError
+    >;
     /** The bound place's script lines matching each plain name, as Studio's raw reply text. */
     readonly grepScripts: (
       binding: NightshiftStudioBinding,
@@ -164,6 +201,15 @@ export class NightshiftStudio extends Context.Service<
     >;
   }
 >()("t3/nightshift/NightshiftStudio") {}
+
+const parsed = <K extends FixedScriptKind>(kind: K, text: string) => {
+  const result = parseFixedReply(kind, text);
+  return "error" in result
+    ? fail("studio-failed", unreadableReply(EXECUTE_LUAU, result.error, text))
+    : Effect.succeed(result.value);
+};
+const parsePaths = (text: string) => parsed("paths", text);
+const parseArrange = (text: string) => parsed("arrange", text);
 
 /** `launcherPath` overrides the detected official launcher; tests pass a temp path. */
 export const make = Effect.fn("NightshiftStudio.make")(function* (
@@ -242,7 +288,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
   const callText = Effect.fn("NightshiftStudio.callText")(function* (
     tool: string,
     args: Record<string, unknown>,
-    via: "text" | "image" | "write" = "text",
+    via: "text" | "image" | "write" | "script" = "text",
   ) {
     const current = yield* requireLive;
     const call =
@@ -250,7 +296,13 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         ? current.connection.callImage
         : via === "write"
           ? current.connection.callWriteTool
-          : current.connection.callTool;
+          : via === "script"
+            ? (_: string, input: Record<string, unknown>) =>
+                current.connection.runFixedScript(
+                  String(input[LUAU_CODE_FIELD]),
+                  String(input.studio_id),
+                )
+            : current.connection.callTool;
     const reply = yield* call(tool, args).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
@@ -507,6 +559,70 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       }),
     );
 
+  // The only path to `execute_luau`: a fixed script built from a checked payload.
+  const runFixed = Effect.fn("NightshiftStudio.runFixed")(function* <K extends FixedScriptKind>(
+    kind: K,
+    payload: Parameters<typeof buildFixedScript<K>>[1],
+    studioId: string,
+  ) {
+    const built = buildFixedScript(kind, payload);
+    if ("error" in built) return yield* fail("invalid-input", built.error);
+    return yield* callText(
+      EXECUTE_LUAU,
+      { [LUAU_CODE_FIELD]: built.code, studio_id: studioId },
+      "script",
+    );
+  });
+
+  const requireLuau = Effect.gen(function* () {
+    const current = yield* requireLive;
+    if (!current.connection.tools.includes(EXECUTE_LUAU)) {
+      return yield* fail("tool-not-allowed", `This Studio MCP server has no ${EXECUTE_LUAU} tool.`);
+    }
+  });
+
+  const measurePaths: NightshiftStudio["Service"]["measurePaths"] = (binding, payload) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        yield* requireLuau;
+        const session = yield* requireBound(binding, yield* listStudios);
+        const state = dataModelFromState(
+          yield* callText("get_studio_state", { studio_id: session.id }),
+        );
+        if ("error" in state) return yield* fail("studio-failed", state.error);
+        if (!/^edit$/i.test(state.mode) || state.dataModel !== "Edit") {
+          return yield* fail(
+            "studio-failed",
+            `Paths are measured only in Edit mode, and Studio is in ${state.mode.slice(0, 40)} mode. Stop the playtest and try again.`,
+          );
+        }
+        const text = yield* runFixed("paths", payload, session.id);
+        const reply = yield* parsePaths(text);
+        if (reply.paths.length !== payload.pairs.length) {
+          return yield* fail(
+            "studio-failed",
+            unreadableReply(EXECUTE_LUAU, "it measured a different number of paths", text),
+          );
+        }
+        return { studioId: session.id, reply };
+      }),
+    );
+
+  const sandboxArrange: NightshiftStudio["Service"]["sandboxArrange"] = (guard, payload) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        yield* requireLuau;
+        const session = yield* requireSandbox(guard, yield* listStudios);
+        return yield* runFixed("arrange", payload, session.id).pipe(
+          Effect.flatMap(parseArrange),
+          Effect.map((reply) => ({ studioId: session.id, ok: true as const, reply })),
+          Effect.catch((error) =>
+            Effect.succeed({ studioId: session.id, ok: false as const, text: error.detail }),
+          ),
+        );
+      }),
+    );
+
   const grepScripts: NightshiftStudio["Service"]["grepScripts"] = (binding, patterns) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
@@ -549,6 +665,8 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     sandboxWrite,
     sandboxPictures: sandboxPicturesOf,
     consoleOutput,
+    measurePaths,
+    sandboxArrange,
     grepScripts,
   });
 });

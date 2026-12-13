@@ -160,6 +160,8 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
               status: state.studio.bindingStatus,
             }
           : null,
+        // The owner allowed Nightshift's own path script; agents cannot run it.
+        pathScript: state.project.allowPathScript === true,
       },
       lease: state.lease
         ? {

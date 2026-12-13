@@ -11,6 +11,11 @@ import {
   type ProjectId,
 } from "@t3tools/contracts";
 import type * as KeyedLock from "@t3tools/shared/KeyedLock";
+import {
+  EXECUTE_LUAU,
+  GENERATION_NAME,
+  padPosition,
+} from "@t3tools/shared/nightshift/fixedScripts";
 import { composeModelPrompt, isSamePlace } from "@t3tools/shared/nightshift/models";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -23,6 +28,7 @@ import type * as NightshiftStore from "./NightshiftStore.ts";
 import { FILE_ID, fail, orStorage, requireFileId, type Read } from "./NightshiftStore.ts";
 import type { NightshiftStudio } from "./NightshiftStudio.ts";
 import { prepareTarget } from "./nightshiftMedia.ts";
+import { appendLog } from "./nightshiftPaths.ts";
 import {
   NO_BOUNDS,
   asBinding,
@@ -44,7 +50,8 @@ type ModelCommand = Extract<
       | "generateModel"
       | "changeModel"
       | "retextureModel"
-      | "useModelVersion";
+      | "useModelVersion"
+      | "arrangeModels";
   }
 >;
 
@@ -52,9 +59,11 @@ const SANDBOX_FILE = "sandbox.json";
 const STYLE_FILE = "style.json";
 const GENERATION_FILE = "generation.json";
 const LOG_FILE = "sandbox-log.jsonl";
+const PADS_FILE = "pads.json";
 const MODELS = "models";
 const VERSION_DIR = /^[1-9][0-9]{0,5}$/;
 export const INTERRUPTED = "Generation was interrupted. Check the sandbox place in Studio.";
+const NOT_MOVED = "Could not move this version to its own spot";
 const NO_SANDBOX = "Mark a sandbox place in the Studio tab first.";
 // `wait_job_finished` waits at most this long per call (Studio caps outside clients at 45 s);
 // shorter than the 10 s request timeout, so a poll never drops the connection.
@@ -75,7 +84,11 @@ const GenerationFile = Schema.Struct({
   count: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
 });
 
-const encodeLine = Schema.encodeEffect(Schema.fromJsonString(Schema.Unknown));
+// The next pad to hand out; it only grows, so no two versions ever share a spot.
+const PadsFile = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  next: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+});
 
 const modelPath = (modelId: string) => `${MODELS}/${modelId}/model.json`;
 const versionFolder = (modelId: string, version: number) =>
@@ -91,6 +104,20 @@ const loggedArguments = (args: Record<string, unknown>) =>
       typeof value === "string" ? value.slice(0, LOG_ARGUMENT_CHARS) : value,
     ]),
   );
+
+/** A sandbox log line's result: what Studio answered, or the refusal before anything was sent. */
+const outcome = <A extends { readonly studioId: string }>(
+  guard: SandboxGuard,
+  result: Exit.Exit<A, NightshiftError>,
+  describe: (value: A) => { readonly result: string; readonly summary: string },
+) =>
+  Exit.isSuccess(result)
+    ? { session: result.value.studioId, ...describe(result.value) }
+    : {
+        result: "refused",
+        session: guard.sandbox.studioId,
+        summary: result.cause.toString().slice(0, 300),
+      };
 
 /**
  * The sandbox and the models library: designating the sandbox, every write to it (each one
@@ -142,24 +169,85 @@ export const make = (deps: {
     args: Record<string, unknown>,
   ) {
     const result = yield* Effect.exit(studio.sandboxWrite(guard, tool, args));
-    const at = DateTime.formatIso(yield* DateTime.now);
-    const entry = Exit.isSuccess(result)
-      ? {
-          result: result.value.ok ? "ok" : "error",
-          session: result.value.studioId,
-          summary: result.value.text.slice(0, 300),
-        }
-      : {
-          result: "refused",
-          session: guard.sandbox.studioId,
-          summary: result.cause.toString().slice(0, 300),
-        };
-    yield* Effect.gen(function* () {
-      const target = yield* prepareTarget(store, root, LOG_FILE);
-      const line = yield* encodeLine({ at, tool, arguments: loggedArguments(args), ...entry });
-      yield* store.fs.writeFileString(target, `${line}\n`, { flag: "a" });
-    }).pipe(Effect.ignore({ log: true }));
+    yield* logSandbox(
+      root,
+      tool,
+      args,
+      outcome(guard, result, (value) => ({
+        result: value.ok ? "ok" : "error",
+        summary: value.text.slice(0, 300),
+      })),
+    );
     return yield* result;
+  });
+
+  const logSandbox = Effect.fn("NightshiftModels.logSandbox")(function* (
+    root: string,
+    tool: string,
+    args: Record<string, unknown>,
+    entry: ReturnType<typeof outcome>,
+  ) {
+    const at = DateTime.formatIso(yield* DateTime.now);
+    yield* appendLog(store, root, LOG_FILE, {
+      at,
+      tool,
+      arguments: loggedArguments(args),
+      ...entry,
+    });
+  });
+
+  /** Hands out the next pad; called under the project lock. */
+  const reservePad = Effect.fn("NightshiftModels.reservePad")(function* (root: string) {
+    const read = yield* store.readJson(root, PADS_FILE, PadsFile);
+    if (read.problem) {
+      return yield* fail("storage", `.nightshift/${PADS_FILE} could not be read. Fix it first.`);
+    }
+    const slot = read.value?.next ?? 0;
+    yield* store.writeJson(root, PADS_FILE, {
+      schemaVersion: 1,
+      next: slot + 1,
+    } satisfies typeof PadsFile.Type);
+    return slot;
+  });
+
+  /**
+   * Moves one generated model, found by its name and generation id, to pad `slot` with the fixed
+   * arrange script, logged in the sandbox log. The version's patch: its pad, or why not. A
+   * refusal by the sandbox guard fails.
+   */
+  const arrange = Effect.fn("NightshiftModels.arrange")(function* (
+    root: string,
+    guard: SandboxGuard,
+    target: { readonly path: string; readonly generationId: string },
+    slot: number,
+  ) {
+    const name = target.path.slice("Workspace.".length);
+    if (!target.path.startsWith("Workspace.") || !GENERATION_NAME.test(name)) {
+      return { padNote: `${NOT_MOVED}: its name cannot be sent to Studio` };
+    }
+    const payload = { name, generationId: target.generationId, ...padPosition(slot) };
+    const result = yield* Effect.exit(studio.sandboxArrange(guard, payload));
+    yield* logSandbox(
+      root,
+      EXECUTE_LUAU,
+      { script: "arrange", ...payload },
+      outcome(guard, result, (value) =>
+        value.ok
+          ? {
+              result: value.reply.found ? "ok" : "not-found",
+              summary: JSON.stringify(value.reply).slice(0, 300),
+            }
+          : { result: "error", summary: value.text.slice(0, 300) },
+      ),
+    );
+    const sent = yield* result;
+    if (!sent.ok) return { padNote: `${NOT_MOVED}: ${sent.text}`.slice(0, 500) };
+    if (!sent.reply.found) {
+      return {
+        padNote: `${NOT_MOVED}: Studio found no model named ${name} with this generation id in Workspace`,
+      };
+    }
+    return { pad: slot };
   });
 
   const readVersion = (root: string, modelId: string, version: number) =>
@@ -376,6 +464,17 @@ export const make = (deps: {
   ) {
     const named = instancePathFrom(reply);
     const generated = named === undefined ? generationFrom(reply) : undefined;
+    // Before the pictures, so they are taken around the model at its own spot.
+    const placed = generated
+      ? yield* lock.withLock(projectId, reservePad(root)).pipe(
+          Effect.flatMap((slot) =>
+            arrange(root, guard, { path: generated.path, generationId: generated.id }, slot),
+          ),
+          Effect.catch((error) =>
+            Effect.succeed({ padNote: `${NOT_MOVED}: ${error.detail}`.slice(0, 500) }),
+          ),
+        )
+      : {};
     const taken = yield* pictures(
       root,
       guard,
@@ -389,6 +488,8 @@ export const make = (deps: {
       state: "ready",
       rawReply: reply.slice(0, NIGHTSHIFT_MODEL_LIMITS.rawReply),
       ...taken,
+      ...placed,
+      ...(generated && taken.instancePath !== undefined ? { generationId: generated.id } : {}),
     });
   });
 
@@ -599,6 +700,43 @@ export const make = (deps: {
           "The prompt changed since it was shown (the art direction or the model was edited). Review it and send again.",
         );
 
+  /**
+   * `Give every version its own spot`: each ready version found by its generation and without a
+   * pad is moved to the next one and its pictures are taken again. Runs under the project lock.
+   */
+  const arrangeAll = Effect.fn("NightshiftModels.arrangeAll")(function* (root: string) {
+    const guard = yield* currentGuard(root);
+    const folder = yield* store.resolve(root, MODELS);
+    const ids = (yield* store.fs.exists(folder).pipe(orStorage("Could not list the models.")))
+      ? (yield* store.fs
+          .readDirectory(folder)
+          .pipe(orStorage("Could not list the models."))).filter((name) => FILE_ID.test(name))
+      : [];
+    for (const modelId of ids) {
+      for (const number of yield* versionNumbers(root, modelId)) {
+        const version = (yield* readVersion(root, modelId, number)).value;
+        if (!version || version.state !== "ready" || version.pad !== undefined) continue;
+        // Versions made before ids were stored still carry the generation in Studio's reply.
+        const generation = generationFrom(version.rawReply ?? "");
+        const generationId =
+          version.generationId ??
+          (generation?.path === version.instancePath ? generation?.id : undefined);
+        if (version.instancePath === undefined || generationId === undefined) continue;
+        const target = { path: version.instancePath, generationId };
+        const placed = yield* arrange(root, guard, target, yield* reservePad(root));
+        const taken = "pad" in placed ? yield* pictures(root, guard, modelId, number, target) : {};
+        const { padNote: _note, viewsNote, ...rest } = version;
+        yield* store.writeJson(root, versionPath(modelId, number), {
+          ...rest,
+          ...("pad" in placed || viewsNote === undefined ? {} : { viewsNote }),
+          generationId,
+          ...taken,
+          ...placed,
+        } satisfies NightshiftModelVersion);
+      }
+    }
+  });
+
   const run = Effect.fn("NightshiftModels.run")(function* (
     root: string,
     projectId: ProjectId,
@@ -710,6 +848,8 @@ export const make = (deps: {
           generateArgs(model.kind, prompt, base.parameters),
         );
       }
+      case "arrangeModels":
+        return yield* arrangeAll(root);
       case "retextureModel": {
         const model = yield* requireModel(root, command.modelId);
         if (model.kind !== "mesh") {

@@ -191,6 +191,8 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
       modelId: "m-1",
       version: 1,
     });
+    // Turning the path script off is a way out every writer has.
+    yield* client[WS_METHODS.nightshiftExecute]({ type: "setPathScript", projectId, allow: false });
     for (const command of [
       { type: "connectStudio", projectId },
       { type: "connectStudio", projectId, command: { command: "calc.exe", args: [] } },
@@ -218,6 +220,10 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
         text: "rusty",
         expectedPrompt: "rusty",
       },
+      // Each lets or makes Nightshift run one of its fixed scripts in Studio.
+      { type: "setPathScript", projectId, allow: true },
+      { type: "checkMapChanges", projectId },
+      { type: "arrangeModels", projectId },
       // Reads a file anywhere on the host, not just the project's.
       {
         type: "importMedia",
@@ -240,6 +246,7 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
       "clearSandbox",
       "setArtDirection",
       "useModelVersion",
+      "setPathScript",
     ]);
   }),
 );

@@ -61,6 +61,7 @@ const IGNORED_FOLDERS = [
   "runs/index.json",
   "models/*/versions/*/views/",
   "sandbox-log.jsonl",
+  "path-script-log.jsonl",
 ];
 
 /** Adds any missing folder line to `.nightshift/.gitignore`, keeping every line already there. */

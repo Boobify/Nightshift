@@ -1,3 +1,8 @@
+import {
+  EXECUTE_LUAU,
+  fixedScriptKind,
+  LUAU_CODE_FIELD,
+} from "@t3tools/shared/nightshift/fixedScripts";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -115,6 +120,14 @@ export interface StudioMcpConnection {
   readonly callImage: (
     name: string,
     args: Record<string, unknown>,
+  ) => Effect.Effect<string, StudioMcpError>;
+  /**
+   * Sends `execute_luau` in the Edit data model, only when `code` is exactly one of Nightshift's
+   * fixed scripts with a payload it would have built; anything else is refused here.
+   */
+  readonly runFixedScript: (
+    code: string,
+    studioId: string,
   ) => Effect.Effect<string, StudioMcpError>;
   /** Completes with the reason once the process is gone. */
   readonly closed: Effect.Effect<StudioMcpError>;
@@ -314,12 +327,22 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
       }),
     );
 
+  const runFixedScript: StudioMcpConnection["runFixedScript"] = (code, studioId) =>
+    fixedScriptKind(code) === null
+      ? Effect.fail(mcpError("refused", "Nightshift runs only its own fixed scripts."))
+      : call(
+          EXECUTE_LUAU,
+          { [LUAU_CODE_FIELD]: code, datamodel_type: "Edit", studio_id: studioId },
+          [EXECUTE_LUAU],
+        ).pipe(Effect.map((reply) => reply.text));
+
   return {
     pid: Number(handle.pid),
     tools,
     callTool,
     callWriteTool,
     callImage,
+    runFixedScript,
     closed: Deferred.await(closed),
   } satisfies StudioMcpConnection;
 });
