@@ -51,7 +51,12 @@ const ESTIMATE_KIND_LABELS = {
   "straight-line-lower-bound": msg("straight-line lower bound"),
   "navigable-estimate": msg("navigable estimate"),
   "human-recording": msg("human recording"),
+  pathfinding: msg("Roblox pathfinding: ignores doors, hazards, interactions and other players"),
 } satisfies Record<NightshiftEstimateKind, unknown>;
+
+/** How a pathfinding time is labelled wherever it is shown, with the walk speed it used. */
+export const pathfindingLabel = (speed: number) =>
+  msg`Roblox pathfinding at ${{ speed }} studs/s: ignores doors, hazards, interactions and other players`;
 
 export const TIER_LABELS = {
   "data-loss": msg("Data loss"),
@@ -120,7 +125,7 @@ export const CHECK_AREA_LABELS = {
  * says so first: Nightshift did not measure it.
  */
 export const howObtained = (
-  run: Pick<NightshiftCheckRun, "method" | "estimateKind" | "recordedBy" | "source">,
+  run: Pick<NightshiftCheckRun, "method" | "estimateKind" | "recordedBy" | "source" | "walkSpeed">,
   resolve: MessageResolver,
 ) => {
   // Its geometry came from an agent's capture; Nightshift computed the result itself.
@@ -129,8 +134,12 @@ export const howObtained = (
     : isOnAgentScene(run)
       ? resolve(AGENT_CAPTURED)
       : null;
-  const how = run.estimateKind
-    ? `${resolve(METHOD_LABELS[run.method])} · ${resolve(ESTIMATE_KIND_LABELS[run.estimateKind])}`
+  const estimate =
+    run.estimateKind === "pathfinding" && run.walkSpeed !== undefined
+      ? pathfindingLabel(run.walkSpeed)
+      : run.estimateKind && ESTIMATE_KIND_LABELS[run.estimateKind];
+  const how = estimate
+    ? `${resolve(METHOD_LABELS[run.method])} · ${resolve(estimate)}`
     : resolve(METHOD_LABELS[run.method]);
   return prefix === null ? how : `${prefix} · ${how}`;
 };

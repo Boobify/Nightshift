@@ -1,13 +1,14 @@
 import type {
   NightshiftCheckRule,
   NightshiftCheckRun,
-  NightshiftDependency,
   NightshiftProjectConfig,
   NightshiftScene,
   NightshiftSceneObject,
+  NightshiftStaleCause,
 } from "@t3tools/contracts";
 
 import { targetText } from "./checks/common.ts";
+import { WALLS_CHANGED } from "./checks/pathfinding.ts";
 import { designGoalLabel, obtainedText, staleCause, type NightshiftStaleness } from "./checks.ts";
 import { fastestRoute } from "./route.ts";
 
@@ -27,10 +28,12 @@ export const quote = (value: string, max?: number) => JSON.stringify(inlineData(
 export const shortRevision = (revision: string) => inlineData(revision, 64).slice(0, 8);
 
 /** The line that marks a stale run, naming what changed since it was measured. */
-export const staleRunLine = (cause: NightshiftDependency | null, currentRevision: string) =>
+export const staleRunLine = (cause: NightshiftStaleCause | null, currentRevision: string) =>
   cause === "geometry"
     ? `STALE: measured before the geometry changed (current revision ${shortRevision(currentRevision)}). Rerun the check before relying on this.`
-    : `STALE: ${cause ?? "something it depends on"} changed since it was measured. Rerun or re-record the check before relying on this.`;
+    : cause === "walls"
+      ? `STALE: ${WALLS_CHANGED}. Rerun the checks before relying on this.`
+      : `STALE: ${cause ?? "something it depends on"} changed since it was measured. Rerun or re-record the check before relying on this.`;
 
 export const point = ([x, z]: readonly [number, number]) => `(${x}, ${z})`;
 

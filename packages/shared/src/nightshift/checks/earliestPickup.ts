@@ -2,9 +2,13 @@ import type { NightshiftCheckRun, NightshiftSceneObject } from "@t3tools/contrac
 
 import { fastestRoute } from "../route.ts";
 import { capitalise, type KindInput, type RunBase, TARGET_MISSING } from "./common.ts";
+import { legOf, NO_PATH, type PathMeasure, pathfindingNote, pathPoints } from "./pathfinding.ts";
 
-/** Spawn to each jewel on the walkable graph, pickup included; a straight line without one. */
-export function earliestPickup({ scene, rule, base }: KindInput): NightshiftCheckRun[] {
+/**
+ * Spawn to each jewel on the walkable graph, pickup included. Without one, Roblox pathfinding
+ * when the path script measured it, else a straight line.
+ */
+export function earliestPickup({ scene, rule, base, paths }: KindInput): NightshiftCheckRun[] {
   const spawn = scene.objects.find((o) => o.role === "spawn");
   const minimum = rule.params.minimumSeconds;
   const jewels = scene.objects.filter((o) => o.role === "jewel");
@@ -20,7 +24,12 @@ export function earliestPickup({ scene, rule, base }: KindInput): NightshiftChec
     ];
   }
   if (spawn && scene.edges.length === 0) {
-    return jewels.map((jewel) => straightLine(base(), spawn, jewel, scene.speed, minimum));
+    const unavailable = paths && "unavailable" in paths ? [paths.unavailable] : [];
+    return jewels.map((jewel) =>
+      paths && "legs" in paths
+        ? pathfinding(base, spawn, jewel, paths, minimum)
+        : straightLine(base(), spawn, jewel, scene.speed, minimum, unavailable),
+    );
   }
   return jewels.map((jewel): NightshiftCheckRun => {
     const route = spawn ? fastestRoute(scene, spawn.id, jewel.id) : null;
@@ -68,6 +77,57 @@ export function earliestPickup({ scene, rule, base }: KindInput): NightshiftChec
   });
 }
 
+// Roblox's own path solver: unlike a straight line it can pass a target.
+function pathfinding(
+  base: () => RunBase,
+  spawn: NightshiftSceneObject,
+  jewel: NightshiftSceneObject,
+  measure: PathMeasure,
+  minimum: number | undefined,
+): NightshiftCheckRun {
+  const leg = legOf(measure, spawn.id, jewel.id);
+  if (leg.kind === "unmeasured") {
+    return straightLine(base(), spawn, jewel, measure.speed, minimum, [leg.reason]);
+  }
+  const measured = {
+    ...base(),
+    subjectId: jewel.id,
+    method: "simulated" as const,
+    estimateKind: "pathfinding" as const,
+    walkSpeed: measure.speed,
+    geometryDigest: measure.digest,
+    route: [spawn.id, jewel.id],
+    ...(minimum === undefined ? {} : { target: { op: ">=" as const, value: minimum } }),
+  };
+  if (leg.kind === "no-path") {
+    return {
+      ...measured,
+      state: "fail",
+      summary: `${NO_PATH} from the spawn to ${jewel.name}.`,
+      missing: [],
+    };
+  }
+  const value = leg.seconds + (jewel.pickupSeconds ?? 0);
+  const time = `${capitalise(jewel.name)} is ${value.toFixed(1)} s away (${leg.length.toFixed(1)} studs, ${pathfindingNote(measure.speed)}).`;
+  return {
+    ...measured,
+    value,
+    units: "s",
+    path: pathPoints([leg]),
+    ...(minimum === undefined
+      ? {
+          state: "unknown" as const,
+          summary: `${time} No target is set for this check yet.`,
+          missing: [TARGET_MISSING],
+        }
+      : {
+          state: value >= minimum ? ("pass" as const) : ("fail" as const),
+          summary: `${time} Your goal is at least ${minimum} s.`,
+          missing: [],
+        }),
+  };
+}
+
 // Without a walkable graph only a lower bound is known: it can prove a fail, never a pass.
 function straightLine(
   base: RunBase,
@@ -75,6 +135,7 @@ function straightLine(
   jewel: NightshiftSceneObject,
   speed: number,
   minimum: number | undefined,
+  why: ReadonlyArray<string> = [],
 ): NightshiftCheckRun {
   const distance = Math.hypot(
     jewel.position[0] - spawn.position[0],
@@ -95,7 +156,7 @@ function straightLine(
       ...measured,
       state: "unknown",
       summary: `${capitalise(jewel.name)} is at least ${seconds} s away in a straight line. No target is set for this check yet.`,
-      missing: [TARGET_MISSING],
+      missing: [TARGET_MISSING, ...why],
     };
   }
   const target = { op: ">=" as const, value: minimum };
@@ -105,7 +166,7 @@ function straightLine(
       target,
       state: "fail",
       summary: `Even in a straight line, ${jewel.name} is only ${seconds} s away. Your goal is at least ${minimum} s.`,
-      missing: [],
+      missing: [...why],
     };
   }
   return {
@@ -113,6 +174,9 @@ function straightLine(
     target,
     state: "unknown",
     summary: `${capitalise(jewel.name)} is at least ${seconds} s away in a straight line; that cannot confirm your goal of at least ${minimum} s.`,
-    missing: ["A navigable or recorded time; a straight-line bound cannot confirm the target"],
+    missing: [
+      "A navigable or recorded time; a straight-line bound cannot confirm the target",
+      ...why,
+    ],
   };
 }

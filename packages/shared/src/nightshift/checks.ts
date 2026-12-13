@@ -1,16 +1,18 @@
 import type {
-  NightshiftDependency,
+  NightshiftEstimateKind,
   NightshiftProjectState,
   NightshiftCheckRule,
   NightshiftCheckRun,
   NightshiftCheckState,
   NightshiftInvalidation,
   NightshiftScene,
+  NightshiftStaleCause,
 } from "@t3tools/contracts";
 
 import { ruleTarget } from "./checks/common.ts";
 import { CHECK_KINDS, unobserved } from "./checks/kinds.ts";
 import type { ScriptScan } from "./checks/launchReadiness.ts";
+import type { PathInput } from "./checks/pathfinding.ts";
 import {
   checkKey,
   isPlaceholder,
@@ -39,6 +41,15 @@ export {
   type ScriptHit,
   type ScriptScan,
 } from "./checks/launchReadiness.ts";
+export {
+  NO_PATH,
+  pathEligible,
+  pathfindingNote,
+  pathLegs,
+  WALLS_CHANGED,
+  type PathInput,
+  type PathMeasure,
+} from "./checks/pathfinding.ts";
 
 export const AGENT_REPORTED = "Reported by an agent with Studio access";
 export const AGENT_CAPTURED = "Simulated on a scene an agent captured";
@@ -79,7 +90,13 @@ export function runChecks(
     now,
     newId,
     scripts,
-  }: { readonly now: string; readonly newId: () => string; readonly scripts?: ScriptScan },
+    paths,
+  }: {
+    readonly now: string;
+    readonly newId: () => string;
+    readonly scripts?: ScriptScan;
+    readonly paths?: PathInput;
+  },
 ): NightshiftCheckRun[] {
   const revision = sceneRevision(scene);
   return rules
@@ -90,6 +107,7 @@ export function runChecks(
         rule,
         target: ruleTarget(rule),
         scripts,
+        paths,
         base: () => ({
           id: newId(),
           ruleId: rule.id,
@@ -122,23 +140,33 @@ export interface NightshiftStaleness {
  * and tunables are time-based: a run is stale once one it depends on was invalidated after it
  * finished. The run itself never changes.
  */
+type StalenessKey = Pick<NightshiftCheckRun, "ruleId" | "sceneRevision" | "finishedAt"> & {
+  readonly estimateKind?: NightshiftEstimateKind | undefined;
+};
+
 export function effectiveState(
-  run: Pick<NightshiftCheckRun, "ruleId" | "sceneRevision" | "finishedAt" | "state">,
+  run: StalenessKey & Pick<NightshiftCheckRun, "state">,
   currentRevision: string,
   staleness?: NightshiftStaleness,
 ): NightshiftCheckState {
   return staleCause(run, currentRevision, staleness) === null ? run.state : "stale";
 }
 
-/** What made a run stale: its geometry revision, or the dependency invalidated since; else null. */
+/**
+ * What made a run stale: its geometry revision, or the dependency invalidated since; else null.
+ * A pathfinding time also follows the place's walls, which the scene revision does not cover.
+ */
 export function staleCause(
-  run: Pick<NightshiftCheckRun, "ruleId" | "sceneRevision" | "finishedAt">,
+  run: StalenessKey,
   currentRevision: string,
   staleness?: NightshiftStaleness,
-): NightshiftDependency | null {
+): NightshiftStaleCause | null {
   const kind = staleness?.rules.find((rule) => rule.id === run.ruleId)?.kind;
   // A run of an unknown rule is held to every dependency.
-  const dependsOn = kind ? CHECK_KINDS[kind].dependsOn : ["geometry", "scripts", "tunables"];
+  const declared: ReadonlyArray<NightshiftStaleCause> = kind
+    ? CHECK_KINDS[kind].dependsOn
+    : ["geometry", "scripts", "tunables"];
+  const dependsOn = run.estimateKind === "pathfinding" ? [...declared, "walls"] : declared;
   if (dependsOn.includes("geometry") && run.sceneRevision !== currentRevision) return "geometry";
   const finished = Date.parse(run.finishedAt);
   const invalidated = staleness?.invalidations.find(

@@ -15,6 +15,7 @@ export type NightshiftRunKey = Pick<
   | "finishedAt"
   | "environment"
   | "environmentDetail"
+  | "estimateKind"
 >;
 
 export const newestFirst = (

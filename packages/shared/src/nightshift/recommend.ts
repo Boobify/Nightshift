@@ -28,6 +28,7 @@ import {
 } from "./checks.ts";
 import { CHECK_KINDS } from "./checks/kinds.ts";
 import { launchRecommendations } from "./checks/launchReadiness.ts";
+import { WALLS_CHANGED } from "./checks/pathfinding.ts";
 import { signalRecommendations } from "./playtestSignals.ts";
 
 const TIERS: ReadonlyArray<NightshiftRecommendationTier> = [
@@ -367,7 +368,9 @@ export function recommend(input: {
           reason:
             cause === "geometry"
               ? `The newest result was measured at scene revision ${newest.sceneRevision.slice(0, 8)}; the geometry is at revision ${sceneRevision.slice(0, 8)} now. It no longer says how this layout plays.`
-              : `The newest result was measured at ${newest.finishedAt}, before ${cause} changed. It no longer says how the build behaves.`,
+              : cause === "walls"
+                ? `The newest result was measured at ${newest.finishedAt}; ${WALLS_CHANGED}. Run the checks again.`
+                : `The newest result was measured at ${newest.finishedAt}, before ${cause} changed. It no longer says how the build behaves.`,
           runIds: [newest.id],
           changeIds: [],
           effort: "small",

@@ -130,6 +130,11 @@ function PlanFixBody(props: {
                       Stale: scripts changed since this run was measured. Rerun or re-record the
                       check before relying on it.
                     </T>
+                  ) : initial.stale.cause === "walls" ? (
+                    <T>
+                      Stale: walls or other parts changed since this was measured. Rerun the checks
+                      before relying on it.
+                    </T>
                   ) : (
                     <T>
                       Stale: tunables changed since this run was measured. Rerun or re-record the

@@ -94,6 +94,11 @@ export const NightshiftModelVersion = Schema.Struct({
   error: Schema.optionalKey(Text),
   // Only ever taken from Studio's reply; plain text, never a file name.
   instancePath: Schema.optionalKey(StudioText),
+  // The generation Studio tagged the instance with, when it was found by it.
+  generationId: Schema.optionalKey(Id),
+  // Its own spot in the sandbox, assigned once and never reused; or why it could not be moved.
+  pad: Schema.optionalKey(Count),
+  padNote: Schema.optionalKey(Text),
   rawReply: Schema.optionalKey(Schema.String.check(Schema.isMaxLength(2048))),
   generatedBy: Schema.Literals(["user", "agent"]),
   studioId: Name,
@@ -168,4 +173,6 @@ export const NightshiftModelCommands = [
     expectedPrompt: ExpectedPrompt,
   }),
   command("useModelVersion", { modelId: Id, version: VersionNumber }),
+  // Moves every found version without a spot to its own, then takes its pictures again.
+  command("arrangeModels", {}),
 ] as const;

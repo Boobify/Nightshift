@@ -6,6 +6,7 @@ import type {
 } from "@t3tools/contracts";
 
 import type { ScriptScan } from "./launchReadiness.ts";
+import type { PathInput } from "./pathfinding.ts";
 
 /** The missing line of a check whose rule has no target yet. */
 export const TARGET_MISSING =
@@ -24,6 +25,8 @@ export interface KindInput {
   readonly base: () => RunBase;
   /** The scripts the server read, for kinds computed from code. */
   readonly scripts?: ScriptScan | undefined;
+  /** Roblox pathfinding times for a Studio capture, when the owner allowed the path script. */
+  readonly paths?: PathInput | undefined;
 }
 
 export const meetsTarget = (value: number, target: NightshiftCheckTarget) =>
