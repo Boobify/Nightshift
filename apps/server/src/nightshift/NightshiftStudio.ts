@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
@@ -32,7 +33,12 @@ import {
 } from "./studioCapabilities.ts";
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
-import type { NightshiftRoleMapping } from "./studioScene.ts";
+import {
+  splitStudioJson,
+  studioExcerpt,
+  unreadableReply,
+  type NightshiftRoleMapping,
+} from "./studioScene.ts";
 import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
 import { requireSandbox, sandboxPictures, type SandboxGuard } from "./studioSandbox.ts";
 
@@ -45,30 +51,33 @@ const decodeStoredCommand = Schema.decodeEffect(Schema.fromJsonString(StudioComm
 const encodeStoredCommand = Schema.encodeEffect(Schema.fromJsonString(StudioCommand));
 
 const Loose = Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])));
-const StudiosReply = Schema.Struct({
-  studios: Schema.Array(
-    Schema.Struct({
-      id: Schema.Union([Schema.String.check(Schema.isNonEmpty()), Schema.Finite]),
-      name: Schema.String,
-      file: Loose,
-      placeId: Loose,
-      universeId: Loose,
-      mode: Schema.String,
-      state: Loose,
-      persistedToCloud: Schema.optionalKey(Schema.Boolean),
-    }),
-  ),
+const StudioRow = Schema.Struct({
+  id: Schema.Union([Schema.String.check(Schema.isNonEmpty()), Schema.Finite]),
+  name: Loose,
+  file: Loose,
+  placeId: Loose,
+  universeId: Loose,
+  mode: Loose,
+  state: Loose,
+  persistedToCloud: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
 });
+// Rows are read one by one: a session that is still starting must not hide the others.
+const StudiosReply = Schema.Struct({ studios: Schema.Array(Schema.Unknown) });
+const decodeStudioRow = Schema.decodeUnknownOption(StudioRow);
+
+export const UNNAMED_SESSION = "Unnamed Studio session (starting, or a test client)";
 
 const text = (value: string | number | null | undefined, max: number) =>
   value === null || value === undefined || value === "" ? undefined : String(value).slice(0, max);
 
-const toSession = (studio: (typeof StudiosReply.Type)["studios"][number]) => {
+const toSession = (studio: typeof StudioRow.Type) => {
+  const name = text(studio.name, 256)?.trim();
   const session: { -readonly [K in keyof NightshiftStudioSession]: NightshiftStudioSession[K] } = {
     id: String(studio.id).slice(0, 256),
-    name: studio.name.slice(0, 256),
-    mode: studio.mode.slice(0, 256),
+    name: name || UNNAMED_SESSION,
+    mode: text(studio.mode, 256) ?? "",
   };
+  if (!name) session.unnamed = true;
   const file = text(studio.file, 1024);
   const placeId = text(studio.placeId, 256);
   const universeId = text(studio.universeId, 256);
@@ -77,7 +86,9 @@ const toSession = (studio: (typeof StudiosReply.Type)["studios"][number]) => {
   if (placeId !== undefined) session.placeId = placeId;
   if (universeId !== undefined) session.universeId = universeId;
   if (state !== undefined) session.state = state;
-  if (studio.persistedToCloud !== undefined) session.persistedToCloud = studio.persistedToCloud;
+  if (typeof studio.persistedToCloud === "boolean") {
+    session.persistedToCloud = studio.persistedToCloud;
+  }
   return session;
 };
 
@@ -247,7 +258,8 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           }
           return yield* fail(
             error.kind === "refused" ? "tool-not-allowed" : "studio-failed",
-            error.detail,
+            // Studio's own error text is untrusted: plain text, capped.
+            error.kind === "tool" ? studioExcerpt(error.detail, 300) : error.detail,
           );
         }),
       ),
@@ -256,32 +268,42 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     return reply;
   });
 
-  // Studio replies are untrusted data: anything that does not decode fails this call.
-  const callJson = Effect.fn("NightshiftStudio.callJson")(function* <A>(
+  // Studio replies are untrusted data: anything that does not decode fails this call. A note
+  // paragraph before the JSON is returned beside the value.
+  const callJsonNoted = Effect.fn("NightshiftStudio.callJson")(function* <A>(
     tool: string,
     args: Record<string, unknown>,
     schema: Schema.Decoder<A>,
   ) {
     const reply = yield* callText(tool, args);
-    const value = yield* Schema.decodeEffect(Schema.fromJsonString(schema))(reply).pipe(
+    const { note, value } = splitStudioJson(reply);
+    if (value === undefined) {
+      return yield* fail("studio-failed", unreadableReply(tool, "it held no JSON", reply));
+    }
+    const decoded = yield* Schema.decodeEffect(schema)(value).pipe(
       Effect.catch((cause) =>
         Effect.logDebug("Nightshift could not decode a Studio reply", cause).pipe(
           Effect.andThen(
             fail(
               "studio-failed",
-              `Studio's reply to ${tool} was not in the shape Nightshift reads.`,
+              unreadableReply(tool, "its JSON did not have the fields Nightshift reads", reply),
             ),
           ),
         ),
       ),
     );
     yield* verified(tool);
-    return value;
+    return { value: decoded, note };
   });
+  const callJson = <A>(tool: string, args: Record<string, unknown>, schema: Schema.Decoder<A>) =>
+    callJsonNoted(tool, args, schema).pipe(Effect.map((reply) => reply.value));
 
   const listStudios = Effect.gen(function* () {
     const reply = yield* callJson("list_roblox_studios", {}, StudiosReply);
-    const next = reply.studios.slice(0, STUDIO_LIMITS.maxStudios).map(toSession);
+    const next = reply.studios
+      .slice(0, STUDIO_LIMITS.maxStudios)
+      .flatMap((row) => Option.toArray(decodeStudioRow(row)))
+      .map(toSession);
     // A re-check that finds the same sessions re-sends no project's snapshot.
     const same = canonicalJsonDigest(next) === canonicalJsonDigest(studios);
     studios = next;
@@ -378,6 +400,12 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           "That Studio session is no longer open. Refresh and pick again.",
         );
       }
+      if (found.unnamed) {
+        return yield* fail(
+          "binding-stale",
+          "That Studio session has no place name yet: it is still starting, or it is a test client. Wait until Studio has opened the place, refresh, and pick it again.",
+        );
+      }
       return found;
     },
     (effect) => lock.withPermits(1)(effect),
@@ -389,6 +417,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         {
           callText,
           callJson,
+          callJsonNoted,
           checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
           isConnected: () => live !== undefined,
           onTimeout: drop,
@@ -403,6 +432,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         {
           callText,
           callJson,
+          callJsonNoted,
           callImage: (tool, args) =>
             callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
           hasTool: (tool) => live?.connection.tools.includes(tool) === true,
@@ -440,6 +470,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         {
           callText,
           callJson,
+          callJsonNoted,
           callImage: (tool, args) =>
             callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
           hasTool: (tool) => live?.connection.tools.includes(tool) === true,

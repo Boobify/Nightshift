@@ -235,6 +235,14 @@ it.layer(layerTest)("Capture views", (it) => {
       yield* run(connect);
       expect(yield* failure(captureViews)).toMatchObject({ reason: "tool-not-allowed" });
 
+      // A scene stored without the place's file, bound with one, is still the bound place: its
+      // session and name match.
+      const sceneFile = file(`scenes/${sceneId}.json`);
+      const stored = JSON.parse(yield* fs.readFileString(sceneFile));
+      expect(stored.place.file).toBe("Heist.rbxl");
+      const { file: _file, instancesSeen: _seen, ...placeWithoutFile } = stored.place;
+      yield* fs.writeFileString(sceneFile, JSON.stringify({ ...stored, place: placeWithoutFile }));
+
       // Five JPEG pictures, the field of view read from Studio's camera.
       yield* writeScenario();
       yield* run(connect);

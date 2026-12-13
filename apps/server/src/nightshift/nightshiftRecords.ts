@@ -15,6 +15,7 @@ import {
 import { applySceneChange } from "@t3tools/shared/nightshift/change";
 import { canonicalRuleId, values } from "@t3tools/shared/nightshift/checks";
 import { defaultRules, ZOO_SAMPLE_FIXTURE } from "@t3tools/shared/nightshift/fixture";
+import { isBoundPlace } from "@t3tools/shared/nightshift/models";
 import { sceneRevision } from "@t3tools/shared/nightshift/revision";
 import type { NightshiftProjectExport } from "@t3tools/shared/nightshift/sceneImport";
 import * as DateTime from "effect/DateTime";
@@ -215,12 +216,15 @@ export const samePlace = (
   place: NightshiftScenePlace | undefined,
 ) =>
   place !== undefined &&
-  (binding.placeId !== undefined
-    ? place.placeId === binding.placeId
-    : place.placeName === binding.name &&
-      place.file === binding.file &&
-      // An unsaved place has neither a place id nor a file: only its session tells it apart.
-      (binding.file !== undefined || place.studioId === binding.studioId));
+  isBoundPlace(
+    {
+      studioId: place.studioId,
+      name: place.placeName ?? "",
+      file: place.file,
+      placeId: place.placeId,
+    },
+    binding,
+  );
 
 /** The active scene and its revision; agents may only add to the geometry they measured. */
 export const activeScene = Effect.fn("NightshiftRecords.activeScene")(function* (

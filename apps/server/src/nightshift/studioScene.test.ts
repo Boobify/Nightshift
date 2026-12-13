@@ -4,7 +4,9 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   DEFAULT_MAPPING,
   dataModelFromState,
-  matchRole,
+  matchRule,
+  splitStudioJson,
+  unreadableReply,
   sceneFromStudio,
   type StudioInstance,
 } from "./studioScene.ts";
@@ -37,19 +39,50 @@ const base = {
   speed: 16,
 };
 
-describe("matchRole", () => {
+describe("matchRule", () => {
   it("matches names case-insensitively and lets the first rule win", () => {
-    expect(matchRole(row("Workspace.EastJewel"), DEFAULT_MAPPING)).toBe("jewel");
-    expect(matchRole(row("Workspace.AirGrille"), DEFAULT_MAPPING)).toBe("vent");
-    expect(matchRole(row("Workspace.TigerPen"), DEFAULT_MAPPING)).toBe("hazard");
-    expect(matchRole(row("Workspace.GuardPost"), DEFAULT_MAPPING)).toBe("guard-point");
-    expect(matchRole(row("Workspace.Baseplate"), DEFAULT_MAPPING)).toBeNull();
+    expect(matchRule(row("Workspace.EastJewel"), DEFAULT_MAPPING)?.role).toBe("jewel");
+    expect(matchRule(row("Workspace.AirGrille"), DEFAULT_MAPPING)?.role).toBe("vent");
+    expect(matchRule(row("Workspace.TigerPen"), DEFAULT_MAPPING)?.role).toBe("hazard");
+    expect(matchRule(row("Workspace.GuardPost"), DEFAULT_MAPPING)?.role).toBe("guard-point");
+    expect(matchRule(row("Workspace.Baseplate"), DEFAULT_MAPPING)).toBeNull();
     expect(
-      matchRole(row("Workspace.Thing", "SpawnLocation"), {
+      matchRule(row("Workspace.Thing", "SpawnLocation"), {
         ...DEFAULT_MAPPING,
         rules: [{ role: "spawn", className: "SpawnLocation" }],
-      }),
+      })?.role,
     ).toBe("spawn");
+  });
+
+  it("matches whole words of the name, not parts of words", () => {
+    expect(matchRule(row("Workspace.VanBay_Tickets"), DEFAULT_MAPPING)?.role).toBe("van");
+    expect(matchRule(row("Workspace.Van"), DEFAULT_MAPPING)?.role).toBe("van");
+    expect(matchRule(row("Workspace.Savanna   •   acacia walk"), DEFAULT_MAPPING)).toBeNull();
+    expect(matchRule(row("Workspace.01  •  Routes.Staff door"), DEFAULT_MAPPING)?.role).toBe(
+      "door",
+    );
+  });
+
+  it("skips containers by descendant count, and only when a count is known", () => {
+    const gorge = row("Workspace.Authoring.05  •  Tiger gorge & two escape banks", "Model");
+    expect(matchRule({ ...gorge, descendants: 412 }, DEFAULT_MAPPING)).toBeNull();
+    expect(matchRule({ ...gorge, descendants: 12 }, DEFAULT_MAPPING)?.role).toBe("hazard");
+    expect(matchRule(gorge, DEFAULT_MAPPING)?.role).toBe("hazard");
+  });
+
+  it("can require a class and a part of the path", () => {
+    const mapping = {
+      ...DEFAULT_MAPPING,
+      rules: [
+        { role: "door" as const, className: "Model", pathContains: "routes", maxDescendants: 40 },
+        { role: "vent" as const, nameContains: "vent cover", className: "Model" },
+      ],
+    };
+    const door = row("Workspace.Authoring.01  •  Routes.Staff entrance", "Model");
+    expect(matchRule({ ...door, descendants: 17 }, mapping)?.role).toBe("door");
+    expect(matchRule({ ...door, className: "Part" }, mapping)).toBeNull();
+    expect(matchRule(row("Workspace.Lobby.Bench", "Model"), mapping)).toBeNull();
+    expect(matchRule(row("Workspace.Roof.VentCover2", "Model"), mapping)?.role).toBe("vent");
   });
 });
 
@@ -108,7 +141,7 @@ describe("sceneFromStudio", () => {
       "Some instances have no usable unique id; they are tracked by path and will not survive a rename",
       "Workspace.Door (RBX2) is one of 2 instances at this path; check it is the right one",
       "Workspace.Door (RBX3) is one of 2 instances at this path; check it is the right one",
-      "Workspace.Van: no position could be read, so it is left out",
+      "Workspace.Van: Studio reported no CFrame, Position or WorldPivot, so it is left out",
       "4 matching instances were not inspected (capture limit)",
       "7 instances below the search depth were not explored",
     ]);
@@ -286,5 +319,80 @@ describe("unique ids", () => {
       ["RBX-S", [1, 3], 2],
     ]);
     expect(scene.gaps.some((gap) => gap.startsWith("Some instances"))).toBe(false);
+  });
+});
+
+describe("sizes", () => {
+  it("keeps a Part's Size or a Model's ExtentsSize as the plan footprint, and none otherwise", () => {
+    const scene = sceneFromStudio({
+      ...base,
+      mapping: DEFAULT_MAPPING,
+      results: [
+        {
+          row: row("Workspace.Door"),
+          role: "door",
+          instances: [
+            {
+              ...inspected("Workspace.Door", "0, 0, 0", { uniqueId: "RBX-1" }),
+              properties: { "CFrame.Position": "0, 0, 0", Size: "4, 8, 1" },
+            },
+          ],
+        },
+        {
+          row: row("Workspace.Staff door", "Model"),
+          role: "door",
+          instances: [
+            {
+              ...inspected("Workspace.Staff door", undefined, { uniqueId: "RBX-2" }),
+              properties: { "WorldPivot.Position": "-63.5, 12, 175.5", ExtentsSize: "6, 9, 2" },
+            },
+          ],
+        },
+        {
+          row: row("Workspace.Jewel"),
+          role: "jewel",
+          instances: [inspected("Workspace.Jewel", "1, 1, 1", { uniqueId: "RBX-3" })],
+        },
+      ],
+      skippedByCap: 0,
+      unexplored: 0,
+    });
+    expect(scene.objects.map((o) => [o.id, o.position, o.size])).toEqual([
+      ["RBX-1", [0, 0], [4, 1]],
+      ["RBX-2", [-63.5, 175.5], [6, 2]],
+      ["RBX-3", [1, 1], undefined],
+    ]);
+  });
+});
+
+describe("splitStudioJson", () => {
+  it("returns a leading note apart from the JSON, and never reads into the JSON", () => {
+    expect(
+      splitStudioJson(
+        'Note: Output limited to 5000 nodes (results truncated)\n\n[{"name":"Workspace"}]',
+      ),
+    ).toEqual({
+      note: "Note: Output limited to 5000 nodes (results truncated)",
+      value: [{ name: "Workspace" }],
+    });
+    expect(
+      splitStudioJson(JSON.stringify({ a: "x" + String.fromCharCode(10) + "[not a note]" })),
+    ).toEqual({
+      note: undefined,
+      value: { a: "x" + String.fromCharCode(10) + "[not a note]" },
+    });
+    expect(splitStudioJson("Edit datamodel is not available in Play mode")).toEqual({
+      note: "Edit datamodel is not available in Play mode",
+      value: undefined,
+    });
+    // A JSON value cut short is not read at all.
+    expect(splitStudioJson('Note\n[{"name": "W"').value).toBeUndefined();
+  });
+
+  it("makes Studio's text plain and short for an error", () => {
+    const odd = `a${String.fromCharCode(0)}b${String.fromCharCode(0x202e)}  c${"x".repeat(500)}`;
+    const message = unreadableReply("search_game_tree", "it held no JSON", odd);
+    expect(message).toContain('Studio sent: "a b c');
+    expect(message.length).toBeLessThan(420);
   });
 });

@@ -793,7 +793,9 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
     it.effect("stops within 30 s when the bound session opens another place", () =>
       Effect.gen(function* () {
         const { writeScenario, eventsAfter } = yield* capturing("swap");
-        yield* writeScenario({ studios: [{ ...HEIST, name: "Heist v2" }, VAULT] });
+        yield* writeScenario({
+          studios: [{ ...HEIST, name: "Heist v2", file: "Heist v2.rbxl" }, VAULT],
+        });
         const stopped = yield* eventsAfter(1);
         yield* TestClock.adjust("30 seconds");
         expect((yield* Fiber.join(stopped)).text).toBe(

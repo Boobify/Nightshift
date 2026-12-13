@@ -11,7 +11,7 @@ import * as Effect from "effect/Effect";
 
 import { fail } from "./NightshiftStore.ts";
 import { checkBinding } from "./studioCapture.ts";
-import { StudioInspectResult } from "./studioScene.ts";
+import { StudioInspectResult, positionOf, sizeOf } from "./studioScene.ts";
 import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
 
 /** What every sandbox write is checked against: the designated sandbox, and the game it must not be. */
@@ -68,31 +68,11 @@ export const requireSandbox = Effect.fn("NightshiftStudio.requireSandbox")(funct
   return session;
 });
 
-const vectorOf = (value: unknown): Vec3 | null => {
-  const parts =
-    typeof value === "string"
-      ? value.split(",").map((part) => Number(part.trim()))
-      : Array.isArray(value)
-        ? value.map(Number)
-        : null;
-  return parts && parts.length === 3 && parts.every(Number.isFinite)
-    ? (parts as unknown as Vec3)
-    : null;
-};
-const firstVector = (properties: Record<string, unknown>, keys: ReadonlyArray<string>) => {
-  for (const key of keys) {
-    const vector = vectorOf(properties[key]);
-    if (vector) return vector;
-  }
-  return null;
-};
-
 /** Where an instance is and how big, from `inspect_instance` properties; null if either is missing. */
 export const boundsOf = (properties: Record<string, unknown>) => {
-  const center = firstVector(properties, ["CFrame.Position", "Position", "WorldPivot.Position"]);
-  const size = firstVector(properties, ["Size", "ExtentsSize"]);
-  if (!center || !size || size.some((side) => side < 0)) return null;
-  return { center, size };
+  const center = positionOf(properties);
+  const size = sizeOf(properties);
+  return center && size ? { center, size } : null;
 };
 
 /** The four corner cameras around a box, from the map's own camera plan. */

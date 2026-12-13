@@ -363,7 +363,9 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         expect((yield* snapshot()).studio.bindingStatus).toBe("stale");
 
         // The same session id now has a different place open.
-        yield* writeScenario({ studios: [{ ...HEIST_FILE, name: "Gallery" }, HEIST_CLOUD] });
+        yield* writeScenario({
+          studios: [{ ...HEIST_FILE, name: "Gallery.rbxl", file: "Gallery.rbxl" }, HEIST_CLOUD],
+        });
         expect(yield* failure({ type: "captureScene", projectId })).toMatchObject({
           reason: "binding-mismatch",
           detail: "The Studio session now has a different place open.",
@@ -374,7 +376,7 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         yield* writeScenario({
           swapStudiosAfter: {
             tool: "inspect_instance",
-            studios: [{ ...HEIST_FILE, name: "Gallery" }, HEIST_CLOUD],
+            studios: [{ ...HEIST_FILE, name: "Gallery.rbxl", file: "Gallery.rbxl" }, HEIST_CLOUD],
           },
         });
         yield* run({ type: "connectStudio", projectId });
@@ -483,5 +485,234 @@ it.layer(layerTest)("NightshiftStudio", (it) => {
         );
       }).pipe(Effect.scoped, TestClock.withLive),
     );
+
+    it.effect(
+      "reads a large place opened from a file, beside sessions that are still starting",
+      () =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const root = yield* fs.makeTempDirectoryScoped({ prefix: "nightshift-large-" });
+          const scratch = yield* fs.makeTempDirectoryScoped({ prefix: "nightshift-large-fake-" });
+          const scenarioFile = path.join(scratch, "scenario.json");
+          const log = path.join(scratch, "log.jsonl");
+          const writeScenario = (changes: Record<string, unknown> = {}) =>
+            fs.writeFileString(scenarioFile, JSON.stringify({ ...LARGE, log, ...changes }));
+          yield* writeScenario();
+          const projectId = ProjectId.make("project-large");
+          yield* registerProject(projectId, root);
+          const service = yield* Layer.build(
+            NightshiftService.layer.pipe(
+              Layer.provide(
+                Layer.effect(
+                  NightshiftStudio.NightshiftStudio,
+                  NightshiftStudio.make({ launcherPath: path.join(scratch, "no-mcp.bat") }),
+                ),
+              ),
+            ),
+          ).pipe(
+            Effect.map((context) => Context.get(context, NightshiftService.NightshiftService)),
+          );
+          const run = (command: NightshiftCommand) =>
+            service.execute(command).pipe(Effect.map((result) => enabled(result.state)));
+          const failure = (command: NightshiftCommand) =>
+            service.execute(command).pipe(Effect.flip);
+          const searches = () =>
+            fs.readFileString(log).pipe(
+              Effect.map((text) =>
+                text
+                  .trim()
+                  .split("\n")
+                  .map((line) => JSON.parse(line) as Request)
+                  .filter((request) => request.params?.name === "search_game_tree")
+                  .map(
+                    (request) => request.params?.arguments as { path: string; max_depth: number },
+                  ),
+              ),
+            );
+
+          yield* run({ type: "enable", projectId, name: "After Hours" });
+          // Sessions without a name neither fail the list nor can be bound.
+          const connected = yield* run({
+            type: "connectStudio",
+            projectId,
+            command: { command: process.execPath, args: [FAKE, scenarioFile] },
+          });
+          expect(connected.studio.studios.map((s) => [s.name, s.mode, s.unnamed, s.file])).toEqual([
+            [NightshiftStudio.UNNAMED_SESSION, "", true, undefined],
+            [NightshiftStudio.UNNAMED_SESSION, "", true, undefined],
+            [NightshiftStudio.UNNAMED_SESSION, "", true, undefined],
+            [PLACE_FILE, "Edit", undefined, PLACE_FILE],
+          ]);
+          expect(
+            yield* failure({ type: "bindStudio", projectId, studioId: STARTING }),
+          ).toMatchObject({
+            reason: "binding-stale",
+            detail: expect.stringContaining("has no place name yet"),
+          });
+          const bound = yield* run({ type: "bindStudio", projectId, studioId: LOCAL });
+          expect(bound.studio.bindingStatus).toBe("ok");
+
+          // Studio cuts the deep read with a note: the tree is read again by subtree.
+          const scene = (yield* run({ type: "captureScene", projectId })).scene!;
+          expect(scene.place).toEqual({
+            studioId: LOCAL,
+            placeName: PLACE_FILE,
+            file: PLACE_FILE,
+            dataModel: "Edit",
+            instancesSeen: LARGE_TREE.length,
+          });
+          expect((yield* searches()).map((read) => [read.path, read.max_depth])).toEqual([
+            ["Workspace", 10],
+            ["Workspace", 1],
+            [AUTHORING, 10],
+            [AUTHORING, 1],
+            [ROUTES, 10],
+            [SAVANNA, 10],
+            [GORGE, 10],
+            [GORGE, 1],
+            [`${GORGE}.Tiger`, 10],
+          ]);
+          expect(scene.objects.map((o) => [o.name, o.role, o.position, o.elevation])).toEqual([
+            ["Staff door", "door", [-63.5, 175.5], 12],
+            ["Vent", "vent", [1, 1], 0],
+            ["Vent", "vent", [2, 2], 0],
+            ["VanBay_Tickets", "van", [5, 5], 0],
+            ["Tiger", "hazard", [10, 20], 0],
+          ]);
+          expect(new Set(scene.objects.map((o) => o.id)).size).toBe(5);
+          expect(scene.gaps).toEqual(
+            expect.arrayContaining([
+              "Studio lists at most 5,000 instances per read, so Workspace was read again by subtree in 9 reads",
+              `2 paths are shared by more than one instance ("${ROUTES}.Vent", "${SAVANNA}.Acacia"); each instance is kept apart by Studio's unique id, or by #2, #3 in the order Studio lists them`,
+              `2 instances matched a rule but hold more than its maxDescendants, so they were taken for containers and skipped ("${GORGE}", "${ROUTES}.GuardTower")`,
+            ]),
+          );
+
+          // Studio's own error text is the reason.
+          yield* writeScenario({
+            errorOn: "search_game_tree",
+            errorText:
+              "Network action GameTreeTool.explore sent to DMN_ID_PLAYSERVER failed - Target is not reachable",
+          });
+          expect((yield* failure({ type: "captureScene", projectId })).detail).toContain(
+            "Capture stopped while listing instances, after reading 0 of 0 instances. Nothing was written. Network action GameTreeTool.explore sent to DMN_ID_PLAYSERVER failed - Target is not reachable",
+          );
+          // A reply it cannot read says what Studio sent.
+          yield* writeScenario({ raw: { search_game_tree: "<html>502 Bad Gateway</html>" } });
+          expect((yield* failure({ type: "captureScene", projectId })).detail).toContain(
+            `Studio's reply to search_game_tree could not be read: it held no JSON. Try again; if it keeps happening, the Studio MCP server has changed what it sends. Studio sent: "<html>502 Bad Gateway</html>"`,
+          );
+          yield* writeScenario({ raw: { list_roblox_studios: '{"sessions":[]}' } });
+          expect((yield* failure({ type: "refreshStudios", projectId })).detail).toContain(
+            `list_roblox_studios could not be read: its JSON did not have the fields Nightshift reads.`,
+          );
+        }).pipe(Effect.scoped, TestClock.withLive),
+    );
   });
 });
+
+// The live reply to list_roblox_studios while a local server test was starting.
+const STARTING = "cb0442bd-0000-4000-8000-000000000001";
+const LOCAL = "714bd644-0000-4000-8000-000000000004";
+const PLACE_FILE = "AfterHours-Revamp.rbxl";
+const LARGE_STUDIOS = [
+  { id: STARTING, name: null },
+  { id: "d4f15ec8-0000-4000-8000-000000000002", name: null },
+  { id: "e7ba9929-0000-4000-8000-000000000003", name: null },
+  {
+    file: PLACE_FILE,
+    id: LOCAL,
+    mode: "Edit",
+    name: PLACE_FILE,
+    persistedToCloud: false,
+    state: EDIT_STATE,
+  },
+];
+const AUTHORING = "Workspace.Authoring";
+const ROUTES = `${AUTHORING}.01  •  Routes`;
+const SAVANNA = `${AUTHORING}.Savanna   •   acacia walk`;
+const GORGE = `${AUTHORING}.05  •  Tiger gorge & two escape banks`;
+const treeRow = (fullPath: string, className: string) => ({
+  parentName: fullPath.split(".").at(-2) ?? PLACE_FILE,
+  fullPath,
+  name: fullPath.split(".").at(-1)!,
+  className,
+});
+const LARGE_TREE = [
+  treeRow("Workspace", "Workspace"),
+  treeRow("Workspace.Camera", "Camera"),
+  treeRow(AUTHORING, "Folder"),
+  treeRow(ROUTES, "Folder"),
+  treeRow(`${ROUTES}.Staff door`, "Model"),
+  treeRow(`${ROUTES}.Staff door.Jamb`, "Part"),
+  treeRow(`${ROUTES}.Staff door.Panel`, "Part"),
+  // Two siblings with one full path.
+  treeRow(`${ROUTES}.Vent`, "Part"),
+  treeRow(`${ROUTES}.Vent`, "Part"),
+  treeRow(`${ROUTES}.VanBay_Tickets`, "Part"),
+  treeRow(`${ROUTES}.GuardTower`, "Model"),
+  treeRow(SAVANNA, "Model"),
+  treeRow(`${SAVANNA}.Acacia`, "Part"),
+  treeRow(`${SAVANNA}.Acacia`, "Part"),
+  treeRow(GORGE, "Model"),
+  treeRow(`${GORGE}.Tiger`, "Model"),
+  ...["Body", "Head", "Tail"].map((part) => treeRow(`${GORGE}.Tiger.${part}`, "Part")),
+  ...Array.from({ length: 105 }, (_, i) => treeRow(`${GORGE}.Rock${i}`, "Part")),
+];
+const GORGE_SUBTREE = LARGE_TREE.filter((row) => row.fullPath.startsWith(GORGE)).length;
+const LARGE = {
+  tools: ["list_roblox_studios", "get_studio_state", "search_game_tree", "inspect_instance"],
+  studios: LARGE_STUDIOS,
+  states: { [LOCAL]: EDIT_STATE },
+  trees: { [LOCAL]: LARGE_TREE },
+  // Studio's own limit cuts the place and the gorge's subtree, but not one level of the gorge.
+  treeLimit: GORGE_SUBTREE - 1,
+  instances: {
+    [LOCAL]: {
+      // A Model as inspect_instance returns it: a pivot, no Position or Size.
+      [`${ROUTES}.Staff door`]: {
+        path: `${ROUTES}.Staff door`,
+        name: "Staff door",
+        className: "Model",
+        uniqueId: "773ec0fe-0000-4000-8000-000000000010",
+        children: {
+          immediateChildren: [
+            { path: `${ROUTES}.Staff door.Jamb`, className: "Part" },
+            { path: `${ROUTES}.Staff door.Panel`, className: "Part" },
+          ],
+          totalDescendants: 2,
+          childrenCount: 2,
+        },
+        properties: {
+          "WorldPivot.Rotation": "0.98, 0, 0.14, 0, 1, 0, -0.14, 0, 0.98",
+          "WorldPivot.Position": "-63.5, 12, 175.5",
+          LevelOfDetail: "Enum.ModelLevelOfDetail.Automatic",
+        },
+      },
+      [`${ROUTES}.Vent`]: {
+        matches: [
+          instance(`${ROUTES}.Vent`, "RBX-V1", "1, 0, 1"),
+          instance(`${ROUTES}.Vent`, "RBX-V2", "2, 0, 2"),
+        ],
+        count: 2,
+        totalFound: 2,
+      },
+      [`${ROUTES}.VanBay_Tickets`]: instance(`${ROUTES}.VanBay_Tickets`, "RBX-VAN", "5, 0, 5"),
+      // The tree shows no children, but Studio counts them when inspected.
+      [`${ROUTES}.GuardTower`]: {
+        ...instance(`${ROUTES}.GuardTower`, "RBX-G", "9, 0, 9"),
+        className: "Model",
+        children: { immediateChildren: [], totalDescendants: 250, childrenCount: 40 },
+      },
+      [`${GORGE}.Tiger`]: {
+        path: `${GORGE}.Tiger`,
+        name: "Tiger",
+        className: "Model",
+        uniqueId: "RBX-T",
+        children: { immediateChildren: [], totalDescendants: 3, childrenCount: 3 },
+        properties: { "WorldPivot.Position": "10, 0, 20" },
+      },
+    },
+  },
+};

@@ -356,6 +356,8 @@ export const NightshiftStudioSession = Schema.Struct({
   mode: Name,
   state: Schema.optionalKey(Name),
   persistedToCloud: Schema.optionalKey(Schema.Boolean),
+  // Studio listed it without a place name (still starting, or a test client): never bound or read.
+  unnamed: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftStudioSession = typeof NightshiftStudioSession.Type;
 

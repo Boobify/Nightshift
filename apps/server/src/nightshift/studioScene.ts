@@ -5,6 +5,8 @@ import {
   type NightshiftSceneObject,
   type NightshiftScenePlace,
 } from "@t3tools/contracts";
+import type { Vec3 } from "@t3tools/shared/nightshift/sceneViews";
+import { nameHasWords } from "@t3tools/shared/nightshift/studioNames";
 import * as Schema from "effect/Schema";
 
 // Studio replies are untrusted: only these shapes are used, everything else is ignored.
@@ -23,6 +25,8 @@ export const StudioInstance = Schema.Struct({
   uniqueId: Schema.optionalKey(Schema.String),
   properties: Schema.Record(Schema.String, Schema.Unknown),
   attributes: Schema.optionalKey(Schema.Record(Schema.String, Schema.Unknown)),
+  // Read only for `totalDescendants`; any other shape is ignored.
+  children: Schema.optionalKey(Schema.Unknown),
 });
 export type StudioInstance = typeof StudioInstance.Type;
 
@@ -31,11 +35,50 @@ export const StudioInspectResult = Schema.Union([
   StudioInstance,
 ]);
 
+/** Studio's text with control and direction characters removed, whitespace collapsed, capped. */
+export const studioExcerpt = (text: string, max = 200) =>
+  text
+    .replace(/[\p{Cc}\p{Cf}]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+
+const parseJson = (text: string): unknown => {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Studio may put a note paragraph before its JSON. Only the text before the first line that
+ * starts with `[` or `{` is the note; everything from there on must be one JSON value.
+ */
+export const splitStudioJson = (text: string) => {
+  const start = /^[ \t]*[[{]/m.exec(text);
+  const note = studioExcerpt(start ? text.slice(0, start.index) : text, 500);
+  return {
+    note: note === "" ? undefined : note,
+    value: start ? parseJson(text.slice(start.index)) : undefined,
+  };
+};
+
+/** The message for a reply Nightshift could not read, with what Studio sent as plain text. */
+export const unreadableReply = (tool: string, why: string, text: string) =>
+  `Studio's reply to ${tool} could not be read: ${why}. Try again; if it keeps happening, the Studio MCP server has changed what it sends. Studio sent: "${studioExcerpt(text)}"`;
+
 const MappingRule = Schema.Struct({
   role: NightshiftObjectRole,
+  // Whole words of the name, in order, ignoring case (see `nameHasWords`).
   nameContains: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
   className: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
+  // Part of the full path, ignoring case.
+  pathContains: Schema.optionalKey(Schema.String.check(Schema.isNonEmpty())),
+  // An instance with more descendants than this is a container, not an object.
+  maxDescendants: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
 });
+export type MappingRule = typeof MappingRule.Type;
 
 /** `.nightshift/mapping.json`: how instance names and classes become map roles. */
 export const NightshiftRoleMapping = Schema.Struct({
@@ -46,48 +89,90 @@ export const NightshiftRoleMapping = Schema.Struct({
 });
 export type NightshiftRoleMapping = typeof NightshiftRoleMapping.Type;
 
+// More descendants than this is a folder or an area, not one object.
+const CONTAINER_SIZE = 100;
+
 export const DEFAULT_MAPPING: NightshiftRoleMapping = {
   schemaVersion: 1,
   attribute: "NightshiftRole",
   rules: [
-    { role: "jewel", nameContains: "jewel" },
-    { role: "vent", nameContains: "vent" },
-    { role: "vent", nameContains: "grille" },
-    { role: "spawn", nameContains: "spawn" },
-    { role: "van", nameContains: "van" },
-    { role: "door", nameContains: "door" },
-    { role: "guard-point", nameContains: "guard" },
-    { role: "hazard", nameContains: "tiger" },
-    { role: "hazard", nameContains: "hazard" },
+    { role: "jewel", nameContains: "jewel", maxDescendants: CONTAINER_SIZE },
+    { role: "vent", nameContains: "vent", maxDescendants: CONTAINER_SIZE },
+    { role: "vent", nameContains: "grille", maxDescendants: CONTAINER_SIZE },
+    { role: "spawn", nameContains: "spawn", maxDescendants: CONTAINER_SIZE },
+    { role: "van", nameContains: "van", maxDescendants: CONTAINER_SIZE },
+    { role: "door", nameContains: "door", maxDescendants: CONTAINER_SIZE },
+    { role: "guard-point", nameContains: "guard", maxDescendants: CONTAINER_SIZE },
+    { role: "hazard", nameContains: "tiger", maxDescendants: CONTAINER_SIZE },
+    { role: "hazard", nameContains: "hazard", maxDescendants: CONTAINER_SIZE },
   ],
 };
 
-export const matchRole = (
-  row: Pick<StudioTreeRow, "name" | "className">,
+/**
+ * The first rule an instance meets. `descendants` is how many descendants Studio reported or the
+ * tree showed; without it, `maxDescendants` is not applied.
+ */
+export const matchRule = (
+  row: Pick<StudioTreeRow, "name" | "className"> & {
+    readonly fullPath?: string;
+    readonly descendants?: number;
+  },
   mapping: NightshiftRoleMapping,
-): NightshiftObjectRole | null => {
-  const name = row.name.toLowerCase();
-  const rule = mapping.rules.find(
+): MappingRule | null =>
+  mapping.rules.find(
     (rule) =>
-      (rule.nameContains !== undefined || rule.className !== undefined) &&
-      (rule.nameContains === undefined || name.includes(rule.nameContains.toLowerCase())) &&
-      (rule.className === undefined || rule.className === row.className),
-  );
-  return rule?.role ?? null;
-};
+      (rule.nameContains !== undefined ||
+        rule.className !== undefined ||
+        rule.pathContains !== undefined) &&
+      (rule.nameContains === undefined || nameHasWords(row.name, rule.nameContains)) &&
+      (rule.className === undefined || rule.className === row.className) &&
+      (rule.pathContains === undefined ||
+        (row.fullPath ?? "").toLowerCase().includes(rule.pathContains.toLowerCase())) &&
+      (rule.maxDescendants === undefined ||
+        row.descendants === undefined ||
+        row.descendants <= rule.maxDescendants),
+  ) ?? null;
 
 const isRole = Schema.is(NightshiftObjectRole);
 
-// Studio writes vectors as "x, y, z"; a Model has a pivot instead of a CFrame.
-const positionOf = (instance: StudioInstance) => {
-  for (const key of ["CFrame.Position", "Position", "WorldPivot.Position"]) {
-    const value = instance.properties[key];
-    if (typeof value !== "string") continue;
-    const parts = value.split(",").map((part) => Number(part.trim()));
-    if (parts.length === 3 && parts.every(Number.isFinite))
-      return parts as [number, number, number];
+// Studio writes vectors as "x, y, z".
+const vectorOf = (value: unknown): Vec3 | null => {
+  const parts =
+    typeof value === "string"
+      ? value.split(",").map((part) => Number(part.trim()))
+      : Array.isArray(value)
+        ? value.map(Number)
+        : null;
+  return parts && parts.length === 3 && parts.every(Number.isFinite)
+    ? (parts as unknown as Vec3)
+    : null;
+};
+const firstVector = (properties: Record<string, unknown>, keys: ReadonlyArray<string>) => {
+  for (const key of keys) {
+    const vector = vectorOf(properties[key]);
+    if (vector) return vector;
   }
   return null;
+};
+
+/** Where an instance is, from `inspect_instance` properties; a Model has only its pivot. */
+export const positionOf = (properties: Record<string, unknown>) =>
+  firstVector(properties, ["CFrame.Position", "Position", "WorldPivot.Position"]);
+
+/** How big an instance is, when Studio reports it; never negative. */
+export const sizeOf = (properties: Record<string, unknown>) => {
+  const size = firstVector(properties, ["Size", "ExtentsSize"]);
+  return size && size.every((side) => side >= 0) ? size : null;
+};
+
+/** `inspect_instance`'s descendant count, when its `children` carries one. */
+export const descendantsOf = (instance: StudioInstance) => {
+  const children = instance.children;
+  const total =
+    typeof children === "object" && children !== null && "totalDescendants" in children
+      ? children.totalDescendants
+      : undefined;
+  return typeof total === "number" && Number.isFinite(total) ? total : undefined;
 };
 
 const fnv1a = (text: string) => {
@@ -159,6 +244,8 @@ export function sceneFromStudio(input: {
   readonly unexplored: number;
   /** One line per matched instance that could not be inspected. */
   readonly notInspected?: ReadonlyArray<string>;
+  /** What the tree reads covered and what they did not, listed right after the first two gaps. */
+  readonly coverage?: ReadonlyArray<string>;
 }): NightshiftScene {
   const ambiguous: string[] = [];
   const unplaced: string[] = [];
@@ -174,11 +261,14 @@ export function sceneFromStudio(input: {
           `${path} (${instance.uniqueId ?? "no id"}) is one of ${result.instances.length} instances at this path; check it is the right one`,
         );
       }
-      const position = positionOf(instance);
+      const position = positionOf(instance.properties);
       if (!position) {
-        unplaced.push(`${path}: no position could be read, so it is left out`);
+        unplaced.push(
+          `${path}: Studio reported no CFrame, Position or WorldPivot, so it is left out`,
+        );
         continue;
       }
+      const size = sizeOf(instance.properties);
       const explicit = instance.attributes?.[input.mapping.attribute];
       const role = isRole(explicit) ? explicit : result.role;
       const uniqueId =
@@ -194,6 +284,7 @@ export function sceneFromStudio(input: {
         role,
         position: [position[0], position[2]],
         elevation: position[1],
+        ...(size ? { size: [size[0], size[2]] as const } : {}),
         instancePath: path.slice(0, 4000),
         basis: "observed",
         roleInferred: !isRole(explicit),
@@ -203,6 +294,7 @@ export function sceneFromStudio(input: {
   const gaps = [
     "No walkable graph captured: route times are straight-line lower bounds",
     `Read from the ${input.dataModel} data model`,
+    ...(input.coverage ?? []),
     ...(trackedByPath ? [NO_UNIQUE_ID_GAP] : []),
     ...ambiguous,
     ...unplaced,
