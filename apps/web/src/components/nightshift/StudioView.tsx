@@ -232,6 +232,21 @@ export function StudioView(props: NightshiftTabProps) {
         ) : (
           <ul className="flex min-w-0 flex-col divide-y divide-border">
             {studio.studios.map((session) => {
+              if (session.unnamed) {
+                return (
+                  <li key={session.id} className="flex min-w-0 flex-col gap-1 py-2 text-xs">
+                    <span className="truncate text-sm text-muted-foreground">
+                      <T>Unnamed Studio session (starting, or a test client)</T>
+                    </span>
+                    <p className="text-muted-foreground">
+                      <T>
+                        Session <Var>{<code className="break-all">{session.id}</code>}</Var>. It
+                        cannot be bound until Studio has opened a place in it.
+                      </T>
+                    </p>
+                  </li>
+                );
+              }
               const isBound = studio.binding?.studioId === session.id;
               const readable = isBound && studio.bindingStatus === "ok";
               return (
@@ -240,7 +255,7 @@ export function StudioView(props: NightshiftTabProps) {
                     <span className="truncate text-sm font-medium text-foreground">
                       {session.name}
                     </span>
-                    <Badge variant="outline">{session.mode}</Badge>
+                    {session.mode ? <Badge variant="outline">{session.mode}</Badge> : null}
                     {readable ? (
                       <Badge variant="info">
                         <T>Bound</T>

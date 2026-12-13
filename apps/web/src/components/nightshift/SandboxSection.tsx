@@ -34,6 +34,7 @@ export function SandboxSection(props: NightshiftTabProps) {
   const sandbox = models?.sandbox ?? null;
   const candidates = state.studio.studios.filter(
     (session) =>
+      !session.unnamed &&
       session.id !== sandbox?.studioId &&
       !(binding && isSamePlace({ ...session, studioId: session.id }, binding)),
   );
