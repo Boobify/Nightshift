@@ -106,7 +106,7 @@ const readFrom = (scan: ScriptScan) =>
     : `the bound Studio place${scan.capped ? ", search results capped" : ""}`;
 
 const filesText = (scan: ScriptScan) =>
-  scan.source === "disk" ? `${scan.files} files` : "Studio place";
+  scan.source === "disk" ? `${scan.files} file${scan.files === 1 ? "" : "s"}` : "Studio place";
 
 /** One item's result from the scripts read; manual items stay unknown until someone records them. */
 export function launchRun(

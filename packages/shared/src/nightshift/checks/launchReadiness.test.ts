@@ -56,15 +56,15 @@ describe("launch detector", () => {
     ]);
     expect(launchRun(item("invite-prompt"), scan)).toEqual({
       state: "fail",
-      summary: "PromptGameInvite is not called anywhere in the scripts read (1 files).",
-      missing: ["PromptGameInvite is not called anywhere in the scripts read (1 files)"],
+      summary: "PromptGameInvite is not called anywhere in the scripts read (1 file).",
+      missing: ["PromptGameInvite is not called anywhere in the scripts read (1 file)"],
     });
   });
 
   it("needs every group: launch data alone is not an invite with launch data", () => {
     const only = disk([{ path: "a.luau", text: "local d = player:GetJoinData()" }]);
     expect(launchRun(item("invite-launch-data"), only).missing).toEqual([
-      "ExperienceInviteOptions is not called anywhere in the scripts read (1 files)",
+      "ExperienceInviteOptions is not called anywhere in the scripts read (1 file)",
     ]);
     const both = disk([
       {
