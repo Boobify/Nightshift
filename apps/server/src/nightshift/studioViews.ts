@@ -82,8 +82,12 @@ export function decodePicture(base64: string) {
   return info ? { bytes, ...info } : ({ error: "The picture was not a PNG or JPEG." } as const);
 }
 
-export const BLANK_PICTURES =
-  "Studio's 3D view is not drawing, so the pictures came out blank. Restore the Studio window (it is probably minimized) and capture again.";
+export const NOT_DRAWING =
+  "Studio's 3D view is not drawing, so no picture could be taken. Bring the Studio window to the front (it is hidden behind other windows or minimized) and try again.";
+
+/** Studio's own `screen_capture` error when its viewport does not render (a hidden window). */
+export const isNotRendering = (text: string) =>
+  /did not complete within|viewport may not be rendering/i.test(text);
 
 // A minimized Studio returns a near-empty frame: about 0.007 bytes per pixel, where real
 // frames of that size are 0.14 or more.
@@ -165,7 +169,7 @@ export const captureStudioViews = Effect.fn("NightshiftStudio.captureViews")(fun
       if ("error" in picture) {
         return yield* fail("studio-failed", `The ${camera.name} picture: ${picture.error}`);
       }
-      if (isBlank(picture)) return yield* fail("studio-failed", BLANK_PICTURES);
+      if (isBlank(picture)) return yield* fail("studio-failed", NOT_DRAWING);
       shots.push({ name: camera.name, position, lookAt, ...picture });
     }
     yield* reader.checkBound;
@@ -176,15 +180,11 @@ export const captureStudioViews = Effect.fn("NightshiftStudio.captureViews")(fun
       shots,
     };
   });
+  // A slow picture keeps the connection: a call that hung has already dropped it on its own.
   return yield* body.pipe(
     Effect.timeoutOrElse({
       duration: STUDIO_LIMITS.viewsTimeout,
-      orElse: () =>
-        reader
-          .onTimeout("Taking pictures took longer than 60 seconds.")
-          .pipe(
-            Effect.andThen(fail("studio-failed", "Taking pictures took longer than 60 seconds.")),
-          ),
+      orElse: () => fail("studio-failed", "Taking pictures took longer than 60 seconds."),
     }),
   );
 });

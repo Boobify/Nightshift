@@ -30,7 +30,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as NightshiftService from "./NightshiftService.ts";
 import * as NightshiftStudio from "./NightshiftStudio.ts";
-import { BLANK_PICTURES, decodePicture, imageInfo } from "./studioViews.ts";
+import { NOT_DRAWING, decodePicture, imageInfo } from "./studioViews.ts";
 
 const FAKE = new URL("./testing/fakeStudioMcp.mjs", import.meta.url).pathname.replace(
   /^\/([A-Za-z]:)/,
@@ -104,6 +104,9 @@ const SCENARIO = {
 const PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==";
 const VIEW_FILES = ["top", "north-east", "south-east", "south-west", "north-west"];
+// Studio's reply, live, when its window is hidden behind other windows.
+const HIDDEN_STUDIO_ERROR =
+  "Screen capture failed: the screenshot did not complete within 15000 ms. The Studio viewport may not be rendering (for example when the window is minimized or hidden), or another screenshot request outside screen_capture may have replaced this one";
 const decodeManifest = Schema.decodeUnknownSync(Schema.fromJsonString(NightshiftSceneViews));
 
 type Request = { method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
@@ -173,7 +176,11 @@ it.layer(layerTest)("Capture views", (it) => {
           Layer.provide(
             Layer.effect(
               NightshiftStudio.NightshiftStudio,
-              NightshiftStudio.make({ launcherPath: path.join(scratch, "no-mcp.bat") }),
+              NightshiftStudio.make({
+                launcherPath: path.join(scratch, "no-mcp.bat"),
+                requestTimeout: "3 seconds",
+                pictureTimeout: "1 second",
+              }),
             ),
           ),
         ),
@@ -240,9 +247,36 @@ it.layer(layerTest)("Capture views", (it) => {
       yield* run(connect);
       expect(yield* failure(captureViews)).toMatchObject({
         reason: "studio-failed",
-        detail: BLANK_PICTURES,
+        detail: NOT_DRAWING,
       });
       expect(yield* fs.exists(file(`scenes/${sceneId}/views`))).toBe(false);
+
+      // A Studio hidden behind other windows answers with its own error, and one that never
+      // answers runs out of its picture time: each fails at the first view, nothing is stored,
+      // and the connection and binding stay.
+      for (const scenario of [
+        { errorOn: "screen_capture", errorText: HIDDEN_STUDIO_ERROR },
+        { hangOn: "screen_capture" },
+      ]) {
+        yield* writeScenario(scenario);
+        const before = (yield* viewCalls()).length;
+        expect(yield* failure(captureViews)).toMatchObject({
+          reason: "studio-failed",
+          detail: NOT_DRAWING,
+        });
+        expect((yield* viewCalls()).length).toBe(before + 1);
+        expect(yield* fs.exists(file(`scenes/${sceneId}/views`))).toBe(false);
+        expect((yield* snapshot()).studio).toMatchObject({
+          status: "connected",
+          bindingStatus: "ok",
+        });
+      }
+      // Any other tool that does not answer still drops the connection.
+      yield* writeScenario({ hangOn: "get_studio_state" });
+      expect((yield* failure(captureViews)).detail).toBe(
+        "No reply to get_studio_state within 3000 ms.",
+      );
+      expect((yield* snapshot()).studio.status).toBe("disconnected");
 
       // A scene stored without the place's file, bound with one, is still the bound place: its
       // session and name match.

@@ -19,7 +19,7 @@ import {
   studioExcerpt,
   type StudioInstance,
 } from "./studioScene.ts";
-import { BLANK_PICTURES, captureStudioViews, type ViewPlan } from "./studioViews.ts";
+import { NOT_DRAWING, captureStudioViews, type ViewPlan } from "./studioViews.ts";
 
 /** What every sandbox write is checked against: the designated sandbox, and the game it must not be. */
 export interface SandboxGuard {
@@ -167,9 +167,7 @@ export const sandboxPictures = Effect.fn("NightshiftStudio.sandboxPictures")(fun
         found: true,
         shots: [],
         note:
-          error.detail === BLANK_PICTURES
-            ? BLANK_PICTURES
-            : `No pictures: ${error.detail}`.slice(0, 500),
+          error.detail === NOT_DRAWING ? NOT_DRAWING : `No pictures: ${error.detail}`.slice(0, 500),
         attributes,
       }),
     ),

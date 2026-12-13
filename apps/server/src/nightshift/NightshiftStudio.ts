@@ -19,6 +19,7 @@ import {
 import * as HostProcess from "@t3tools/shared/HostProcess";
 import * as Context from "effect/Context";
 import * as DateTime from "effect/DateTime";
+import type * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
@@ -49,7 +50,7 @@ import {
   unreadableReply,
   type NightshiftRoleMapping,
 } from "./studioScene.ts";
-import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
+import { NOT_DRAWING, captureStudioViews, isNotRendering, type ViewPlan } from "./studioViews.ts";
 import { requireSandbox, sandboxPictures, type SandboxGuard } from "./studioSandbox.ts";
 
 const StudioCommand = Schema.Struct({
@@ -211,10 +212,18 @@ const parsed = <K extends FixedScriptKind>(kind: K, text: string) => {
 const parsePaths = (text: string) => parsed("paths", text);
 const parseArrange = (text: string) => parsed("arrange", text);
 
-/** `launcherPath` overrides the detected official launcher; tests pass a temp path. */
+/**
+ * `launcherPath` overrides the detected official launcher; tests pass a temp path, and short
+ * timeouts so a reply that never comes does not take 10 or 25 seconds.
+ */
 export const make = Effect.fn("NightshiftStudio.make")(function* (
-  options: { readonly launcherPath?: string | null } = {},
+  options: {
+    readonly launcherPath?: string | null;
+    readonly requestTimeout?: Duration.Input;
+    readonly pictureTimeout?: Duration.Input;
+  } = {},
 ) {
+  const pictureTimeout = options.pictureTimeout ?? STUDIO_LIMITS.pictureTimeout;
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
@@ -292,20 +301,27 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
   ) {
     const current = yield* requireLive;
     const call =
-      via === "image"
-        ? current.connection.callImage
-        : via === "write"
-          ? current.connection.callWriteTool
-          : via === "script"
-            ? (_: string, input: Record<string, unknown>) =>
-                current.connection.runFixedScript(
-                  String(input[LUAU_CODE_FIELD]),
-                  String(input.studio_id),
-                )
-            : current.connection.callTool;
-    const reply = yield* call(tool, args).pipe(
+      via === "write"
+        ? current.connection.callWriteTool
+        : via === "script"
+          ? (_: string, input: Record<string, unknown>) =>
+              current.connection.runFixedScript(
+                String(input[LUAU_CODE_FIELD]),
+                String(input.studio_id),
+              )
+          : current.connection.callTool;
+    const reply = yield* (
+      via === "image" ? current.connection.callImage(tool, args, pictureTimeout) : call(tool, args)
+    ).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
+          // A picture Studio cannot draw fails only that picture; the connection is fine.
+          if (
+            via === "image" &&
+            (error.kind === "timeout" || (error.kind === "tool" && isNotRendering(error.detail)))
+          ) {
+            return yield* fail("studio-failed", NOT_DRAWING);
+          }
           if (error.kind === "timeout" || error.kind === "exit") {
             if (live?.generation === current.generation) yield* drop(error.detail);
           }
@@ -417,7 +433,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         ...command,
         allowlist: STUDIO_READ_TOOLS,
         writeAllowlist: STUDIO_SANDBOX_WRITE_TOOLS,
-        requestTimeout: STUDIO_LIMITS.requestTimeout,
+        requestTimeout: options.requestTimeout ?? STUDIO_LIMITS.requestTimeout,
       }).pipe(
         Scope.provide(scope),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner),

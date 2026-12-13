@@ -26,6 +26,8 @@ import {
 /** Every Studio limit in one place. */
 export const STUDIO_LIMITS = {
   requestTimeout: "10 seconds",
+  // Studio gives up on a screenshot after 15 s with its own error, which this lets arrive.
+  pictureTimeout: "25 seconds",
   // Tree reads are fast; the time goes to one inspect per matched instance.
   captureTimeout: "180 seconds",
   viewsTimeout: "60 seconds",

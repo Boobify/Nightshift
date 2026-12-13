@@ -120,6 +120,8 @@ export interface StudioMcpConnection {
   readonly callImage: (
     name: string,
     args: Record<string, unknown>,
+    /** Overrides the request timeout for this call only. */
+    timeout?: Duration.Input,
   ) => Effect.Effect<string, StudioMcpError>;
   /**
    * Sends `execute_luau` in the Edit data model, only when `code` is exactly one of Nightshift's
@@ -234,7 +236,13 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
 
   const lock = yield* Semaphore.make(1);
   let nextId = 0;
-  const request = <A>(method: string, params: unknown, schema: Schema.Decoder<A>, label: string) =>
+  const request = <A>(
+    method: string,
+    params: unknown,
+    schema: Schema.Decoder<A>,
+    label: string,
+    timeout: Duration.Input = options.requestTimeout,
+  ) =>
     lock.withPermits(1)(
       Effect.gen(function* () {
         if (yield* Deferred.isDone(closed)) return yield* yield* Deferred.await(closed);
@@ -244,12 +252,12 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
         yield* write({ jsonrpc: "2.0", id, method, params });
         const result = yield* Deferred.await(reply).pipe(
           Effect.timeoutOrElse({
-            duration: options.requestTimeout,
+            duration: timeout,
             orElse: () =>
               Effect.fail(
                 mcpError(
                   "timeout",
-                  `No reply to ${label} within ${Duration.toMillis(Duration.fromInputUnsafe(options.requestTimeout))} ms.`,
+                  `No reply to ${label} within ${Duration.toMillis(Duration.fromInputUnsafe(timeout))} ms.`,
                 ),
               ),
           }),
@@ -297,9 +305,10 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
     name: string,
     args: Record<string, unknown>,
     allowlist: ReadonlyArray<string> = options.allowlist,
+    timeout?: Duration.Input,
   ) =>
     allowlist.includes(name)
-      ? request("tools/call", { name, arguments: args }, ToolCallResult, name).pipe(
+      ? request("tools/call", { name, arguments: args }, ToolCallResult, name, timeout).pipe(
           Effect.flatMap((result) => {
             const text = result.content
               .flatMap((item) => (item.text === undefined ? [] : [item.text]))
@@ -317,8 +326,8 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
   const callWriteTool: StudioMcpConnection["callWriteTool"] = (name, args) =>
     call(name, args, options.writeAllowlist ?? []).pipe(Effect.map((reply) => reply.text));
 
-  const callImage: StudioMcpConnection["callImage"] = (name, args) =>
-    call(name, args).pipe(
+  const callImage: StudioMcpConnection["callImage"] = (name, args, timeout) =>
+    call(name, args, options.allowlist, timeout).pipe(
       Effect.flatMap(({ content }) => {
         const image = content.find((item) => item.type === "image" && item.data !== undefined);
         return image?.data === undefined
