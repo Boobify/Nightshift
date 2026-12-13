@@ -127,7 +127,15 @@ The 17 other files both sides changed merged cleanly; for each, `git diff 506312
 | `653c4c10a8` | Linux glibc check without reverse DNS                                         | Linux only                                                                                            |
 | `3350c92fba` | Release v0.1.16 version bumps                                                 | Version strings only; updates stay locked                                                             |
 
-No upstream commit adds telemetry or analytics calls, new outbound URLs other than the tagger's, `~/.t3` paths, ports, or PATH edits.
+No upstream commit adds telemetry or analytics calls, `~/.t3` paths, ports, or PATH edits.
+
+An independent review of the merge added three behaviour changes that are not about T3's own data or services but are worth knowing:
+
+- `d6f35a9a85`: new Claude sessions turn on Claude in Chrome automatically. To do that the server reads browser profile folders under the real home, `%LOCALAPPDATA%` and `%APPDATA%`, and Claude's own config. Nothing under `~/.t3` is read.
+- `7f400a70bd`: a managed Codex install checks for updates when the provider starts, against `registry.npmjs.org` and `github.com/openai`, only while provider update checks are on.
+- `ee8afcedf0`, `0eba1f173c`: T3 Connect push and sign-in, mobile only. Nothing T3 Connect related was added to web, desktop or server.
+
+The merge commit also edits one upstream test, `ClaudeAdapterV2.test.ts`: only its layer wiring changed (`mergeAll(...).pipe(Layer.provideMerge(...))`), the assertions are untouched. Expect a conflict there at the next sync unless upstream fixes it the same way.
 
 ### Follow-up merge of after-hours a8356af50d
 

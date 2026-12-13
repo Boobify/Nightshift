@@ -72,6 +72,8 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 - The background service, adding `t3` to PATH, T3 Code's self-update and product analytics are disabled in this build.
 - Organisation policies for T3 Code do not apply to Nightshift (it reads its own policy file and registry key).
 - Linux-only names (desktop entry, agent scopes, screenshot helpers) are not isolated; Linux is not a supported surface.
+- Since the upstream merge of 2026-12-12, new Claude sessions turn on Claude in Chrome automatically (upstream behaviour): the server reads your browser profile folders and Claude's config to do it. Nothing of T3 Code's is read.
+- Images attached through Nightshift (media, Plan a fix) are still scaled down when the app's "Resize image attachments" setting is off; ordinary composer attachments follow the setting.
 
 ## Branding and language
 

@@ -32,6 +32,8 @@ These upstream tests fail on Windows before and after the fork's changes, for re
 - Path separators: `DesktopUpdates.test.ts` (two cases), `dev-runner.test.ts` (home-relative case), `DesktopClerk.test.ts` (bridge storage path), `DesktopWindow.test.ts` (preview guests), `os-jank.test.ts` (POSIX PATH fixtures).
 - Symlink privilege (`EPERM symlink`): `cli/update.test.ts`, `DesktopCliCommand.test.ts`, `uninstall` tests, parts of `bootService.test.ts`.
 - Shell or tools: `DesktopCliShim.test.ts` (runs `/bin/sh`), `cli/pair.test.ts` and `up` tests (Windows quoting of `--base-dir`), `build-desktop-artifact.test.ts` (`spawn vp ENOENT`), the WSL probe test in `DesktopBackendConfiguration.test.ts` (real WSL on the machine).
+- Found while classifying the upstream merge of 2026-12-12 (they fail the same way on `after-hours` before the merge): four Linux desktop-entry branding cases, a backend-pool timeout and a home-owner wait in the desktop suite, and `bundledDev` and `McpAppFrame` in the web suite.
+- The full server suite has not completed on the build machine since that merge: it exhausted memory (16 GB) and crashed Windows. The failing files were rerun two workers at a time and match plain upstream.
 - Temporary folders: an occasional `EBUSY` when removing a test's temp folder, most likely on-access antivirus scanning; the Nightshift test kit retries removal a few times.
 
 ## Verified by hand in the real app

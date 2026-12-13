@@ -17,6 +17,8 @@ Inside the home, the T3 Code server keeps its usual state. Which subfolder depen
 
 A state folder holds the threads database `statev2.sqlite`, `attachments/`, `logs/`, and `nightshift/studio.json` (below). `<home>/caches` holds provider status caches. The launcher prints the home it uses (`Nightshift data directory: ...`).
 
+`<state folder>/speech/` holds the dictation models the app downloads when you first dictate, including the filler-word cleanup model (a checksum-verified download from `github.com`, sent no data about you). These come from upstream T3 Code and stay inside the Nightshift home.
+
 `<state folder>/nightshift/studio.json` stores the Studio MCP command you typed in the Studio tab, so the next connection reuses it. It is per Nightshift install, not per project. Nothing else about Studio is stored outside the project.
 
 ## Desktop app folders (Windows)
