@@ -24236,5 +24236,6 @@
     "Session ",
     { "i": 1, "v": "v" },
     ". It cannot be bound until Studio has opened a place in it."
-  ]
+  ],
+  "07c89923c2a41e6e": "Attributes you can change in Studio without regenerating"
 }

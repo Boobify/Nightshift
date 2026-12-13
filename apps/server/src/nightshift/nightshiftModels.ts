@@ -26,6 +26,7 @@ import { prepareTarget } from "./nightshiftMedia.ts";
 import {
   NO_BOUNDS,
   asBinding,
+  generationFrom,
   instancePathFrom,
   jobIdFrom,
   jobStatusFrom,
@@ -318,22 +319,31 @@ export const make = (deps: {
     );
   });
 
-  /** Pictures of a completed job's instance, stored in its version folder; a note when there are none. */
+  /**
+   * Pictures of a completed job's instance, stored in its version folder; a note when there are
+   * none. A path worked out from a generation is kept only once Studio confirmed its id.
+   */
   const pictures = Effect.fn("NightshiftModels.pictures")(function* (
     root: string,
     guard: SandboxGuard,
     modelId: string,
     version: number,
-    instancePath: string | undefined,
+    target: { readonly path: string; readonly generationId?: string } | undefined,
   ) {
-    if (instancePath === undefined) return { views: [], viewsNote: NO_BOUNDS };
-    const taken = yield* studio
-      .sandboxPictures(guard, instancePath)
-      .pipe(
-        Effect.catch((error) =>
-          Effect.succeed({ shots: [], note: `No pictures: ${error.detail}`.slice(0, 500) }),
-        ),
-      );
+    if (target === undefined) return { views: [], viewsNote: NO_BOUNDS };
+    const taken = yield* studio.sandboxPictures(guard, target.path, target.generationId).pipe(
+      Effect.catch((error) =>
+        Effect.succeed({
+          found: target.generationId === undefined,
+          shots: [],
+          note:
+            target.generationId === undefined
+              ? `No pictures: ${error.detail}`.slice(0, 500)
+              : NO_BOUNDS,
+          attributes: [],
+        }),
+      ),
+    );
     const views: NightshiftModelView[] = [];
     for (const shot of taken.shots) {
       if (shot.name === "top") continue;
@@ -350,7 +360,9 @@ export const make = (deps: {
     }
     return {
       views,
+      ...(taken.found ? { instancePath: target.path } : {}),
       ...(taken.note === undefined ? {} : { viewsNote: taken.note }),
+      ...(taken.attributes.length === 0 ? {} : { attributes: taken.attributes }),
     };
   });
 
@@ -362,12 +374,20 @@ export const make = (deps: {
     version: number,
     reply: string,
   ) {
-    const instancePath = instancePathFrom(reply);
-    const taken = yield* pictures(root, guard, modelId, version, instancePath);
+    const named = instancePathFrom(reply);
+    const generated = named === undefined ? generationFrom(reply) : undefined;
+    const taken = yield* pictures(
+      root,
+      guard,
+      modelId,
+      version,
+      named !== undefined
+        ? { path: named }
+        : generated && { path: generated.path, generationId: generated.id },
+    );
     yield* finish(root, projectId, modelId, version, {
       state: "ready",
       rawReply: reply.slice(0, NIGHTSHIFT_MODEL_LIMITS.rawReply),
-      ...(instancePath === undefined ? {} : { instancePath }),
       ...taken,
     });
   });
@@ -505,8 +525,11 @@ export const make = (deps: {
       const { isNew, ...stored } = model;
       if (isNew) yield* store.writeJson(root, modelPath(model.id), stored);
       const jobId = reply.ok ? jobIdFrom(reply.text) : undefined;
-      // A reply without a job id but with an instance path finished at once.
-      const done = reply.ok && jobId === undefined && instancePathFrom(reply.text) !== undefined;
+      // A reply without a job id but with an instance path or a generation finished at once.
+      const done =
+        reply.ok &&
+        jobId === undefined &&
+        (instancePathFrom(reply.text) !== undefined || generationFrom(reply.text) !== undefined);
       const record: { -readonly [K in keyof NightshiftModelVersion]: NightshiftModelVersion[K] } = {
         schemaVersion: 1,
         ...version,

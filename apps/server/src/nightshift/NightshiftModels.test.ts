@@ -12,9 +12,11 @@ import * as TestClock from "effect/testing/TestClock";
 import { enabled, layerTest, setup, startService } from "./NightshiftService.testkit.ts";
 import { INTERRUPTED } from "./nightshiftModels.ts";
 import { STUDIO_READ_TOOLS, STUDIO_SANDBOX_WRITE_TOOLS } from "./studioCapabilities.ts";
+import { BLANK_PICTURES } from "./studioViews.ts";
 import {
   NO_BOUNDS,
   boundsOf,
+  generationFrom,
   instancePathFrom,
   jobIdFrom,
   jobStatusFrom,
@@ -49,6 +51,25 @@ const SCENARIO = {
   instances: { [S2]: { "Workspace.Generated": GENERATED } },
 };
 const CORNERS = ["north-east", "south-east", "south-west", "north-west"];
+const LANTERN_ID = "775f5d9c-d0f7-410c-aaf4-06cf0415cc8c";
+const LANTERN_ATTRIBUTES = [
+  { name: "GlowColor", value: "1, 0.66, 0.31" },
+  { name: "StoneMaterial", value: "Concrete" },
+  { name: "StoneColor", value: "0.70, 0.72, 0.70" },
+];
+// inspect_instance on a generated procedural model, as the live server returns it.
+const lantern = (generationId: string, pivot: string) => ({
+  path: "Workspace.JapaneseLantern",
+  name: "JapaneseLantern",
+  className: "ProceduralModel",
+  attributes: {
+    GlowColor: "1, 0.66, 0.31",
+    RBX_AI_GENERATED: true,
+    RBX_AI_GENERATION_ID: generationId,
+    RBX_AI_MODEL_FLOW: "procedural",
+  },
+  properties: { "WorldPivot.Position": pivot, Size: "4, 10, 4" },
+});
 
 type Request = { method: string; params?: { name?: string; arguments?: Record<string, unknown> } };
 type Models = NightshiftModelsState;
@@ -149,6 +170,24 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
         size: [4, 5, 6],
       });
       expect(boundsOf({ Position: "1, 2, 3" })).toBeNull();
+      // The live replies of wait_job_finished for a procedural model.
+      expect(
+        jobStatusFrom(
+          '{"status":"Running"}Job b2de4628-0241-4e11-9449-fc33bb12c4ed is still running. Call wait_job_finished again to keep waiting.',
+        ),
+      ).toBe("running");
+      const done = JSON.stringify({
+        status: "Completed",
+        jobResult: {
+          structuredContent: { generationName: "JapaneseLantern", generationId: LANTERN_ID },
+          isError: false,
+        },
+      });
+      expect(jobStatusFrom(done)).toBe("completed");
+      expect(instancePathFrom(done)).toBeUndefined();
+      expect(generationFrom(done)).toEqual({ path: "Workspace.JapaneseLantern", id: LANTERN_ID });
+      expect(generationFrom(done.replace("JapaneseLantern", "../Evil"))).toBeUndefined();
+      expect(generationFrom('{"generationName":"Lantern"}')).toBeUndefined();
     });
   });
 
@@ -221,9 +260,15 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
         studioId: S2,
       });
 
+      // Studio's live procedural reply names no path: the instance is found by its generation.
       const ready = yield* until((models) => versionOf(models).state === "ready");
       const v1 = versionOf(ready);
-      expect(v1).toMatchObject({ instancePath: "Workspace.Generated", views: expect.any(Array) });
+      expect(v1).toMatchObject({
+        instancePath: "Workspace.JapaneseLantern",
+        views: expect.any(Array),
+        attributes: LANTERN_ATTRIBUTES,
+      });
+      expect(v1.viewsNote).toBeUndefined();
       expect(v1.views.map((view) => [view.name, view.file, view.width])).toEqual(
         CORNERS.map((name) => [name, `${name}.jpg`, 8]),
       );
@@ -252,7 +297,15 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
       const captures = sentCalls.filter((call) => call.params!.name === "screen_capture");
       expect(captures).toHaveLength(4);
       expect(captures.every((call) => call.params!.arguments!.studio_id === S2)).toBe(true);
-      expect(captures[0]!.params!.arguments!.look_at_position).toEqual([10, 5, -4]);
+      expect(captures[0]!.params!.arguments!.look_at_position).toEqual([0.55, 5, 0.89]);
+      expect(
+        sentCalls
+          .filter((call) => call.params!.name === "inspect_instance")
+          .map((call) => call.params!.arguments),
+      ).toEqual([
+        { studio_id: S2, path: "Workspace.JapaneseLantern" },
+        { studio_id: S2, path: "Workspace.Camera" },
+      ]);
 
       // Every write is in the sandbox log, with its arguments and result.
       const logged = (yield* readText("sandbox-log.jsonl"))
@@ -305,6 +358,60 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
       ).toMatchObject({ reason: "invalid-input", detail: "Only a mesh can be re-textured." });
       expect((yield* run({ type: "refreshStudios", projectId })).generationsToday).toBe(2);
     }).pipe(Effect.scoped, TestClock.withLive),
+  );
+
+  it.effect(
+    "keeps a generation's path only when Studio confirms its id, and no blank pictures",
+    () =>
+      Effect.gen(function* () {
+        const { projectId, run, connect, until, writeScenario } = yield* started("models-lantern");
+        yield* run(connect);
+        yield* run({ type: "designateSandbox", projectId, studioId: S2 });
+        const next = (name: string) =>
+          Effect.gen(function* () {
+            yield* run(generate(projectId, "", { name }));
+            return versionOf(yield* until((models) => versionOf(models).state !== "generating"));
+          });
+
+        // An instance at that path from another generation is not this model.
+        yield* writeScenario({
+          instances: { [S2]: { "Workspace.JapaneseLantern": lantern("someone-else", "1, 1, 1") } },
+        });
+        const other = yield* next("Other");
+        expect(other).toMatchObject({ state: "ready", views: [], viewsNote: NO_BOUNDS });
+        expect(other.instancePath).toBeUndefined();
+        expect(other.attributes).toBeUndefined();
+
+        // Several instances at that path: the one carrying the id is pictured.
+        yield* writeScenario({
+          instances: {
+            [S2]: {
+              "Workspace.JapaneseLantern": {
+                matches: [lantern("older", "50, 5, 50"), lantern(LANTERN_ID, "-8, 5, 3")],
+                count: 2,
+              },
+            },
+          },
+        });
+        const picked = yield* next("Picked");
+        expect(picked).toMatchObject({
+          state: "ready",
+          instancePath: "Workspace.JapaneseLantern",
+          attributes: [{ name: "GlowColor", value: "1, 0.66, 0.31" }],
+        });
+        expect(picked.views).toHaveLength(4);
+
+        // A minimized Studio: the version is ready with no pictures and says why.
+        yield* writeScenario({ image: "blank" });
+        const blank = yield* next("Blank");
+        expect(blank).toMatchObject({
+          state: "ready",
+          instancePath: "Workspace.JapaneseLantern",
+          views: [],
+          viewsNote: BLANK_PICTURES,
+          attributes: LANTERN_ATTRIBUTES,
+        });
+      }).pipe(Effect.scoped, TestClock.withLive),
   );
 
   it.effect(
@@ -375,7 +482,12 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
 
         // A completed job whose instance has no size is ready, with no pictures and a note.
         yield* writeScenario({
-          instances: { [S2]: { "Workspace.Generated": { ...GENERATED, properties: {} } } },
+          instances: {
+            [S2]: {
+              "Workspace.Generated": { ...GENERATED, properties: {} },
+              "Workspace.JapaneseLantern": { ...lantern(LANTERN_ID, "0, 0, 0"), properties: {} },
+            },
+          },
         });
         yield* run(generate(projectId, "", { name: "Flat" }));
         const flat = yield* until((models) => versionOf(models).state !== "generating");

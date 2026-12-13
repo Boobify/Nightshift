@@ -14,6 +14,7 @@ export const NIGHTSHIFT_MODEL_LIMITS = {
   concurrentJobs: 2,
   models: 50,
   versionsShown: 20,
+  attributes: 30,
 } as const;
 
 const Id = Schema.String.check(Schema.isNonEmpty(), Schema.isMaxLength(128));
@@ -100,6 +101,12 @@ export const NightshiftModelVersion = Schema.Struct({
   finishedAt: Schema.optionalKey(IsoDateTime),
   views: Schema.Array(NightshiftModelView).check(Schema.isMaxLength(4)),
   viewsNote: Schema.optionalKey(Text),
+  // The generated instance's own attributes (not `RBX_`), as Studio reported them: plain text.
+  attributes: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ name: PlainText(100), value: PlainText(200) })).check(
+      Schema.isMaxLength(NIGHTSHIFT_MODEL_LIMITS.attributes),
+    ),
+  ),
 });
 export type NightshiftModelVersion = typeof NightshiftModelVersion.Type;
 

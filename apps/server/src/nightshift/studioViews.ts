@@ -82,6 +82,14 @@ export function decodePicture(base64: string) {
   return info ? { bytes, ...info } : ({ error: "The picture was not a PNG or JPEG." } as const);
 }
 
+export const BLANK_PICTURES =
+  "Studio's 3D view is not drawing, so the pictures came out blank. Restore the Studio window (it is probably minimized) and capture again.";
+
+// A minimized Studio returns a near-empty frame: about 0.007 bytes per pixel, where real
+// frames of that size are 0.14 or more.
+const isBlank = (picture: { bytes: Uint8Array; width: number; height: number }) =>
+  picture.bytes.length < 0.02 * picture.width * picture.height;
+
 const round = (value: number) => Math.round(value * 1000) / 1000;
 const rounded = ([x, y, z]: Vec3): [number, number, number] => [round(x), round(y), round(z)];
 
@@ -157,6 +165,7 @@ export const captureStudioViews = Effect.fn("NightshiftStudio.captureViews")(fun
       if ("error" in picture) {
         return yield* fail("studio-failed", `The ${camera.name} picture: ${picture.error}`);
       }
+      if (isBlank(picture)) return yield* fail("studio-failed", BLANK_PICTURES);
       shots.push({ name: camera.name, position, lookAt, ...picture });
     }
     yield* reader.checkBound;
@@ -169,7 +178,7 @@ export const captureStudioViews = Effect.fn("NightshiftStudio.captureViews")(fun
   });
   return yield* body.pipe(
     Effect.timeoutOrElse({
-      duration: STUDIO_LIMITS.captureTimeout,
+      duration: STUDIO_LIMITS.viewsTimeout,
       orElse: () =>
         reader
           .onTimeout("Taking pictures took longer than 60 seconds.")

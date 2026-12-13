@@ -10,7 +10,7 @@ import {
   modelViewPaths,
 } from "@t3tools/shared/nightshift/models";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
-import { use, useId, useState, type ReactNode } from "react";
+import { Fragment, use, useId, useState, type ReactNode } from "react";
 
 import { useAssetUrlState } from "../../assets/assetUrls";
 import { useCopyToClipboard } from "../../hooks/useCopyToClipboard";
@@ -455,6 +455,18 @@ function ModelDetail(
           </p>
         )}
       </Section>
+      {version?.attributes && version.attributes.length > 0 ? (
+        <Section title={<T>Attributes you can change in Studio without regenerating</T>}>
+          <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
+            {version.attributes.map((attribute) => (
+              <Fragment key={attribute.name}>
+                <dt className="text-muted-foreground">{attribute.name}</dt>
+                <dd className="break-words text-foreground">{attribute.value}</dd>
+              </Fragment>
+            ))}
+          </dl>
+        </Section>
+      ) : null}
       {version ? (
         <Section title={<T>Change it</T>}>
           <Label htmlFor={`${baseId}-change`}>

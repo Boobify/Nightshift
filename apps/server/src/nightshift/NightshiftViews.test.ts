@@ -30,7 +30,7 @@ import * as ServerSettings from "../serverSettings.ts";
 import * as WorkspacePaths from "../workspace/WorkspacePaths.ts";
 import * as NightshiftService from "./NightshiftService.ts";
 import * as NightshiftStudio from "./NightshiftStudio.ts";
-import { decodePicture, imageInfo } from "./studioViews.ts";
+import { BLANK_PICTURES, decodePicture, imageInfo } from "./studioViews.ts";
 
 const FAKE = new URL("./testing/fakeStudioMcp.mjs", import.meta.url).pathname.replace(
   /^\/([A-Za-z]:)/,
@@ -235,6 +235,15 @@ it.layer(layerTest)("Capture views", (it) => {
       yield* run(connect);
       expect(yield* failure(captureViews)).toMatchObject({ reason: "tool-not-allowed" });
 
+      // A minimized Studio answers with blank frames: nothing is stored.
+      yield* writeScenario({ image: "blank" });
+      yield* run(connect);
+      expect(yield* failure(captureViews)).toMatchObject({
+        reason: "studio-failed",
+        detail: BLANK_PICTURES,
+      });
+      expect(yield* fs.exists(file(`scenes/${sceneId}/views`))).toBe(false);
+
       // A scene stored without the place's file, bound with one, is still the bound place: its
       // session and name match.
       const sceneFile = file(`scenes/${sceneId}.json`);
@@ -277,7 +286,7 @@ it.layer(layerTest)("Capture views", (it) => {
       );
 
       // Each camera is sent as numbers; the top one sits above the centre, nudged to +Z.
-      const calls = yield* viewCalls();
+      const calls = (yield* viewCalls()).slice(-5);
       expect(calls.map((call) => call.params?.arguments?.capture_id)).toEqual(
         VIEW_FILES.map((name) => `nightshift-${name}`),
       );

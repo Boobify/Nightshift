@@ -147,7 +147,10 @@ describe("ModelsView", () => {
         createdAt: NOW,
         currentVersion: 2,
       },
-      versions: [version(2), version(1)],
+      versions: [
+        version(2, { attributes: [{ name: "GlowColor", value: "1, 0.66, 0.31" }] }),
+        version(1),
+      ],
       versionCount: 2,
     };
     await using screen = await renderModels(
@@ -161,6 +164,10 @@ describe("ModelsView", () => {
     await expect.element(screen.getByRole("heading", { name: "Guard booth" })).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Copy instance path" })).toBeVisible();
     await expect.element(screen.getByText("In use")).toBeVisible();
+    await expect
+      .element(screen.getByText("Attributes you can change in Studio without regenerating"))
+      .toBeVisible();
+    await expect.element(screen.getByText("1, 0.66, 0.31")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Use this version" })).toBeVisible();
     await screen.getByLabelText("What should change?").fill("wider door");
     await expect

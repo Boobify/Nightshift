@@ -148,10 +148,11 @@ export class NightshiftStudio extends Context.Service<
       { readonly studioId: string; readonly ok: boolean; readonly text: string },
       NightshiftError
     >;
-    /** Four angled pictures around an instance in the sandbox; nothing is stored. */
+    /** Four angled pictures around an instance in the sandbox, and its attributes; nothing is stored. */
     readonly sandboxPictures: (
       guard: SandboxGuard,
       instancePath: string,
+      generationId?: string,
     ) => Effect.Effect<Effect.Success<ReturnType<typeof sandboxPictures>>, NightshiftError>;
     /** The bound place's script lines matching each plain name, as Studio's raw reply text. */
     readonly grepScripts: (
@@ -464,7 +465,11 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       }),
     );
 
-  const sandboxPicturesOf: NightshiftStudio["Service"]["sandboxPictures"] = (guard, instancePath) =>
+  const sandboxPicturesOf: NightshiftStudio["Service"]["sandboxPictures"] = (
+    guard,
+    instancePath,
+    generationId,
+  ) =>
     lock.withPermits(1)(
       sandboxPictures(
         {
@@ -480,6 +485,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         },
         guard,
         instancePath,
+        generationId,
       ),
     );
 

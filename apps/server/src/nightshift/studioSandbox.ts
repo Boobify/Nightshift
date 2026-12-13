@@ -1,9 +1,10 @@
-import type {
-  NightshiftError,
-  NightshiftSandbox,
-  NightshiftSceneObject,
-  NightshiftStudioBinding,
-  NightshiftStudioSession,
+import {
+  NIGHTSHIFT_MODEL_LIMITS,
+  type NightshiftError,
+  type NightshiftSandbox,
+  type NightshiftSceneObject,
+  type NightshiftStudioBinding,
+  type NightshiftStudioSession,
 } from "@t3tools/contracts";
 import { isSamePlace } from "@t3tools/shared/nightshift/models";
 import { planViews, type Vec3 } from "@t3tools/shared/nightshift/sceneViews";
@@ -11,8 +12,14 @@ import * as Effect from "effect/Effect";
 
 import { fail } from "./NightshiftStore.ts";
 import { checkBinding } from "./studioCapture.ts";
-import { StudioInspectResult, positionOf, sizeOf } from "./studioScene.ts";
-import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
+import {
+  StudioInspectResult,
+  positionOf,
+  sizeOf,
+  studioExcerpt,
+  type StudioInstance,
+} from "./studioScene.ts";
+import { BLANK_PICTURES, captureStudioViews, type ViewPlan } from "./studioViews.ts";
 
 /** What every sandbox write is checked against: the designated sandbox, and the game it must not be. */
 export interface SandboxGuard {
@@ -100,13 +107,32 @@ export const NO_BOUNDS = "No pictures: Studio did not report where the model is"
 
 type ViewsReader = Parameters<typeof captureStudioViews>[0];
 
-/** Four angled pictures around an instance in the sandbox; none, with a note, when it has no bounds. */
+/** A generated instance's own attributes, not Roblox's `RBX_` ones, as plain text. */
+const editableAttributes = (instance: StudioInstance) =>
+  Object.entries(instance.attributes ?? {})
+    .filter(([name]) => !name.startsWith("RBX_"))
+    .map(([name, value]) => ({
+      name: studioExcerpt(name, 100),
+      value: studioExcerpt(
+        typeof value === "string" ? value : (JSON.stringify(value) ?? String(value)),
+        200,
+      ),
+    }))
+    .filter((attribute) => attribute.name !== "")
+    .slice(0, NIGHTSHIFT_MODEL_LIMITS.attributes);
+
+/**
+ * Four angled pictures around an instance in the sandbox, and its own attributes. With a
+ * `generationId`, the instance must carry it in `RBX_AI_GENERATION_ID`, or `found` is false.
+ * Pictures that cannot be taken give a note, not a failure.
+ */
 export const sandboxPictures = Effect.fn("NightshiftStudio.sandboxPictures")(function* (
   reader: Omit<ViewsReader, "checkBound"> & {
     readonly listStudios: Effect.Effect<ReadonlyArray<NightshiftStudioSession>, NightshiftError>;
   },
   guard: SandboxGuard,
   instancePath: string,
+  generationId?: string,
 ) {
   const checkBound = Effect.flatMap(reader.listStudios, (open) => requireSandbox(guard, open));
   const session = yield* checkBound;
@@ -115,11 +141,55 @@ export const sandboxPictures = Effect.fn("NightshiftStudio.sandboxPictures")(fun
     { studio_id: session.id, path: instancePath },
     StudioInspectResult,
   );
-  const bounds = "matches" in found ? null : boundsOf(found.properties);
-  if (!bounds) return { shots: [], note: NO_BOUNDS };
-  const captured = yield* captureStudioViews({ ...reader, checkBound }, modelViewPlan(bounds));
-  return { shots: captured.shots, note: undefined };
+  const instance =
+    generationId === undefined
+      ? "matches" in found
+        ? undefined
+        : found
+      : ("matches" in found ? found.matches : [found]).find(
+          (candidate) => candidate.attributes?.RBX_AI_GENERATION_ID === generationId,
+        );
+  if (generationId !== undefined && !instance) {
+    return { found: false, shots: [], note: NO_BOUNDS, attributes: [] };
+  }
+  const attributes = instance ? editableAttributes(instance) : [];
+  const bounds = instance ? boundsOf(instance.properties) : null;
+  if (!bounds) return { found: true, shots: [], note: NO_BOUNDS, attributes };
+  return yield* captureStudioViews({ ...reader, checkBound }, modelViewPlan(bounds)).pipe(
+    Effect.map((captured) => ({
+      found: true,
+      shots: captured.shots,
+      note: undefined as string | undefined,
+      attributes,
+    })),
+    Effect.catch((error) =>
+      Effect.succeed({
+        found: true,
+        shots: [],
+        note:
+          error.detail === BLANK_PICTURES
+            ? BLANK_PICTURES
+            : `No pictures: ${error.detail}`.slice(0, 500),
+        attributes,
+      }),
+    ),
+  );
 });
+
+const GENERATION_NAME = /^[A-Za-z0-9_-]{1,100}$/;
+
+/**
+ * The generation a procedural job reports when it names no instance path: Studio puts the
+ * model at `Workspace.<generationName>`, tagged with `generationId`.
+ */
+export const generationFrom = (text: string) => {
+  const parsed = parseJson(text);
+  const name = findValue(parsed, ["generationName"], 4);
+  const id = findValue(parsed, ["generationId"], 4);
+  return name !== undefined && GENERATION_NAME.test(name) && id !== undefined && JOB_ID.test(id)
+    ? { path: `Workspace.${name}`, id }
+    : undefined;
+};
 
 const JOB_ID = /^[A-Za-z0-9._:-]{1,128}$/;
 const PATH = /^(?:game\.)?(Workspace(?:\.[A-Za-z0-9_-]{1,100}){1,20})$/;
