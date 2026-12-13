@@ -129,6 +129,21 @@ The 17 other files both sides changed merged cleanly; for each, `git diff 506312
 
 No upstream commit adds telemetry or analytics calls, new outbound URLs other than the tagger's, `~/.t3` paths, ports, or PATH edits.
 
+### Follow-up merge of after-hours 56c8a516
+
+`after-hours` moved on while the trial ran, so it was merged in as well (`a114ba80e3`). Only the web catalogs and `agentContextBudget.json` conflicted; they were resolved the same way (this branch's catalog order, then the 129 keys `after-hours` added, minus one key `after-hours` removed from source; budget remeasured at 70524). The isolation search still prints 168 lines and the brand search 364, and `apps/server/src/persistence` is unchanged from the fork base.
+
+### Test results on the trial branch
+
+Commands as in [test-results.md](./test-results.md), from each package folder, one at a time (the full server suite with 12 workers exhausted Windows resources: workers died with `0xC0000142` and the machine later crashed, so the server was checked file by file).
+
+- `vp run check` (root): formatting passes; 6 lint/type errors, all also present on `after-hours`: five in `apps/mobile` appearance settings (`nightshift-dark` is not in the generated `uniwind-types.d.ts`) and one in `.agents/skills/launch-video/scripts/stage-env.mjs`.
+- `vp run i18n:check` passes; `vp run knip:check` reports only `isCiEnvironment`.
+- Focused Nightshift suites at `a114ba80e3`: shared 232/232, contracts 5/5, web (nightshift, settings, sidebar, with browser tests) 479/479, server (nightshift, toolkit, RpcAuthorization, ws, wire benchmark, agent budget, ClaudeAdapterV2) 554 passed, 3 failed, 1 skipped; the 3 fail the same way on plain `upstream/main`.
+- Whole package suites at `30084c3d08`: contracts 146/146 and client-runtime 1848/1848 pass. Every failure in shared (2), scripts (6) and desktop (45) also fails on plain `upstream/main` or on `after-hours`. web: 4997 passed, 2 failed, and both also fail on `after-hours`. The 17 server files that failed in the crashed full run were rerun with two workers: every failure there also fails on plain `upstream/main`, except the wire benchmark, which `after-hours` has since fixed (it passes at `a114ba80e3`).
+
+Failures that predate the merge but were not on the pre-existing list: `DesktopLinuxUrlHandler.test.ts` (2) and `DesktopPreReadyPlatform.test.ts` (2), which expect T3 Code's Linux desktop entry; `DesktopBackendPool.test.ts` (update marker, a timeout) and `DesktopHomeOwner.test.ts` (waiting for a shutting-down owner); `apps/web` `bundledDev.test.ts` (cannot find `@t3tools/shared` in the bundled output) and `McpAppFrame.browser.test.tsx` (expects "T3 Code" in a message the brand transform renames).
+
 ### Checklist for the next merge
 
 1. `git merge --no-commit --no-ff upstream/main` on a branch made from `after-hours`.
@@ -136,5 +151,5 @@ No upstream commit adds telemetry or analytics calls, new outbound URLs other th
 3. For each file both sides changed, compare Nightshift's hunks before and after (see above).
 4. Read every upstream commit touching `apps/desktop/src/{app,updates,backend,electron}`, `apps/server/src/{cli,cloud,telemetry}`, `scripts/build-*`, and grep the upstream diff for new `https://` URLs, `homedir`, PATH and registry writes.
 5. Run the isolation and brand searches above and compare counts.
-6. `pnpm install --frozen-lockfile`, `vp run check`, `vp run i18n:check`, `vp run knip:check`, each package's `vp run test` (server with `--maxWorkers=4` on Windows: more workers exhaust Windows resources and crash with `0xC0000142`), then compare failures with a clean `upstream/main` worktree.
+6. `pnpm install --frozen-lockfile`, `vp run check`, `vp run i18n:check`, `vp run knip:check`, each package's `vp run test`, one command at a time (on Windows run the server in batches of files with `--maxWorkers=2`: the default worker count exhausts resources, workers die with `0xC0000142`, and a 16 GB machine crashed), then compare failures with a clean `upstream/main` worktree.
 7. Commit with the pre-commit hook on; it lints the whole merge.
