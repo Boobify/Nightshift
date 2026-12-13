@@ -832,6 +832,10 @@
       "types": "./src/nightshift/playtest.ts",
       "import": "./src/nightshift/playtest.ts"
     },
+    "./nightshift/playtestSignals": {
+      "types": "./src/nightshift/playtestSignals.ts",
+      "import": "./src/nightshift/playtestSignals.ts"
+    },
     "./nightshift/demo": {
       "types": "./src/nightshift/demo.ts",
       "import": "./src/nightshift/demo.ts"
@@ -843,6 +847,18 @@
     "./nightshift/askAbout": {
       "types": "./src/nightshift/askAbout.ts",
       "import": "./src/nightshift/askAbout.ts"
+    },
+    "./nightshift/sceneViews": {
+      "types": "./src/nightshift/sceneViews.ts",
+      "import": "./src/nightshift/sceneViews.ts"
+    },
+    "./nightshift/models": {
+      "types": "./src/nightshift/models.ts",
+      "import": "./src/nightshift/models.ts"
+    },
+    "./nightshift/studioNames": {
+      "types": "./src/nightshift/studioNames.ts",
+      "import": "./src/nightshift/studioNames.ts"
     }
   },
   "scripts": {

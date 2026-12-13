@@ -63,6 +63,38 @@ describe("StudioMcpClient", () => {
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 
+  it.live("sends a write only through the separate write allowlist", () =>
+    Effect.gen(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const dir = yield* fs.makeTempDirectoryScoped({ prefix: "nightshift-mcp-write-" });
+      const file = path.join(dir, "scenario.json");
+      yield* fs.writeFileString(
+        file,
+        JSON.stringify({ tools: ["list_roblox_studios", "generate_mesh", "execute_luau"] }),
+      );
+      const connection = yield* StudioMcpClient.connect({
+        command: process.execPath,
+        args: [FAKE, file],
+        allowlist: ALLOW,
+        writeAllowlist: ["generate_mesh"],
+        requestTimeout: "5 seconds",
+      });
+      expect((yield* connection.callTool("generate_mesh", {}).pipe(Effect.flip)).kind).toBe(
+        "refused",
+      );
+      expect(
+        (yield* connection.callWriteTool("list_roblox_studios", {}).pipe(Effect.flip)).kind,
+      ).toBe("refused");
+      expect((yield* connection.callWriteTool("execute_luau", {}).pipe(Effect.flip)).kind).toBe(
+        "refused",
+      );
+      expect(JSON.parse(yield* connection.callWriteTool("generate_mesh", {}))).toEqual({
+        jobId: "job-1",
+      });
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
   it.live("refuses a tool outside the allowlist before the process sees it", () =>
     Effect.gen(function* () {
       const { connection, requests } = yield* start({ tools: ["execute_luau"] });

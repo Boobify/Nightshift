@@ -162,8 +162,14 @@ export function clientRpcRequiredScopes(
     (input.type === "connectStudio" ||
       input.type === "bindStudio" ||
       input.type === "captureScene" ||
+      input.type === "captureViews" ||
       input.type === "refreshStudios" ||
-      input.type === "importMedia")
+      input.type === "importMedia" ||
+      // Each re-lists the Studio sessions and drives generation in the sandbox place.
+      input.type === "designateSandbox" ||
+      input.type === "generateModel" ||
+      input.type === "changeModel" ||
+      input.type === "retextureModel")
   ) {
     return [AuthFilesystemWriteScope, AuthTerminalOperateScope];
   }

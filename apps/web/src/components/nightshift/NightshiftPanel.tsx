@@ -60,6 +60,7 @@ import { MediaLibraryContext } from "./MediaLibrary";
 import { ImportExportMenuItems, ImportSceneDialog, StudioLeaseBanner } from "./ProjectRecords";
 import { MapView } from "./MapView";
 import { MemoryView } from "./MemoryView";
+import { ModelsView } from "./ModelsView";
 import { NIGHTSHIFT_DISCLOSURE } from "./nightshiftLabels";
 import {
   nightshiftProjectKey,
@@ -114,6 +115,7 @@ const TABS: ReadonlyArray<{
   { id: "playtest", label: msg({ context: "Nightshift tab" })`Playtest`, Body: PlaytestView },
   { id: "demo", label: msg({ context: "Nightshift tab" })`Demo`, Body: DemoView },
   { id: "memory", label: msg({ context: "Nightshift tab" })`Memory`, Body: MemoryView },
+  { id: "models", label: msg({ context: "Nightshift tab" })`Models`, Body: ModelsView },
 ];
 
 const isNightshiftError = Schema.is(NightshiftError);

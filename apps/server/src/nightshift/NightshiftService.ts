@@ -11,6 +11,7 @@ import {
   type NightshiftPlaytestLogBatch,
   type NightshiftPlaytestLogInput,
   type NightshiftScenario,
+  type NightshiftStudioBinding,
   type NightshiftProjectState,
   type NightshiftSubmission,
   type ProjectId,
@@ -93,7 +94,10 @@ import {
   stageImport,
 } from "./nightshiftMedia.ts";
 import { exportHandoff, readDemo, saveDemo } from "./nightshiftDemo.ts";
+import { readScripts } from "./nightshiftScripts.ts";
 import { readContextLog, readMemory, runMemoryCommand, submitMemory } from "./nightshiftMemory.ts";
+import { readLatestViews, runCaptureViews } from "./studioViews.ts";
+import * as NightshiftModels from "./nightshiftModels.ts";
 
 const SAMPLE_SCENE_ID = "zoo-sample";
 const FIVE_JEWEL_SCENE_ID = "five-jewel-sample";
@@ -201,6 +205,8 @@ const make = Effect.gen(function* () {
       memory,
       contextLog,
       scenes,
+      views,
+      models,
     ] = yield* Effect.all(
       [
         readRules(store, root),
@@ -218,6 +224,8 @@ const make = Effect.gen(function* () {
         readMemory(store, root),
         readContextLog(store, root),
         readSceneSummaries(store, root),
+        readLatestViews(store, root, activeSceneId),
+        library.read(root, now),
       ],
       { concurrency: "unbounded" },
     );
@@ -299,6 +307,8 @@ const make = Effect.gen(function* () {
       ...memory.reads,
       contextLog.read,
       ...scenes.reads,
+      ...views.reads,
+      ...models.reads,
     ]
       .flatMap((read) => (read.problem ? [read.problem] : []))
       // The active scene is also read for the picker; one problem per file.
@@ -316,6 +326,7 @@ const make = Effect.gen(function* () {
       now,
       invalidations: extras.invalidations,
       demo: demo.demo.checklist,
+      playtests: playtests.playtests,
     });
     // The newest runs, and every run a recommendation cites, so its evidence can be shown.
     const cited = new Set(
@@ -372,6 +383,8 @@ const make = Effect.gen(function* () {
         ...new Set(evidenceIds.flatMap((evidence) => [...evidence.before, ...evidence.after])),
       ]).filter((run) => !carried.has(run.id)),
       scenes: scenes.scenes,
+      views: views.views,
+      ...(models.state === undefined ? {} : { models: models.state }),
     } satisfies NightshiftProjectState;
   });
 
@@ -379,6 +392,8 @@ const make = Effect.gen(function* () {
     root: string,
     sceneId: string | undefined,
     now: string,
+    // The Studio place launch checks may search when the project has no Luau files on disk.
+    studioBinding?: NightshiftStudioBinding,
   ) {
     if (sceneId === undefined)
       return yield* fail("no-scene", "Load a scene before running checks.");
@@ -389,7 +404,20 @@ const make = Effect.gen(function* () {
     if (rules.problem) return yield* fail("storage", "The check rules could not be read.");
     // Nothing a computed result depends on changed: the last batch still stands, so none is added.
     const revision = sceneRevision(scene.value);
-    const rulesDigest = canonicalJsonDigest((rules.value ?? []).filter((rule) => rule.enabled));
+    const enabled = (rules.value ?? []).filter((rule) => rule.enabled);
+    const searchable =
+      studioBinding !== undefined && (yield* studio.describe(studioBinding)).bindingStatus === "ok";
+    const scripts = enabled.some((rule) => rule.kind === "launch-readiness")
+      ? yield* readScripts(
+          store,
+          root,
+          searchable ? (patterns) => studio.grepScripts(studioBinding, patterns) : null,
+        )
+      : undefined;
+    // Launch results follow the scripts read, so what was read is part of the batch key.
+    const rulesDigest = canonicalJsonDigest(
+      scripts ? [enabled, scripts.digest ?? scripts.problem ?? scripts.source] : enabled,
+    );
     const last = lastRuleBatch(yield* readRunIndex(store, root), sceneId);
     if (last && last.sceneRevision === revision && last.rulesDigest === rulesDigest) {
       const { invalidations } = yield* readInvalidations(store, root);
@@ -402,6 +430,7 @@ const make = Effect.gen(function* () {
     const runs = runChecks(scene.value, rules.value ?? [], {
       now,
       newId: () => `${batch}-${++count}`,
+      ...(scripts ? { scripts } : {}),
     });
     yield* writeRuns(store, root, runs, { sceneId, sceneRevision: revision, rulesDigest, at: now });
   });
@@ -501,6 +530,19 @@ const make = Effect.gen(function* () {
     scope: yield* Effect.scope,
   });
   const { sessions } = live;
+  const library = NightshiftModels.make({
+    store,
+    studio,
+    lock,
+    signalFor,
+    scope: yield* Effect.scope,
+  });
+
+  // Searching Studio drives a program on the host, which only a caller with host access may.
+  const hostStudio = (
+    project: NightshiftProjectConfig,
+    options: { readonly hostAccess?: boolean } | undefined,
+  ) => (options?.hostAccess === true ? project.studioBinding : undefined);
 
   const run = Effect.fn("NightshiftService.run")(function* (
     root: string,
@@ -604,7 +646,7 @@ const make = Effect.gen(function* () {
         return yield* measure(root, SAMPLE_SCENE_ID, now);
       }
       case "runChecks":
-        return yield* measure(root, project.activeSceneId, now);
+        return yield* measure(root, project.activeSceneId, now, hostStudio(project, options));
       case "setActiveScene": {
         const scene = yield* readScene(root, command.sceneId);
         if (scene.problem) {
@@ -659,9 +701,21 @@ const make = Effect.gen(function* () {
       case "captureScene": {
         const sceneId = yield* runStudioCommand(store, studio, root, project, command, now);
         // A new scene is measured once, so it never sits without checks.
-        if (typeof sceneId === "string") yield* measure(root, sceneId, now);
+        if (typeof sceneId === "string") {
+          yield* measure(root, sceneId, now, hostStudio(project, options));
+        }
         return;
       }
+      case "captureViews":
+        return yield* runCaptureViews(store, studio, root, project, now);
+      case "designateSandbox":
+      case "clearSandbox":
+      case "setArtDirection":
+      case "generateModel":
+      case "changeModel":
+      case "retextureModel":
+      case "useModelVersion":
+        return yield* library.run(root, command.projectId, project, command, now, newId());
       case "importScene": {
         const imported = decodeSceneImport(command.json, {
           fixtureSceneId: "imported",
@@ -711,7 +765,9 @@ const make = Effect.gen(function* () {
       case "installSuite":
         yield* changeRules(store, root, command);
         // The new rules are measured at once, so none sits without a result.
-        if (project.activeSceneId !== undefined) yield* measure(root, project.activeSceneId, now);
+        if (project.activeSceneId !== undefined) {
+          yield* measure(root, project.activeSceneId, now, hostStudio(project, options));
+        }
         return;
       case "startPlaytest": {
         const binding = project.studioBinding;

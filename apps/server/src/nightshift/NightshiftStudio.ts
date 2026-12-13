@@ -14,6 +14,7 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as PubSub from "effect/PubSub";
 import * as Schema from "effect/Schema";
@@ -23,10 +24,23 @@ import { ChildProcessSpawner } from "effect/process";
 
 import * as ServerConfig from "../config.ts";
 import { fail, orStorage } from "./NightshiftStore.ts";
-import { CONSOLE_TOOL, STUDIO_READ_TOOLS, capabilityRows } from "./studioCapabilities.ts";
+import {
+  CONSOLE_TOOL,
+  GREP_TOOL,
+  STUDIO_READ_TOOLS,
+  STUDIO_SANDBOX_WRITE_TOOLS,
+  capabilityRows,
+} from "./studioCapabilities.ts";
 import { STUDIO_LIMITS, captureStudioScene, checkBinding, requireBound } from "./studioCapture.ts";
 import * as StudioMcpClient from "./StudioMcpClient.ts";
-import type { NightshiftRoleMapping } from "./studioScene.ts";
+import {
+  splitStudioJson,
+  studioExcerpt,
+  unreadableReply,
+  type NightshiftRoleMapping,
+} from "./studioScene.ts";
+import { captureStudioViews, type ViewPlan } from "./studioViews.ts";
+import { requireSandbox, sandboxPictures, type SandboxGuard } from "./studioSandbox.ts";
 
 const StudioCommand = Schema.Struct({
   command: Schema.String.check(Schema.isNonEmpty()),
@@ -37,30 +51,33 @@ const decodeStoredCommand = Schema.decodeEffect(Schema.fromJsonString(StudioComm
 const encodeStoredCommand = Schema.encodeEffect(Schema.fromJsonString(StudioCommand));
 
 const Loose = Schema.optionalKey(Schema.NullOr(Schema.Union([Schema.String, Schema.Finite])));
-const StudiosReply = Schema.Struct({
-  studios: Schema.Array(
-    Schema.Struct({
-      id: Schema.Union([Schema.String.check(Schema.isNonEmpty()), Schema.Finite]),
-      name: Schema.String,
-      file: Loose,
-      placeId: Loose,
-      universeId: Loose,
-      mode: Schema.String,
-      state: Loose,
-      persistedToCloud: Schema.optionalKey(Schema.Boolean),
-    }),
-  ),
+const StudioRow = Schema.Struct({
+  id: Schema.Union([Schema.String.check(Schema.isNonEmpty()), Schema.Finite]),
+  name: Loose,
+  file: Loose,
+  placeId: Loose,
+  universeId: Loose,
+  mode: Loose,
+  state: Loose,
+  persistedToCloud: Schema.optionalKey(Schema.NullOr(Schema.Boolean)),
 });
+// Rows are read one by one: a session that is still starting must not hide the others.
+const StudiosReply = Schema.Struct({ studios: Schema.Array(Schema.Unknown) });
+const decodeStudioRow = Schema.decodeUnknownOption(StudioRow);
+
+export const UNNAMED_SESSION = "Unnamed Studio session (starting, or a test client)";
 
 const text = (value: string | number | null | undefined, max: number) =>
   value === null || value === undefined || value === "" ? undefined : String(value).slice(0, max);
 
-const toSession = (studio: (typeof StudiosReply.Type)["studios"][number]) => {
+const toSession = (studio: typeof StudioRow.Type) => {
+  const name = text(studio.name, 256)?.trim();
   const session: { -readonly [K in keyof NightshiftStudioSession]: NightshiftStudioSession[K] } = {
     id: String(studio.id).slice(0, 256),
-    name: studio.name.slice(0, 256),
-    mode: studio.mode.slice(0, 256),
+    name: name || UNNAMED_SESSION,
+    mode: text(studio.mode, 256) ?? "",
   };
+  if (!name) session.unnamed = true;
   const file = text(studio.file, 1024);
   const placeId = text(studio.placeId, 256);
   const universeId = text(studio.universeId, 256);
@@ -69,7 +86,9 @@ const toSession = (studio: (typeof StudiosReply.Type)["studios"][number]) => {
   if (placeId !== undefined) session.placeId = placeId;
   if (universeId !== undefined) session.universeId = universeId;
   if (state !== undefined) session.state = state;
-  if (studio.persistedToCloud !== undefined) session.persistedToCloud = studio.persistedToCloud;
+  if (typeof studio.persistedToCloud === "boolean") {
+    session.persistedToCloud = studio.persistedToCloud;
+  }
   return session;
 };
 
@@ -100,6 +119,11 @@ export class NightshiftStudio extends Context.Service<
         readonly mapping: NightshiftRoleMapping;
       },
     ) => Effect.Effect<NightshiftScene, NightshiftError>;
+    /** Pictures of the bound place in Edit mode, from the cameras `plan` places; nothing is stored. */
+    readonly captureViews: (
+      binding: NightshiftStudioBinding,
+      plan: ViewPlan,
+    ) => Effect.Effect<Effect.Success<ReturnType<typeof captureStudioViews>>, NightshiftError>;
     /**
      * The bound session's console as text, with the side its lines are guessed to be from.
      * `verify` re-lists the sessions first; otherwise the binding is checked against the last list.
@@ -109,6 +133,33 @@ export class NightshiftStudio extends Context.Service<
       options: { readonly verify: boolean },
     ) => Effect.Effect<
       { readonly text: string; readonly side: "server" | "client" },
+      NightshiftError
+    >;
+    /**
+     * Calls one sandbox write tool on the sandbox session, after re-listing the sessions: the
+     * sandbox must be open, in Edit mode, and not the game place. A refusal fails; once the call
+     * was sent, `ok: false` carries Studio's error instead.
+     */
+    readonly sandboxWrite: (
+      guard: SandboxGuard,
+      tool: string,
+      args: Record<string, unknown>,
+    ) => Effect.Effect<
+      { readonly studioId: string; readonly ok: boolean; readonly text: string },
+      NightshiftError
+    >;
+    /** Four angled pictures around an instance in the sandbox, and its attributes; nothing is stored. */
+    readonly sandboxPictures: (
+      guard: SandboxGuard,
+      instancePath: string,
+      generationId?: string,
+    ) => Effect.Effect<Effect.Success<ReturnType<typeof sandboxPictures>>, NightshiftError>;
+    /** The bound place's script lines matching each plain name, as Studio's raw reply text. */
+    readonly grepScripts: (
+      binding: NightshiftStudioBinding,
+      patterns: ReadonlyArray<string>,
+    ) => Effect.Effect<
+      ReadonlyArray<{ readonly pattern: string; readonly text: string }>,
       NightshiftError
     >;
   }
@@ -186,13 +237,21 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     yield* changed;
   });
 
-  // Calls an allowlisted tool for its text; a lost connection is dropped with its reason.
+  // Calls an allowlisted tool for its text, or its image's base64 data; a lost connection is
+  // dropped with its reason.
   const callText = Effect.fn("NightshiftStudio.callText")(function* (
     tool: string,
     args: Record<string, unknown>,
+    via: "text" | "image" | "write" = "text",
   ) {
     const current = yield* requireLive;
-    const reply = yield* current.connection.callTool(tool, args).pipe(
+    const call =
+      via === "image"
+        ? current.connection.callImage
+        : via === "write"
+          ? current.connection.callWriteTool
+          : current.connection.callTool;
+    const reply = yield* call(tool, args).pipe(
       Effect.catch((error) =>
         Effect.gen(function* () {
           if (error.kind === "timeout" || error.kind === "exit") {
@@ -200,7 +259,8 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           }
           return yield* fail(
             error.kind === "refused" ? "tool-not-allowed" : "studio-failed",
-            error.detail,
+            // Studio's own error text is untrusted: plain text, capped.
+            error.kind === "tool" ? studioExcerpt(error.detail, 300) : error.detail,
           );
         }),
       ),
@@ -209,32 +269,42 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     return reply;
   });
 
-  // Studio replies are untrusted data: anything that does not decode fails this call.
-  const callJson = Effect.fn("NightshiftStudio.callJson")(function* <A>(
+  // Studio replies are untrusted data: anything that does not decode fails this call. A note
+  // paragraph before the JSON is returned beside the value.
+  const callJsonNoted = Effect.fn("NightshiftStudio.callJson")(function* <A>(
     tool: string,
     args: Record<string, unknown>,
     schema: Schema.Decoder<A>,
   ) {
     const reply = yield* callText(tool, args);
-    const value = yield* Schema.decodeEffect(Schema.fromJsonString(schema))(reply).pipe(
+    const { note, value } = splitStudioJson(reply);
+    if (value === undefined) {
+      return yield* fail("studio-failed", unreadableReply(tool, "it held no JSON", reply));
+    }
+    const decoded = yield* Schema.decodeEffect(schema)(value).pipe(
       Effect.catch((cause) =>
         Effect.logDebug("Nightshift could not decode a Studio reply", cause).pipe(
           Effect.andThen(
             fail(
               "studio-failed",
-              `Studio's reply to ${tool} was not in the shape Nightshift reads.`,
+              unreadableReply(tool, "its JSON did not have the fields Nightshift reads", reply),
             ),
           ),
         ),
       ),
     );
     yield* verified(tool);
-    return value;
+    return { value: decoded, note };
   });
+  const callJson = <A>(tool: string, args: Record<string, unknown>, schema: Schema.Decoder<A>) =>
+    callJsonNoted(tool, args, schema).pipe(Effect.map((reply) => reply.value));
 
   const listStudios = Effect.gen(function* () {
     const reply = yield* callJson("list_roblox_studios", {}, StudiosReply);
-    const next = reply.studios.slice(0, STUDIO_LIMITS.maxStudios).map(toSession);
+    const next = reply.studios
+      .slice(0, STUDIO_LIMITS.maxStudios)
+      .flatMap((row) => Option.toArray(decodeStudioRow(row)))
+      .map(toSession);
     // A re-check that finds the same sessions re-sends no project's snapshot.
     const same = canonicalJsonDigest(next) === canonicalJsonDigest(studios);
     studios = next;
@@ -294,6 +364,7 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
       const connection = yield* StudioMcpClient.connect({
         ...command,
         allowlist: STUDIO_READ_TOOLS,
+        writeAllowlist: STUDIO_SANDBOX_WRITE_TOOLS,
         requestTimeout: STUDIO_LIMITS.requestTimeout,
       }).pipe(
         Scope.provide(scope),
@@ -330,6 +401,12 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           "That Studio session is no longer open. Refresh and pick again.",
         );
       }
+      if (found.unnamed) {
+        return yield* fail(
+          "binding-stale",
+          "That Studio session has no place name yet: it is still starting, or it is a test client. Wait until Studio has opened the place, refresh, and pick it again.",
+        );
+      }
       return found;
     },
     (effect) => lock.withPermits(1)(effect),
@@ -341,11 +418,74 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
         {
           callText,
           callJson,
+          callJsonNoted,
           checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
           isConnected: () => live !== undefined,
           onTimeout: drop,
         },
         options,
+      ),
+    );
+
+  const captureViews: NightshiftStudio["Service"]["captureViews"] = (binding, plan) =>
+    lock.withPermits(1)(
+      captureStudioViews(
+        {
+          callText,
+          callJson,
+          callJsonNoted,
+          callImage: (tool, args) =>
+            callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
+          hasTool: (tool) => live?.connection.tools.includes(tool) === true,
+          checkBound: Effect.flatMap(listStudios, (open) => requireBound(binding, open)),
+          isConnected: () => live !== undefined,
+          onTimeout: drop,
+        },
+        plan,
+      ),
+    );
+
+  const sandboxWrite: NightshiftStudio["Service"]["sandboxWrite"] = (guard, tool, args) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        if (!STUDIO_SANDBOX_WRITE_TOOLS.includes(tool)) {
+          return yield* fail("tool-not-allowed", `Nightshift does not write with '${tool}'.`);
+        }
+        const current = yield* requireLive;
+        if (!current.connection.tools.includes(tool)) {
+          return yield* fail("tool-not-allowed", `This Studio MCP server has no ${tool} tool.`);
+        }
+        const session = yield* requireSandbox(guard, yield* listStudios);
+        return yield* callText(tool, { ...args, studio_id: session.id }, "write").pipe(
+          Effect.map((text) => ({ studioId: session.id, ok: true, text })),
+          Effect.catch((error) =>
+            Effect.succeed({ studioId: session.id, ok: false, text: error.detail }),
+          ),
+        );
+      }),
+    );
+
+  const sandboxPicturesOf: NightshiftStudio["Service"]["sandboxPictures"] = (
+    guard,
+    instancePath,
+    generationId,
+  ) =>
+    lock.withPermits(1)(
+      sandboxPictures(
+        {
+          callText,
+          callJson,
+          callJsonNoted,
+          callImage: (tool, args) =>
+            callText(tool, args, "image").pipe(Effect.tap(() => verified(tool))),
+          hasTool: (tool) => live?.connection.tools.includes(tool) === true,
+          listStudios,
+          isConnected: () => live !== undefined,
+          onTimeout: drop,
+        },
+        guard,
+        instancePath,
+        generationId,
       ),
     );
 
@@ -364,6 +504,22 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
           text,
           side: /client/i.test(session.mode) ? ("client" as const) : ("server" as const),
         };
+      }),
+    );
+
+  const grepScripts: NightshiftStudio["Service"]["grepScripts"] = (binding, patterns) =>
+    lock.withPermits(1)(
+      Effect.gen(function* () {
+        const current = yield* requireLive;
+        if (!current.connection.tools.includes(GREP_TOOL)) {
+          return yield* fail("tool-not-allowed", "This Studio MCP server cannot search scripts.");
+        }
+        const session = yield* requireBound(binding, yield* listStudios);
+        return yield* Effect.forEach(patterns, (pattern) =>
+          callText(GREP_TOOL, { query: pattern, studio_id: session.id }).pipe(
+            Effect.map((text) => ({ pattern, text })),
+          ),
+        );
       }),
     );
 
@@ -389,7 +545,11 @@ export const make = Effect.fn("NightshiftStudio.make")(function* (
     refresh: lock.withPermits(1)(Effect.asVoid(listStudios)),
     session,
     capture,
+    captureViews,
+    sandboxWrite,
+    sandboxPictures: sandboxPicturesOf,
     consoleOutput,
+    grepScripts,
   });
 });
 

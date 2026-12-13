@@ -11,6 +11,7 @@ import {
   checksByArea,
   environmentText,
   evidenceLabel,
+  launchDetails,
   parseEvidence,
   sceneBaselines,
 } from "./checks.logic";
@@ -77,6 +78,7 @@ function state(overrides: Partial<EnabledState> = {}): EnabledState {
     changeEvidence: [],
     evidenceRuns: [],
     scenes: [],
+    views: null,
     recommendationsOmitted: 0,
     ...overrides,
   };
@@ -91,6 +93,7 @@ describe("checksByArea", () => {
       "first-session",
       "modes",
       "performance",
+      "launch",
     ]);
     const pairs = groups[0]!.rules.find((entry) => entry.rule.id === "pair-escape")!;
     expect(pairs.latest).toHaveLength(20);
@@ -110,6 +113,23 @@ describe("checksByArea", () => {
     const byId = new Map(checksByArea(after).flatMap((g) => g.rules.map((e) => [e.rule.id, e])));
     expect(byId.get("vent-continuity")!.latest[0]!.state).toBe("stale");
     expect(byId.get("pair-escape")!.latest.every((row) => row.state !== "stale")).toBe(true);
+  });
+});
+
+describe("launchDetails", () => {
+  it("gives a launch row its why line and docs link, and a manual one how to record it", () => {
+    const launch = afterHoursSuite(null).filter((rule) => rule.kind === "launch-readiness");
+    const byItem = (id: string) => launch.find((rule) => rule.params.launchItem === id)!;
+    expect(launchDetails(byItem("invite-prompt"))).toEqual({
+      why: "Playing with friends is a ranking signal.",
+      docs: "https://create.roblox.com/docs/production/promotion/invite-prompts",
+      manual: null,
+    });
+    expect(launchDetails(byItem("first-round-under-60s"))?.manual).toBe(
+      "Time a fresh join until the first round starts, against the 60 s and 180 s bounce windows",
+    );
+    expect(launchDetails({ kind: "launch-readiness", params: { launchItem: "nope" } })).toBeNull();
+    expect(launchDetails(rules[0]!)).toBeNull();
   });
 });
 

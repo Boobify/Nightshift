@@ -7,6 +7,9 @@ import {
 import { effectiveState, isAgentReported } from "@t3tools/shared/nightshift/checks";
 import { inlineData } from "@t3tools/shared/nightshift/fixRequest";
 import { memoryExcerpt } from "@t3tools/shared/nightshift/memory";
+import { modelViewPaths } from "@t3tools/shared/nightshift/models";
+import { signalsLines } from "@t3tools/shared/nightshift/playtestSignals";
+import { viewFilePaths } from "@t3tools/shared/nightshift/sceneViews";
 import * as Effect from "effect/Effect";
 
 import * as NightshiftService from "../../../nightshift/NightshiftService.ts";
@@ -45,6 +48,20 @@ const latestChecks = (state: EnabledState) =>
     ...(run.missing.length === 0 ? {} : { missing: run.missing.slice(0, 2).map(text) }),
   }));
 
+/** Each enabled launch readiness rule as `<ruleId>: <state>`, so "launch-ready" is a concrete list. */
+const launchItems = (state: EnabledState) =>
+  state.rules
+    .filter((rule) => rule.enabled && rule.kind === "launch-readiness")
+    .map((rule) => {
+      const run = state.latestByCheck.find((candidate) => candidate.ruleId === rule.id);
+      const now = !run
+        ? "unknown"
+        : state.sceneRevision === null
+          ? run.state
+          : effectiveState(run, state.sceneRevision, state);
+      return `${rule.id}: ${now}`;
+    });
+
 /**
  * A compact view of the state for an agent, under `STATUS_MAX_CHARS`: lists are cut from the end
  * until it fits, and `omitted` says how many items each list lost.
@@ -60,6 +77,7 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       action: r.action.kind,
     })),
     checks: latestChecks(state),
+    launch: launchItems(state),
     gaps: (state.scene?.gaps ?? []).map(text),
     // So an agent can find the session whose log to submit.
     playtests: state.playtests.slice(0, 5).map((p) => ({
@@ -68,6 +86,25 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
       status: p.status,
     })),
     problems: state.problems.map((p) => `${text(p.path)}: ${text(p.reason)}`),
+    labels: (state.views?.manifest.labels ?? []).map((l) => ({
+      n: l.number,
+      id: l.objectId,
+      name: text(l.name),
+      role: l.role,
+      at: l.position,
+    })),
+    models: (state.models?.models ?? []).map(({ model, versions }) => {
+      const current = versions.find((version) => version.version === model.currentVersion);
+      return {
+        id: model.id,
+        name: text(model.name),
+        kind: model.kind,
+        version: model.currentVersion,
+        state: current?.state ?? "unknown",
+        ...(current?.instancePath === undefined ? {} : { path: text(current.instancePath) }),
+        views: current ? modelViewPaths(state.models!.folder, current) : [],
+      };
+    }),
     objects: sceneObjects
       ? (state.scene?.objects ?? []).slice(0, MAX_OBJECTS).map((o) => ({
           id: o.id,
@@ -82,9 +119,12 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
   const totals: Record<keyof typeof lists, number> = {
     recommendations: state.recommendations.length,
     checks: lists.checks.length,
+    launch: lists.launch.length,
     gaps: lists.gaps.length,
     playtests: lists.playtests.length,
     problems: lists.problems.length,
+    labels: lists.labels.length,
+    models: state.models?.models.length ?? 0,
     objects: sceneObjects ? (state.scene?.objects.length ?? 0) : 0,
   };
   const build = () => {
@@ -94,6 +134,8 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
     }
     if (memory.omitted > 0) omitted.memory = memory.omitted;
     const binding = state.project.studioBinding;
+    const views = state.views;
+    const signalled = state.playtests.find((p) => p.signals !== undefined);
     return {
       project: text(state.project.name),
       focus: state.project.focus,
@@ -128,9 +170,25 @@ function nightshiftStatus(state: EnabledState, sceneObjects: boolean) {
         : null,
       recommendations: lists.recommendations,
       checks: lists.checks,
+      ...(lists.launch.length === 0 ? {} : { launch: lists.launch }),
       playtests: lists.playtests,
+      // The newest session with [NS] markers: what its log showed when it ended.
+      ...(signalled?.signals
+        ? { signals: { playtestId: signalled.id, lines: signalsLines(signalled.signals) } }
+        : {}),
       memory: memory.entries,
       problems: lists.problems,
+      views: views
+        ? {
+            stale: views.manifest.sceneRevision !== state.sceneRevision,
+            files: viewFilePaths(views),
+            note: "label positions are computed from the cameras, not read from Studio",
+            labels: lists.labels,
+          }
+        : null,
+      // Built only in the sandbox place, never the game; agents get no write tool for it.
+      sandbox: state.models?.sandbox ? text(state.models.sandbox.name) : null,
+      models: lists.models,
       ...(sceneObjects ? { objects: lists.objects } : {}),
       ...(Object.keys(omitted).length === 0 ? {} : { omitted: { ...omitted } }),
     };

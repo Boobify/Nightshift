@@ -40,7 +40,7 @@ describe("afterHoursSuite", () => {
       [10, 30, 90, 180].map((s) => ruleTarget(rules.get(`first-session-${s}s`)!)?.value),
     ).toEqual([10, 30, 90, 180]);
     const anchors = new Set(brief.sections.map((s) => s.anchor));
-    for (const rule of withBrief) {
+    for (const rule of withBrief.filter((r) => r.kind !== "launch-readiness")) {
       expect(rule.designGoal.source).toBe("design-reference");
       const [, id, anchor] = /^design:(\w{12})#(.+)$/.exec(rule.designGoal.ref!)!;
       expect(id).toBe(brief.id);
@@ -48,6 +48,19 @@ describe("afterHoursSuite", () => {
     }
     expect(withBrief.filter((r) => r.kind === "mode-regression")).toHaveLength(9);
     expect(withBrief.filter((r) => r.kind === "performance")).toHaveLength(6);
+  });
+
+  it("adds the Launch group, whose goals are Roblox's reasons, not the brief's", () => {
+    const launch = withBrief.filter((r) => r.kind === "launch-readiness");
+    expect(launch.map((r) => r.id)).toContain("launch-invite-prompt");
+    expect(byId(launch).get("launch-invite-prompt")).toMatchObject({
+      enabled: true,
+      params: { launchItem: "invite-prompt" },
+      designGoal: { text: "Playing with friends is a ranking signal." },
+    });
+    for (const rule of launch) expect(rule.designGoal).not.toHaveProperty("source");
+    // The plain zoo sample brings none of them.
+    expect(defaultRules().some((r) => r.kind === "launch-readiness")).toBe(false);
   });
 
   it("installs the same kinds with no target and no source without a brief", () => {

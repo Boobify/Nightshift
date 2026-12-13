@@ -378,6 +378,144 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
     );
   });
 
+  describe("marker signals", () => {
+    const FIRST_ROUND = "first-round";
+    const LAUNCH = "launch-first-round-under-60s";
+    const markers = (seconds: number, join = " entry=garage intro=without-intro t=10") =>
+      [
+        "boot",
+        `[NS] player_joined player=Ana${join}`,
+        `[NS] round_start round=1${join.includes("t=") ? ` t=${10 + seconds}` : ""}`,
+        "[NS] round_end round=1 winner=red margin=0.5 reason=caught",
+      ].join("\n");
+
+    // The zoo sample with a first-round milestone and the launch item, and a running session.
+    const signalled = Effect.fn("NightshiftPlaytestsTest.signalled")(function* (name: string) {
+      const project = yield* prepared(name);
+      const { projectId, execute } = project;
+      yield* execute({
+        type: "addRule",
+        projectId,
+        id: FIRST_ROUND,
+        kind: "first-session-milestone",
+        title: "First round",
+        params: { milestoneSeconds: 60 },
+      });
+      yield* execute({
+        type: "addRule",
+        projectId,
+        id: LAUNCH,
+        kind: "launch-readiness",
+        title: "First round within 60 s",
+        params: { launchItem: "first-round-under-60s" },
+      });
+      const playtestId = yield* project.start;
+      const paste = (text: string) =>
+        execute({ type: "recordPlaytestEvent", projectId, playtestId, text });
+      return { ...project, playtestId, paste };
+    });
+
+    it.effect("writes the first round time as measured runs once, when the session ends", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, service, record, playtestId, paste } =
+          yield* signalled("signals");
+        yield* paste(markers(75));
+        const state = enabled(yield* execute({ type: "finishPlaytest", projectId, playtestId }));
+        const finished = yield* record(playtestId);
+        expect(finished.signals).toMatchObject({
+          markers: 3,
+          ignored: 1,
+          firstRoundSeconds: 75,
+          firstRoundBasis: "markers",
+          rounds: 1,
+          wins: { red: 1 },
+          closeCalls: 1,
+          outOfBounds: 0,
+        });
+        const runs = finished.signals!.checkRuns!.map((entry) =>
+          state.runs.find((run) => run.id === entry.runId),
+        );
+        expect(runs).toMatchObject([
+          {
+            ruleId: FIRST_ROUND,
+            variant: "garage+without-intro",
+            state: "fail",
+            method: "measured",
+            value: 75,
+            units: "s",
+            recordedBy: "user",
+            sample: true,
+            environment: "Phone · 4G",
+            evidence: [{ kind: "playtest", ref: playtestId }],
+          },
+          {
+            ruleId: LAUNCH,
+            state: "fail",
+            method: "measured",
+            summary: expect.stringContaining("inside the 61–180 s bounce window"),
+          },
+        ]);
+        expect(state.playtests[0]!.signals?.firstRoundSeconds).toBe(75);
+        expect(state.recommendations.map((r) => r.title)).toContain(
+          "First round starts after 60 s (measured 75.0 s)",
+        );
+
+        // Opening the ended session again reads it; it writes nothing more.
+        yield* service.playtestLog({ projectId, playtestId, fromIndex: 0 }).pipe(Stream.runCollect);
+        const again = enabled(yield* execute({ type: "runChecks", projectId }));
+        expect(
+          again.runs.filter((run) => run.method === "measured" && run.ruleId === LAUNCH),
+        ).toHaveLength(1);
+      }),
+    );
+
+    it.effect(
+      "records nothing from pasted lines without t, and says why for a missing variant",
+      () =>
+        Effect.gen(function* () {
+          const { projectId, execute, record, start, playtestId, paste } =
+            yield* signalled("signals-untimed");
+          yield* paste(markers(75, ""));
+          yield* execute({ type: "finishPlaytest", projectId, playtestId });
+          const untimed = yield* record(playtestId);
+          expect(untimed.signals).toMatchObject({ markers: 3, rounds: 1 });
+          expect(untimed.signals).not.toHaveProperty("firstRoundSeconds");
+          expect(untimed.signals).not.toHaveProperty("checkRuns");
+
+          const next = yield* start;
+          yield* execute({
+            type: "recordPlaytestEvent",
+            projectId,
+            playtestId: next,
+            text: markers(185, " t=10"),
+          });
+          const state = enabled(
+            yield* execute({ type: "finishPlaytest", projectId, playtestId: next }),
+          );
+          const { checkRuns } = (yield* record(next)).signals!;
+          expect(checkRuns).toEqual([
+            { ruleId: FIRST_ROUND, problem: expect.stringContaining("entry and intro variant") },
+            { ruleId: LAUNCH, runId: expect.any(String) },
+          ]);
+          expect(state.runs.find((run) => run.id === checkRuns![1]!.runId)?.summary).toContain(
+            "past both bounce windows",
+          );
+        }),
+    );
+
+    it.effect("stores only a failing time from a cancelled session", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, record, playtestId, paste } =
+          yield* signalled("signals-cancel");
+        yield* paste(markers(45));
+        yield* execute({ type: "cancelPlaytest", projectId, playtestId });
+        const cancelled = yield* record(playtestId);
+        expect(cancelled.signals?.firstRoundSeconds).toBe(45);
+        expect(cancelled.signals).not.toHaveProperty("checkRuns");
+      }),
+    );
+  });
+
   describe("the log file", () => {
     it.effect("counts complete lines only, and keeps a partial last line apart", () =>
       Effect.gen(function* () {
@@ -557,6 +695,44 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
       }),
     );
 
+    it.effect("times lines after the first read, so a first round can come from log times", () =>
+      Effect.gen(function* () {
+        const { projectId, execute, record, playtestId, writeScenario, eventsAfter, readText } =
+          yield* capturing("live-times");
+        yield* execute({
+          type: "addRule",
+          projectId,
+          id: "launch-first-round-under-60s",
+          kind: "launch-readiness",
+          title: "First round within 60 s",
+          params: { launchItem: "first-round-under-60s" },
+        });
+        // The first read may hold lines from before the session, so it carries no time.
+        const [boot] = (yield* readText(`playtests/${playtestId}.log.jsonl`)).trim().split("\n");
+        expect(JSON.parse(boot!)).not.toHaveProperty("captured");
+        yield* writeScenario({ console: { [S1]: "boot\n[NS] player_joined player=Ana" } });
+        const joined = yield* eventsAfter(1);
+        yield* TestClock.adjust("2 seconds");
+        expect(yield* Fiber.join(joined)).toMatchObject({ t: 2000, captured: true });
+        yield* writeScenario({
+          console: { [S1]: "boot\n[NS] player_joined player=Ana\n[NS] round_start round=1" },
+        });
+        const started = yield* eventsAfter(2);
+        yield* TestClock.adjust("2 seconds");
+        yield* Fiber.join(started);
+
+        const state = enabled(yield* execute({ type: "finishPlaytest", projectId, playtestId }));
+        const { signals } = yield* record(playtestId);
+        expect(signals).toMatchObject({ firstRoundSeconds: 2, firstRoundBasis: "log-times" });
+        expect(state.runs.find((run) => run.id === signals!.checkRuns![0]!.runId)).toMatchObject({
+          state: "pass",
+          method: "measured",
+          source: "studio-native",
+          summary: expect.stringContaining("from log times"),
+        });
+      }),
+    );
+
     it.effect("is manual when the server has no console tool", () =>
       Effect.gen(function* () {
         const { projectId, execute, start, record, writeScenario, connect } =
@@ -617,7 +793,9 @@ it.layer(layerTest)("Nightshift playtests", (it) => {
     it.effect("stops within 30 s when the bound session opens another place", () =>
       Effect.gen(function* () {
         const { writeScenario, eventsAfter } = yield* capturing("swap");
-        yield* writeScenario({ studios: [{ ...HEIST, name: "Heist v2" }, VAULT] });
+        yield* writeScenario({
+          studios: [{ ...HEIST, name: "Heist v2", file: "Heist v2.rbxl" }, VAULT],
+        });
         const stopped = yield* eventsAfter(1);
         yield* TestClock.adjust("30 seconds");
         expect((yield* Fiber.join(stopped)).text).toBe(

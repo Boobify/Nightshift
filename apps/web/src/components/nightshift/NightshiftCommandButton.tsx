@@ -40,7 +40,12 @@ const HOST_COMMANDS = new Set<NightshiftCommand["type"]>([
   "connectStudio",
   "bindStudio",
   "captureScene",
+  "captureViews",
   "refreshStudios",
+  "designateSandbox",
+  "generateModel",
+  "changeModel",
+  "retextureModel",
 ]);
 
 // A snooze's `until` is filled in on click, so it does not tell two commands apart.

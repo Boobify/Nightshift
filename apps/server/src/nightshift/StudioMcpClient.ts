@@ -32,7 +32,13 @@ const ToolsListResult = Schema.Struct({
 });
 const ToolCallResult = Schema.Struct({
   content: Schema.Array(
-    Schema.Struct({ type: Schema.String, text: Schema.optionalKey(Schema.String) }),
+    Schema.Struct({
+      type: Schema.String,
+      text: Schema.optionalKey(Schema.String),
+      // Image content: base64 bytes and their claimed type, both untrusted.
+      data: Schema.optionalKey(Schema.String),
+      mimeType: Schema.optionalKey(Schema.String),
+    }),
   ),
   isError: Schema.optionalKey(Schema.Boolean),
 });
@@ -100,6 +106,16 @@ export interface StudioMcpConnection {
     name: string,
     args: Record<string, unknown>,
   ) => Effect.Effect<string, StudioMcpError>;
+  /** Calls a tool on the separate write allowlist and returns its text content. */
+  readonly callWriteTool: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Effect.Effect<string, StudioMcpError>;
+  /** Calls an allowlisted tool and returns its first image content's base64 data. */
+  readonly callImage: (
+    name: string,
+    args: Record<string, unknown>,
+  ) => Effect.Effect<string, StudioMcpError>;
   /** Completes with the reason once the process is gone. */
   readonly closed: Effect.Effect<StudioMcpError>;
 }
@@ -110,6 +126,8 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
   readonly args: ReadonlyArray<string>;
   /** The only tools `callTool` will send; anything else is refused here. */
   readonly allowlist: ReadonlyArray<string>;
+  /** The only tools `callWriteTool` will send; kept apart so a write never goes through `callTool`. */
+  readonly writeAllowlist?: ReadonlyArray<string>;
   readonly requestTimeout: Duration.Input;
   readonly maxReplyBytes?: number;
 }) {
@@ -262,8 +280,12 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
     if (cursor === undefined) break;
   }
 
-  const callTool: StudioMcpConnection["callTool"] = (name, args) =>
-    options.allowlist.includes(name)
+  const call = (
+    name: string,
+    args: Record<string, unknown>,
+    allowlist: ReadonlyArray<string> = options.allowlist,
+  ) =>
+    allowlist.includes(name)
       ? request("tools/call", { name, arguments: args }, ToolCallResult, name).pipe(
           Effect.flatMap((result) => {
             const text = result.content
@@ -271,15 +293,33 @@ export const connect = Effect.fn("StudioMcpClient.connect")(function* (options: 
               .join("");
             return result.isError
               ? Effect.fail(mcpError("tool", text || `${name} failed.`))
-              : Effect.succeed(text);
+              : Effect.succeed({ text, content: result.content });
           }),
         )
       : Effect.fail(mcpError("refused", `Nightshift does not call '${name}'.`));
+
+  const callTool: StudioMcpConnection["callTool"] = (name, args) =>
+    call(name, args).pipe(Effect.map((reply) => reply.text));
+
+  const callWriteTool: StudioMcpConnection["callWriteTool"] = (name, args) =>
+    call(name, args, options.writeAllowlist ?? []).pipe(Effect.map((reply) => reply.text));
+
+  const callImage: StudioMcpConnection["callImage"] = (name, args) =>
+    call(name, args).pipe(
+      Effect.flatMap(({ content }) => {
+        const image = content.find((item) => item.type === "image" && item.data !== undefined);
+        return image?.data === undefined
+          ? Effect.fail(mcpError("tool", `${name} returned no image.`))
+          : Effect.succeed(image.data);
+      }),
+    );
 
   return {
     pid: Number(handle.pid),
     tools,
     callTool,
+    callWriteTool,
+    callImage,
     closed: Deferred.await(closed),
   } satisfies StudioMcpConnection;
 });

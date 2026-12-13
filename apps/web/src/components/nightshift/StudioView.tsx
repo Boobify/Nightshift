@@ -12,6 +12,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
+import { SandboxSection } from "./SandboxSection";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { captureView, parseCommandLine, studioIdentity } from "./studio.logic";
 
@@ -130,7 +131,10 @@ export function StudioView(props: NightshiftTabProps) {
           )}
         </p>
         <p className="text-xs text-muted-foreground">
-          <T>Nightshift only reads from Studio. It never edits, saves or plays a place.</T>
+          <T>
+            Nightshift only reads your game place. It never edits, saves or plays it, and generates
+            models only in a sandbox place you mark below.
+          </T>
         </p>
         {studio.detectedCommand ? (
           <p className="text-xs text-muted-foreground">
@@ -228,6 +232,21 @@ export function StudioView(props: NightshiftTabProps) {
         ) : (
           <ul className="flex min-w-0 flex-col divide-y divide-border">
             {studio.studios.map((session) => {
+              if (session.unnamed) {
+                return (
+                  <li key={session.id} className="flex min-w-0 flex-col gap-1 py-2 text-xs">
+                    <span className="truncate text-sm text-muted-foreground">
+                      <T>Unnamed Studio session (starting, or a test client)</T>
+                    </span>
+                    <p className="text-muted-foreground">
+                      <T>
+                        Session <Var>{<code className="break-all">{session.id}</code>}</Var>. It
+                        cannot be bound until Studio has opened a place in it.
+                      </T>
+                    </p>
+                  </li>
+                );
+              }
               const isBound = studio.binding?.studioId === session.id;
               const readable = isBound && studio.bindingStatus === "ok";
               return (
@@ -236,7 +255,7 @@ export function StudioView(props: NightshiftTabProps) {
                     <span className="truncate text-sm font-medium text-foreground">
                       {session.name}
                     </span>
-                    <Badge variant="outline">{session.mode}</Badge>
+                    {session.mode ? <Badge variant="outline">{session.mode}</Badge> : null}
                     {readable ? (
                       <Badge variant="info">
                         <T>Bound</T>
@@ -310,6 +329,8 @@ export function StudioView(props: NightshiftTabProps) {
           </p>
         )}
       </Section>
+
+      <SandboxSection {...props} />
 
       <Section title={<T>Studio writes</T>}>
         <p className="text-xs text-muted-foreground">

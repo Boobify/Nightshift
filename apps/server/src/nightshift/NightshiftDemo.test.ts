@@ -374,7 +374,7 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
       Effect.gen(function* () {
         const fresh = yield* started("ignore-fresh");
         expect(yield* fresh.readText(".gitignore")).toBe(
-          "media/\ncache/\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
+          "media/\ncache/\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nscenes/*/views/\nruns/index.json\nmodels/*/versions/*/views/\nsandbox-log.jsonl\n",
         );
 
         const older = yield* started("ignore-existing");
@@ -383,12 +383,12 @@ it.layer(layerTest)("Nightshift media and demo", (it) => {
         yield* fs.writeFileString(file(".gitignore"), "media/\ncache/\nmy-notes.txt");
         yield* savePng(older.service, older.projectId, "plan.png", "simulation");
         expect(yield* older.readText(".gitignore")).toBe(
-          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nscenes/*/views/\nruns/index.json\nmodels/*/versions/*/views/\nsandbox-log.jsonl\n",
         );
         // A second media command adds nothing more.
         yield* savePng(older.service, older.projectId, "again.png", "simulation");
         expect(yield* older.readText(".gitignore")).toBe(
-          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nruns/index.json\n",
+          "media/\ncache/\nmy-notes.txt\ntrash/\nexports/\nlease.json\ncontext-log.json\nplaytests/*.log.jsonl\nscenes/history/\nscenes/*/views/\nruns/index.json\nmodels/*/versions/*/views/\nsandbox-log.jsonl\n",
         );
       }),
     );

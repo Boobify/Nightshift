@@ -23701,7 +23701,6 @@
     }
   ],
   "ff5f59286d0799a9": "Live integration: not verified in this session",
-  "36679c4dd7580ac8": "Nightshift only reads from Studio. It never edits, saves or plays a place.",
   "244506da37bec852": [
     "Detected launcher:",
     " ",
@@ -24417,5 +24416,330 @@
   ],
   "8f02d8341ba65f40": "Up to date.",
   "b45e6c27ad59750f": ["Up to date. Last checked ", ["lastChecked"], "."],
-  "764bba4145271698": "This copy has no GitHub remote to update from."
+  "764bba4145271698": "This copy has no GitHub remote to update from.",
+  "96848156578c9b61": "Why it matters:",
+  "9a1c5f074e49ff81": "Roblox docs",
+  "7184c2f3fddf261d": "Static code check: the call exists, not proof it runs",
+  "66d8259129b642b8": "Launch",
+  "8ac5e3c76d571ffb": "Map view",
+  "0faf657712a9d10a": "Plan",
+  "53e6db1861032ff5": "Picture",
+  "89f2ae943f554ca5": "Top down",
+  "7c34338542d53569": "From the north-east",
+  "5df279c2bd5c9205": "From the south-east",
+  "4bc4e499d7f64d17": "From the south-west",
+  "84d85f7a20a0dc14": "From the north-west",
+  "d41eacdcff153cde": ["Number ", ["number"], ": ", ["name"], ", ", ["role"]],
+  "8a3b77f5ea3eb3f7": "Views",
+  "e0bb1019fa7d142d": "Pictures need a place captured from Studio",
+  "d9d244306077a53d": "Capture views",
+  "6562ab7a5f2ac58b": "No pictures yet",
+  "1b28de07290bc29a": "Bind the place in the Studio tab, keep Studio in Edit mode, then capture views. Studio takes one picture from above and four from the corners.",
+  "7b279317ea2d2a4d": "STALE",
+  "f2851a800477e055": "Label positions are computed, not read from Studio",
+  "b7e5852d70b078ed": "North (−Z) is up, east (+X) is right",
+  "249466722eb96381": "Generating",
+  "a38ff88d0dcfb995": "Ready",
+  "6f558eb11cf340e4": "Failed",
+  "e824e45aa3a76576": "Unknown",
+  "c3dd9961f20751b9": "Procedural (editable parts)",
+  "e0eacdb626451ea4": "Mesh (textured)",
+  "156e85072b2fe1a0": "Muted 1950s palette, chunky rounded shapes",
+  "70b190f2d0070a6e": ["Size ", ["axis"]],
+  "19a6d88df034a1d1": ["Version ", ["version"], ", view ", ["view"]],
+  "8b8f15be2bf327bb": "Prompt that will be sent",
+  "6af3b30604820829": "Models",
+  "57dd1abc8cbabea0": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " generations today"
+  ],
+  "75f16d657263dc00": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " running"
+  ],
+  "f16b2e3cb6ffcae5": "Roblox does not publish what generation costs.",
+  "8fcc8b0a1526f163": "Art direction",
+  "446ee31497aad9a7": "Added to every generation prompt as \"Art direction: …\".",
+  "7f4fcab0b0ac368a": "Save art direction",
+  "73c5688d92671868": "New model",
+  "35dfd187a3f73c68": "Kind",
+  "cbdcd8e1ba836a5b": "What should it be?",
+  "44f05fbd6cd8f618": "Max triangles",
+  "5e80baa222d73e61": "Size needs all three sides between 0.05 and 2048 studs; max triangles a whole number from 12 to 20000.",
+  "a6448ae0df0f7f91": "Generate in the sandbox",
+  "d93f06c25ac290ef": "No picture",
+  "58fbf697028db0d6": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " versions"
+  ],
+  "3acb3ded546dd009": [
+    "Version ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "3ee51a94755cc2ee": "Texture only",
+  "859684601bb2128f": "Use this version",
+  "846db57c25342778": "All models",
+  "b024b8760c781cb1": [
+    "Version ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " in use"
+  ],
+  "304b3f21782a5a97": "Copy instance path",
+  "5759240f712785e7": "Studio did not report an instance path for this version.",
+  "f9a224316d1a2517": "Change it",
+  "d72dd9e73f830056": "What should change?",
+  "ede6270dc4746f03": "Make a new version",
+  "eee4422ae5f6c372": "Ask an agent to change it",
+  "fb8b66d2cf20d31d": "Re-texture",
+  "852dc32f5cea0f4c": "What should the surface look like?",
+  "15ffd447b3f178c4": "Re-texture needs a ready version with an instance path.",
+  "f52a93c7232fdd60": "Versions",
+  "12202844018a5a5c": [
+    "The newest ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " of ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " ",
+    "versions are shown."
+  ],
+  "94106a5e154e5168": [
+    "Sandbox: ",
+    {
+      "i": 1,
+      "v": "v"
+    }
+  ],
+  "b7fd958f2199fbce": "Not open in Studio right now",
+  "9a8dd29f3b077163": "Save the sandbox place in Studio to keep generated models.",
+  "7aeb193d880e58b6": "To use it, copy the model from the sandbox place into your game in Studio. Nightshift does not write to your game.",
+  "a4743fb5a64b7249": "No sandbox place",
+  "17a824074133113e": "Nightshift builds and generates only in a scratch place you mark as the sandbox, never in your game. Open a scratch place in Studio, then mark it as the sandbox in the Studio tab.",
+  "aabf3a7adb5b0f09": "Go to the Studio tab",
+  "1d829f40405b2c18": "Library",
+  "5f191acd91e488ea": "No models yet. Generate one above.",
+  "e115e5fe6a74d061": "Models",
+  "3bd6d4523d6a556a": "No sandbox place",
+  "2a9383463d1f485c": "Open: the same place",
+  "a4b1026d3fc13897": "The sandbox session is not open",
+  "0e18599895283be2": "The sandbox session now has a different place open",
+  "d4c80cf5479aa76a": "Not checked: Studio is not connected",
+  "e1edf460e27c15cd": "Sandbox place",
+  "35830d3052063182": "Nightshift builds and generates models only in a scratch place you mark here. Your game place stays read-only.",
+  "b934b56220e8cabd": "The sandbox looks like the bound game place, so Nightshift refuses to write to it. Clear it and mark a scratch place.",
+  "3fca573608eb9282": "Clear sandbox",
+  "6cc3bd336119427f": "No sandbox place is marked.",
+  "739501cfc7112104": "Mark as sandbox",
+  "9827a26955300013": [
+    "Mark ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " as the sandbox?"
+  ],
+  "8b8f7cbcf94f7bf0": "Nightshift may build and generate in this place. Use a scratch place, not your game.",
+  "5708f0e42d685de3": "Nightshift only reads your game place. It never edits, saves or plays it, and generates models only in a sandbox place you mark below.",
+  "663708ca1f6235aa": "First round time unknown: no player_joined marker.",
+  "c0558428c71e079c": "First round time unknown: no round_start marker.",
+  "5827f4f4e07bdb45": "First round time unknown: the markers carry no t, and pasted or agent lines carry the time they were submitted.",
+  "e98233719f102ba4": "First round time unknown: the first round started before the first join in this log.",
+  "409c22854f5b27ea": [["seconds"], " s from joining to the first round: within 60 s."],
+  "f78c56a73489a42b": [
+    ["seconds"],
+    " s from joining to the first round: inside the 61–180 s bounce window."
+  ],
+  "47434e60166975e9": [
+    ["seconds"],
+    " s from joining to the first round: past both bounce windows."
+  ],
+  "e660f0d7677f0b12": "From [NS] t markers, on the game's clock.",
+  "0111cc9b46930a36": "From log times, to within one 2 s console read.",
+  "f27eb81fb119ff4b": ["Too few rounds to judge (", ["n"], ")"],
+  "dbdb596fe70473a8": ["Wins per side: ", ["sides"], " (n = ", ["n"], ")"],
+  "cfaf4125c0426411": "Median first round: none timed yet",
+  "7cc7d1853cd748d3": ["Median first round: ", ["seconds"], " s (n = ", ["n"], ")"],
+  "2f91993357f7089b": ["Clip of round ", ["round"], ", margin ", ["margin"]],
+  "8e17064691b3ff3a": ["Attach a clip of round ", ["round"], ", margin ", ["margin"]],
+  "629e3be79399b6ca": "How to add markers",
+  "ff3b45a179bd489c": "Signals",
+  "1c655b028c174e60": "No [NS] markers in this log.",
+  "af1aa23d9bc410ad": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " markers · ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " lines were not markers"
+  ],
+  "0bbf6ef7a7423c09": "· only the first 5000 markers were read",
+  "e3823e9c6fbd5830": "No rounds in this log.",
+  "2f2b3e4c559c72a1": "Round",
+  "35990f4ebf4d7b60": "Winner",
+  "2a22bc99bd797854": "Margin",
+  "b8ee31bb4f485919": "Reason",
+  "06e8ab3221ccd4e4": "not ended",
+  "ad5e2e8c8ffa5190": [
+    "Close calls (won by under ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " s):",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "436ea1688654acad": [
+    "No player stood still for more than ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " s inside a round."
+  ],
+  "efe8060186290195": [
+    "Stuck: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " stayed within 1 stud for",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " in round ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "bd580082073b98da": "Out of bounds: not evaluated, no scene with bounds for this session.",
+  "7e81f0a1bc66b90a": "Out of bounds: no position past the scene's extent and 20 studs.",
+  "d1a4d8e058128efe": [
+    "Out of bounds: ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " positions past the scene's extent and 20 studs, first at",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "33c1454c5df94127": [
+    "Stored as measured run ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " for",
+    " ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "16f9ac07bbf758f2": [
+    "Not stored for ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ": ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "6e612d61fa9a8e06": [
+    "Round ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ", won by ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " by",
+    " ",
+    {
+      "i": 3,
+      "v": "v"
+    }
+  ],
+  "fc744ff6328d33ea": "Attach a clip",
+  "27c34abaffd4e02e": "No ended session has [NS] markers yet.",
+  "2c8021452161af93": [
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " rounds in ",
+    {
+      "i": 2,
+      "v": "v"
+    },
+    " sessions with markers"
+  ],
+  "0c48d2743cad1bb5": [
+    "Close calls (won by under ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    " s): ",
+    {
+      "i": 2,
+      "v": "v"
+    }
+  ],
+  "00f1e845fab7d725": "Rounds",
+  "f04e37ead1d36822": "Unnamed Studio session (starting, or a test client)",
+  "3634d12aeb2fb8c2": [
+    "Session ",
+    {
+      "i": 1,
+      "v": "v"
+    },
+    ". It cannot be bound until Studio has opened a place in it."
+  ],
+  "07c89923c2a41e6e": "Attributes you can change in Studio without regenerating"
 }

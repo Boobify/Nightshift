@@ -9,6 +9,7 @@ import type {
 
 import { type KindInput, ruleTarget, TARGET_MISSING, targetText } from "./common.ts";
 import { earliestPickup } from "./earliestPickup.ts";
+import { launchItem, launchReadiness } from "./launchReadiness.ts";
 import { pairEscape } from "./pairEscape.ts";
 import { routeAlternatives } from "./routeAlternatives.ts";
 
@@ -18,6 +19,7 @@ export const CHECK_AREAS = [
   "first-session",
   "modes",
   "performance",
+  "launch",
 ] as const;
 export type NightshiftCheckArea = (typeof CHECK_AREAS)[number];
 
@@ -117,6 +119,14 @@ export const CHECK_KINDS: Record<NightshiftCheckKind, CheckKindDefinition> = {
     ),
     defaultParams: { metric: "frame-time" },
   },
+  // Read from the scripts, so only a scripts change makes it stale; never from geometry.
+  "launch-readiness": {
+    area: "launch",
+    dependsOn: ["scripts"],
+    defaultParams: {},
+    targeted: false,
+    compute: launchReadiness,
+  },
 };
 
 const METRIC_UNITS: Record<NightshiftPerformanceMetric, string> = {
@@ -176,6 +186,7 @@ const PARAM_RULES: Partial<
   "first-session-milestone": { milestoneSeconds: SECONDS },
   "mode-regression": { mode: "enum" },
   performance: { metric: "enum" },
+  "launch-readiness": { launchItem: "enum" },
 };
 
 /** Why these params do not fit the kind, or null: only the kind's own keys, within range. */
@@ -186,6 +197,9 @@ export function paramsProblem(kind: NightshiftCheckKind, params: NightshiftCheck
   >) {
     const rule = allowed[key];
     if (rule === undefined) return `A ${kind} rule does not take "${key}".`;
+    if (key === "launchItem" && !launchItem(String(value))) {
+      return `"${String(value).slice(0, 64)}" is not a launch item.`;
+    }
     if (rule !== "enum" && typeof value === "number" && value > rule.max) {
       return `"${key}" is at most ${rule.max} ${rule.label}.`;
     }

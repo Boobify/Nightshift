@@ -41,6 +41,45 @@ describe("composeContextBlock", () => {
     expect(block).toContain("  value: 12.4 s against a target of at least 25 s");
     expect(block).toContain("  method: simulated, navigable-estimate");
     expect(block).toContain('  move "east" from (60, 60) to (210, 160)');
+    expect(block).not.toContain("Pictures:");
+  });
+
+  it("lists the pictures, says when they are stale and numbers the selected object", () => {
+    const meta = {
+      projectName: "After Hours",
+      place: "Heist",
+      sceneId: scene.id,
+      sceneRevision: sceneRevision(scene),
+      timestamp: "2026-12-12T00:00:02Z",
+      sample: false,
+    };
+    const views = {
+      files: ["C:\\game\\.nightshift\\scenes\\zoo\\views\\r1\\top.jpg"],
+      sceneRevision: sceneRevision(scene),
+      labels: [
+        {
+          number: 7,
+          objectId: "east",
+          name: "the east jewel",
+          role: "jewel" as const,
+          position: [60, 0, 60] as [number, number, number],
+        },
+      ],
+    };
+    const block = composeContextBlock([{ kind: "object", object: jewel }], { ...meta, views });
+    expect(block).toContain("label positions are computed from the cameras, not read from Studio");
+    // Quoted as a JSON string, so the backslashes are escaped.
+    expect(block).toContain(
+      String.raw`  file: "C:\\game\\.nightshift\\scenes\\zoo\\views\\r1\\top.jpg"`,
+    );
+    expect(block).toContain('  #7 "the east jewel" jewel at 60.0, 0.0, 60.0 (x, y, z studs)');
+    expect(block).toContain("  label in the pictures: #7");
+    expect(block).not.toContain("STALE");
+    const stale = composeContextBlock([], {
+      ...meta,
+      views: { ...views, sceneRevision: "0123456789abcdef" },
+    });
+    expect(stale).toContain("(STALE: the scene changed since)");
   });
 });
 

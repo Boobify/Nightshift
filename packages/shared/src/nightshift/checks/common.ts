@@ -5,6 +5,8 @@ import type {
   NightshiftScene,
 } from "@t3tools/contracts";
 
+import type { ScriptScan } from "./launchReadiness.ts";
+
 /** The missing line of a check whose rule has no target yet. */
 export const TARGET_MISSING =
   "A target for this check: set one in the rule or import your design brief";
@@ -20,6 +22,8 @@ export interface KindInput {
   readonly target: NightshiftCheckTarget | undefined;
   /** A fresh base with a new run id each call. */
   readonly base: () => RunBase;
+  /** The scripts the server read, for kinds computed from code. */
+  readonly scripts?: ScriptScan | undefined;
 }
 
 export const meetsTarget = (value: number, target: NightshiftCheckTarget) =>

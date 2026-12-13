@@ -10,6 +10,7 @@ import {
   CHECK_AREAS,
   CHECK_KINDS,
   effectiveState,
+  launchItem,
   snapshotRuns,
   type NightshiftCheckArea,
 } from "@t3tools/shared/nightshift/checks";
@@ -54,6 +55,12 @@ export function checksByArea(state: EnabledState) {
     const rules = groups.get(area);
     return rules ? [{ area, rules }] : [];
   });
+}
+
+/** A launch rule's why line, Roblox docs link and, for a manual item, how to record it. */
+export function launchDetails(rule: Pick<NightshiftCheckRule, "kind" | "params">) {
+  const item = rule.kind === "launch-readiness" ? launchItem(rule.params.launchItem) : undefined;
+  return item ? { why: item.why, docs: item.docs, manual: item.manual ?? null } : null;
 }
 
 /**

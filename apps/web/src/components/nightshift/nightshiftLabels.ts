@@ -6,7 +6,7 @@ import type {
   NightshiftFocus,
   NightshiftRecommendation,
   NightshiftRecommendationTier,
-  NightshiftResultMethod,
+  NightshiftRunMethod,
 } from "@t3tools/contracts";
 import {
   isAgentReported,
@@ -44,7 +44,8 @@ const METHOD_LABELS = {
   simulated: msg({ context: "how a result was obtained" })`Simulated`,
   measured: msg({ context: "how a result was obtained" })`Measured`,
   manual: msg({ context: "how a result was obtained" })`Manual`,
-} satisfies Record<NightshiftResultMethod, unknown>;
+  static: msg("Static code check: the call exists, not proof it runs"),
+} satisfies Record<NightshiftRunMethod, unknown>;
 
 const ESTIMATE_KIND_LABELS = {
   "straight-line-lower-bound": msg("straight-line lower bound"),
@@ -111,6 +112,7 @@ export const CHECK_AREA_LABELS = {
   "first-session": msg("First session"),
   modes: msg({ context: "game modes" })`Modes`,
   performance: msg({ context: "check area" })`Performance`,
+  launch: msg({ context: "check area" })`Launch`,
 } satisfies Record<NightshiftCheckArea, unknown>;
 
 /**

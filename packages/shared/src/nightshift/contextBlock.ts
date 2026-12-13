@@ -7,6 +7,7 @@ import type {
   NightshiftMemoryEntry,
   NightshiftPlaytestEvent,
   NightshiftSceneObject,
+  NightshiftViewLabel,
 } from "@t3tools/contracts";
 
 import {
@@ -76,7 +77,29 @@ export interface NightshiftContextMeta {
   readonly sceneRevision: string | null;
   readonly timestamp: string;
   readonly sample: boolean;
+  /** The active scene's newest Studio pictures, when there are any. */
+  readonly views?: {
+    readonly files: ReadonlyArray<string>;
+    readonly sceneRevision: string;
+    readonly labels: ReadonlyArray<NightshiftViewLabel>;
+  } | null;
 }
+
+const MAX_LEGEND = 40;
+
+const viewLines = (views: NonNullable<NightshiftContextMeta["views"]>, current: string | null) => [
+  `Pictures: ${views.files.length} from Studio at scene revision ${shortRevision(views.sceneRevision)}${current !== null && current !== views.sceneRevision ? " (STALE: the scene changed since)" : ""}; label positions are computed from the cameras, not read from Studio`,
+  ...views.files.map((file) => `  file: ${quote(file, 1000)}`),
+  ...views.labels
+    .slice(0, MAX_LEGEND)
+    .map(
+      (label) =>
+        `  #${label.number} ${quote(label.name)} ${label.role} at ${label.position.map((v) => v.toFixed(1)).join(", ")} (x, y, z studs)`,
+    ),
+  ...(views.labels.length > MAX_LEGEND
+    ? [`  ${views.labels.length - MAX_LEGEND} more labels not listed`]
+    : []),
+];
 
 const selectedLine = (item: SceneBound, currentRevision: string | null) =>
   item.selectedAt === undefined || currentRevision === null || item.selectedAt === currentRevision
@@ -95,16 +118,22 @@ const mediaLines = (media: NightshiftMediaItem) => [
 
 const fraction = (value: number) => value.toFixed(3);
 
-function itemLines(item: NightshiftContextItem, currentRevision: string | null) {
+function itemLines(
+  item: NightshiftContextItem,
+  currentRevision: string | null,
+  labels: ReadonlyArray<NightshiftViewLabel>,
+) {
   switch (item.kind) {
     case "object": {
       const { object } = item;
+      const label = labels.find((entry) => entry.objectId === object.id);
       return [
         `Object ${quote(object.name)}`,
         `  id: ${quote(object.id)}`,
         `  role: ${object.role}`,
         `  position: ${point(object.position)} studs`,
         `  Studio path: ${object.instancePath === undefined ? "not linked" : quote(object.instancePath)}`,
+        ...(label ? [`  label in the pictures: #${label.number}`] : []),
         ...selectedLine(item, currentRevision),
       ];
     }
@@ -209,9 +238,10 @@ export function composeContextBlock(
       ? "Scene: none loaded"
       : `Scene: ${quote(meta.sceneId)} at revision ${inlineData(meta.sceneRevision, 64)}`,
     `Time: ${inlineData(meta.timestamp, 64)}`,
+    ...(meta.views ? viewLines(meta.views, meta.sceneRevision) : []),
     ...items.flatMap((item) => [
       "",
-      ...itemLines(item, meta.sceneRevision),
+      ...itemLines(item, meta.sceneRevision, meta.views?.labels ?? []),
       ...(item.reference === undefined ? [] : [`  reference: ${inlineData(item.reference, 600)}`]),
     ]),
   ].join("\n");

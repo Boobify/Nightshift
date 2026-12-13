@@ -18,6 +18,7 @@ import { fail, FILE_ID, orStorage, requireFileId } from "./NightshiftStore.ts";
 import { recordObservation } from "./nightshiftChecks.ts";
 import { activeScene } from "./nightshiftRecords.ts";
 import { MAX_PLAYTEST_EVENTS, type LogIndex } from "./playtestLog.ts";
+import { endSignals } from "./playtestSignals.ts";
 
 type Store = Effect.Success<typeof NightshiftStore.make>;
 type PlaytestCommand = Extract<
@@ -67,6 +68,7 @@ const summaryOf = (playtest: NightshiftPlaytest): NightshiftPlaytestSummary => (
   assertionsPassed: playtest.assertions.filter((a) => a.outcome === "pass").length,
   assertionsFailed: playtest.assertions.filter((a) => a.outcome === "fail").length,
   events: playtest.eventCount,
+  ...(playtest.signals === undefined ? {} : { signals: playtest.signals }),
 });
 
 /**
@@ -427,11 +429,22 @@ export const runPlaytestCommand = Effect.fn("NightshiftPlaytests.run")(function*
         (outcome) => finishing || outcome === "fail",
         context,
       );
+      const signals = yield* endSignals(
+        store,
+        root,
+        project,
+        playtest,
+        sessions.log,
+        (state) => finishing || state === "fail",
+        context,
+        environmentLabel(playtest.environmentDetail),
+      );
       yield* store.writeJson(root, playtestPath(playtest.id), {
         ...playtest,
         status: finishing ? finishStatus(playtest) : "cancelled",
         finishedAt: now,
         ...(checkRuns.length === 0 ? {} : { checkRuns }),
+        ...(signals === undefined ? {} : { signals }),
       } satisfies NightshiftPlaytest);
       live.delete(playtest.id);
       return null;

@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import * as Schema from "effect/Schema";
 
 import { IsoDateTime, ProjectId, ThreadId } from "./baseSchemas.ts";
+import { NightshiftModelCommands, NightshiftModelsState } from "./nightshiftModels.ts";
 
 export const NIGHTSHIFT_SCHEMA_VERSION = 1;
 
@@ -32,6 +33,10 @@ export type NightshiftEvidenceBasis = typeof NightshiftEvidenceBasis.Type;
 
 export const NightshiftResultMethod = Schema.Literals(["simulated", "measured", "manual"]);
 export type NightshiftResultMethod = typeof NightshiftResultMethod.Type;
+
+// `static`: Nightshift found the call in the scripts; it shows the call exists, not that it runs.
+export const NightshiftRunMethod = Schema.Literals(["simulated", "measured", "manual", "static"]);
+export type NightshiftRunMethod = typeof NightshiftRunMethod.Type;
 
 export const NightshiftEstimateKind = Schema.Literals([
   "straight-line-lower-bound",
@@ -157,6 +162,7 @@ export const NightshiftCheckKind = Schema.Literals([
   "first-session-milestone",
   "mode-regression",
   "performance",
+  "launch-readiness",
 ]);
 export type NightshiftCheckKind = typeof NightshiftCheckKind.Type;
 
@@ -193,6 +199,8 @@ export const NightshiftCheckParams = Schema.Struct({
   milestoneSeconds: Schema.optionalKey(NonNegative),
   mode: Schema.optionalKey(NightshiftGameMode),
   metric: Schema.optionalKey(NightshiftPerformanceMetric),
+  // A launch readiness item's id; the items are data in the shared package.
+  launchItem: Schema.optionalKey(Id),
 });
 export type NightshiftCheckParams = typeof NightshiftCheckParams.Type;
 
@@ -259,11 +267,13 @@ export const NightshiftCheckRun = Schema.Struct({
   state: NightshiftCheckState.check(
     Schema.makeFilter((state) => state !== "stale" || "A run is never recorded as stale."),
   ),
-  method: NightshiftResultMethod,
+  method: NightshiftRunMethod,
   estimateKind: Schema.optionalKey(NightshiftEstimateKind),
   value: Schema.optionalKey(Schema.Finite),
   units: Schema.optionalKey(Name),
   target: Schema.optionalKey(NightshiftCheckTarget),
+  // What a static code check read: the file list, sizes and times, or Studio's matches.
+  scriptsDigest: Schema.optionalKey(Id),
   route: Schema.optionalKey(Schema.Array(Id).check(Schema.isMaxLength(MAX_OBJECTS))),
   environment: Name,
   source: NightshiftDataSource,
@@ -346,6 +356,8 @@ export const NightshiftStudioSession = Schema.Struct({
   mode: Name,
   state: Schema.optionalKey(Name),
   persistedToCloud: Schema.optionalKey(Schema.Boolean),
+  // Studio listed it without a place name (still starting, or a test client): never bound or read.
+  unnamed: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftStudioSession = typeof NightshiftStudioSession.Type;
 
@@ -416,6 +428,8 @@ export const NightshiftProjectConfig = Schema.Struct({
   studioBinding: Schema.optionalKey(NightshiftStudioBinding),
   createdAt: IsoDateTime,
   updatedAt: IsoDateTime,
+  // A playtest round won by less than this many seconds is a close call; 2 s when absent.
+  closeCallSeconds: Schema.optionalKey(NonNegative),
 });
 export type NightshiftProjectConfig = typeof NightshiftProjectConfig.Type;
 
@@ -573,6 +587,33 @@ export type NightshiftPlaytestStatus = typeof NightshiftPlaytestStatus.Type;
 
 const Note = Schema.optionalKey(Text);
 
+/** What a session's `[NS]` markers showed, worked out when it ended; see `playtestSignals.ts`. */
+export const NightshiftPlaytestSignals = Schema.Struct({
+  markers: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  ignored: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  capped: Schema.optionalKey(Schema.Literal(true)),
+  firstRoundSeconds: Schema.optionalKey(NonNegative),
+  // `log-times`: Studio console read times, to within one 2 s read, not the game's own clock.
+  firstRoundBasis: Schema.optionalKey(Schema.Literals(["markers", "log-times"])),
+  rounds: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  wins: Schema.Record(Name, Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))).check(
+    Schema.isMaxProperties(20),
+  ),
+  closeCalls: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
+  // The longest stretch a player stood still inside a round, past the threshold.
+  stuck: Schema.optionalKey(
+    Schema.Struct({ player: Name, round: Schema.Finite, seconds: NonNegative }),
+  ),
+  outOfBounds: Schema.optionalKey(Schema.Int.check(Schema.isGreaterThanOrEqualTo(0))),
+  // The measured runs the first round time wrote when the session ended, or why not.
+  checkRuns: Schema.optionalKey(
+    Schema.Array(Schema.Struct({ ruleId: Id, runId: Schema.optionalKey(Id), problem: Note })).check(
+      Schema.isMaxLength(MAX_LINES),
+    ),
+  ),
+});
+export type NightshiftPlaytestSignals = typeof NightshiftPlaytestSignals.Type;
+
 /** One session of a scenario. It keeps its own copy of the scenario as it was played. */
 export const NightshiftPlaytest = Schema.Struct({
   id: Id,
@@ -615,6 +656,7 @@ export const NightshiftPlaytest = Schema.Struct({
       Schema.Struct({ assertionId: Id, ruleId: Id, runId: Schema.optionalKey(Id), problem: Note }),
     ).check(Schema.isMaxLength(MAX_PLAYTEST_LINES)),
   ),
+  signals: Schema.optionalKey(NightshiftPlaytestSignals),
 });
 export type NightshiftPlaytest = typeof NightshiftPlaytest.Type;
 
@@ -629,6 +671,9 @@ export const NightshiftPlaytestEvent = Schema.Struct({
   text: Text,
   // The side was guessed from the data model Studio reported, not read from the line.
   sideInferred: Schema.optionalKey(Schema.Literal(true)),
+  // Read from Studio's console after the session's first read, so `t` is when it was printed,
+  // to within one read. Pasted and agent lines carry the time they were submitted instead.
+  captured: Schema.optionalKey(Schema.Literal(true)),
 });
 export type NightshiftPlaytestEvent = typeof NightshiftPlaytestEvent.Type;
 
@@ -659,6 +704,7 @@ export const NightshiftPlaytestSummary = Schema.Struct({
   assertionsPassed: Count,
   assertionsFailed: Count,
   events: Count,
+  signals: Schema.optionalKey(NightshiftPlaytestSignals),
 });
 export type NightshiftPlaytestSummary = typeof NightshiftPlaytestSummary.Type;
 
@@ -847,6 +893,60 @@ export const NightshiftSceneSummary = Schema.Struct({
 });
 export type NightshiftSceneSummary = typeof NightshiftSceneSummary.Type;
 
+const Vector3 = Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite]);
+const Pixels = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 16384 }));
+
+/** The top view, and four angled views from the corners; north is world -Z, east is world +X. */
+export const NightshiftViewName = Schema.Literals([
+  "top",
+  "north-east",
+  "south-east",
+  "south-west",
+  "north-west",
+]);
+export type NightshiftViewName = typeof NightshiftViewName.Type;
+
+/** One picture Studio took with its temporary capture camera. */
+export const NightshiftSceneView = Schema.Struct({
+  name: NightshiftViewName,
+  // Named by Nightshift, never by the tool's reply.
+  file: Schema.String.check(Schema.isPattern(/^[a-z-]{1,32}\.(png|jpg)$/)),
+  cameraPosition: Vector3,
+  lookAt: Vector3,
+  // Vertical, in degrees, as Roblox's Camera.FieldOfView.
+  fieldOfView: Schema.Finite.check(Schema.isBetween({ minimum: 1, maximum: 120 })),
+  width: Pixels,
+  height: Pixels,
+  sizeBytes: Count,
+});
+export type NightshiftSceneView = typeof NightshiftSceneView.Type;
+
+/** A numbered mark for one gameplay object, at its world position when the pictures were taken. */
+export const NightshiftViewLabel = Schema.Struct({
+  number: Schema.Int.check(Schema.isGreaterThanOrEqualTo(1)),
+  objectId: Id,
+  name: Name,
+  role: NightshiftObjectRole,
+  position: Vector3,
+});
+export type NightshiftViewLabel = typeof NightshiftViewLabel.Type;
+
+/** `views.json`: the pictures of one scene revision, and its labels. */
+export const NightshiftSceneViews = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  sceneId: Id,
+  sceneRevision: Id,
+  capturedAt: IsoDateTime,
+  studioId: Id,
+  // Label positions are projected from the cameras, never read from Studio's pixels.
+  projection: Schema.Literal("computed"),
+  fieldOfViewSource: Schema.Literals(["studio", "assumed"]),
+  topDown: Schema.Literal("screen-up is world -Z (north), screen-right is world +X (east)"),
+  views: Schema.Array(NightshiftSceneView).check(Schema.isMaxLength(5)),
+  labels: Schema.Array(NightshiftViewLabel).check(Schema.isMaxLength(MAX_OBJECTS)),
+});
+export type NightshiftSceneViews = typeof NightshiftSceneViews.Type;
+
 export const NightshiftProjectState = Schema.Union([
   Schema.Struct({ enabled: Schema.Literal(false) }),
   Schema.Struct({
@@ -928,6 +1028,12 @@ export const NightshiftProjectState = Schema.Union([
     scenes: Schema.Array(NightshiftSceneSummary)
       .check(Schema.isMaxLength(MAX_SCENES))
       .pipe(Schema.withDecodingDefault(Effect.succeed([]))),
+    // The active scene's newest pictures and the absolute folder holding them; older servers sent none.
+    views: Schema.NullOr(
+      Schema.Struct({ folder: Schema.String, manifest: NightshiftSceneViews }),
+    ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
+    // The sandbox place and the models library; older servers sent none.
+    models: Schema.optionalKey(NightshiftModelsState),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -993,6 +1099,8 @@ export const NightshiftCommand = Schema.Union([
       Schema.Int.check(Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(300)),
     ),
   }),
+  // Pictures of the active scene from Studio's temporary capture camera; nothing is written there.
+  command("captureViews", {}),
   command("setActiveScene", { sceneId: Id }),
   command("importScene", { json: Schema.String.check(Schema.isMaxLength(MAX_IMPORT_CHARS)) }),
   command("exportProject", {}),
@@ -1106,6 +1214,7 @@ export const NightshiftCommand = Schema.Union([
       Schema.Struct({ reference: ContextReference, label: Name, threadId: ThreadId }),
     ).check(Schema.isMinLength(1), Schema.isMaxLength(20)),
   }),
+  ...NightshiftModelCommands,
 ]);
 export type NightshiftCommand = typeof NightshiftCommand.Type;
 
