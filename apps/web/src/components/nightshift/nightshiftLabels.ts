@@ -32,6 +32,11 @@ export const HOST_FILE_REASON = msg(
   "This connection cannot read files elsewhere on the host, which importing media does.",
 );
 
+// Studio draws its 3D view only while its window shows, so a hidden or minimized one gives none.
+export const PICTURES_NEED_VISIBLE_STUDIO = msg(
+  "Pictures need the Studio window visible on screen.",
+);
+
 export const CHECK_STATE_LABELS = {
   pass: msg({ context: "check state" })`Pass`,
   fail: msg({ context: "check state" })`Fail`,

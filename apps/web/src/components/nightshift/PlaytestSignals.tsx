@@ -23,7 +23,9 @@ import {
   clipNote,
   firstRoundText,
   MARKERS_DOC,
+  markersText,
   medianText,
+  roundsText,
 } from "./playtestSignals.logic";
 
 const seconds = (value: number | null | undefined) =>
@@ -76,10 +78,7 @@ export function SignalsSection(props: {
             {firstRoundText(signals.firstRound, messages)}
           </p>
           <p className="text-xs text-muted-foreground">
-            <T>
-              <Var>{signals.markers}</Var> markers · <Var>{signals.ignored}</Var> lines were not
-              markers
-            </T>
+            {markersText(signals.markers, signals.ignored, messages)}
             {signals.capped ? (
               <>
                 {" "}
@@ -278,12 +277,7 @@ export function RoundsSummary(props: {
   const threshold = props.closeCallSeconds ?? CLOSE_CALL_SECONDS;
   return (
     <ul className="flex min-w-0 flex-col gap-1 text-xs text-foreground">
-      <li>
-        <T>
-          <Var>{overview.rounds}</Var> rounds in <Var>{overview.sessions}</Var> sessions with
-          markers
-        </T>
-      </li>
+      <li>{roundsText(overview.rounds, overview.sessions, messages)}</li>
       <li>{balanceText(overview.balance, messages)}</li>
       <li>
         <T>

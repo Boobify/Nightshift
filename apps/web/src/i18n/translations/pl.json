@@ -26391,18 +26391,6 @@
   "629e3be79399b6ca": "How to add markers",
   "ff3b45a179bd489c": "Signals",
   "1c655b028c174e60": "No [NS] markers in this log.",
-  "af1aa23d9bc410ad": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " markers · ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " lines were not markers"
-  ],
   "0bbf6ef7a7423c09": "· only the first 5000 markers were read",
   "e3823e9c6fbd5830": "No rounds in this log.",
   "2f2b3e4c559c72a1": "Round",
@@ -26509,18 +26497,6 @@
   ],
   "fc744ff6328d33ea": "Attach a clip",
   "27c34abaffd4e02e": "No ended session has [NS] markers yet.",
-  "2c8021452161af93": [
-    {
-      "i": 1,
-      "v": "v"
-    },
-    " rounds in ",
-    {
-      "i": 2,
-      "v": "v"
-    },
-    " sessions with markers"
-  ],
   "0c48d2743cad1bb5": [
     "Close calls (won by under ",
     {
@@ -26596,5 +26572,27 @@
   "940143c99c7c9f47": "This runs a fixed script in Studio that reads the map and computes paths. It creates, changes and saves nothing.",
   "d0e0101663cd9cc3": "Allow the path script",
   "438ccd4c44b4dca4": "Stale: walls or other parts changed since this was measured. Rerun the checks before relying on it.",
-  "c29b35dbefa97dd5": "Nightshift may build and generate in this place, and moves each generated model to its own spot there with a fixed script. Use a scratch place, not your game."
+  "c29b35dbefa97dd5": "Nightshift may build and generate in this place, and moves each generated model to its own spot there with a fixed script. Use a scratch place, not your game.",
+  "5a99123b66f1a9d6": "Retake pictures",
+  "55641a958a89b9a0": "Pictures need the Studio window visible on screen.",
+  "124421977cf8b6e9": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["markers"], " markers · ", ["count"], " line was not a marker"],
+        "other": [["markers"], " markers · ", ["count"], " lines were not markers"]
+      }
+    ]
+  ],
+  "3d7b1753401457ec": [
+    [
+      "count",
+      "plural",
+      {
+        "one": [["rounds"], " rounds in ", ["count"], " session with markers"],
+        "other": [["rounds"], " rounds in ", ["count"], " sessions with markers"]
+      }
+    ]
+  ]
 }

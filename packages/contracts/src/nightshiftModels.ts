@@ -175,4 +175,6 @@ export const NightshiftModelCommands = [
   command("useModelVersion", { modelId: Id, version: VersionNumber }),
   // Moves every found version without a spot to its own, then takes its pictures again.
   command("arrangeModels", {}),
+  // Takes one version's pictures again where it stands, replacing its pictures and note.
+  command("retakeModelPictures", { modelId: Id, version: VersionNumber }),
 ] as const;

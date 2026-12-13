@@ -129,6 +129,9 @@ describe("MapView pictures", () => {
     await screen.getByRole("button", { name: "Picture" }).click();
     await expect.element(screen.getByText("No pictures yet")).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Capture views" })).toBeVisible();
+    await expect
+      .element(screen.getByText("Pictures need the Studio window visible on screen."))
+      .toBeVisible();
   });
 
   it("numbers the objects over the picture and selects them like the plan", async () => {

@@ -775,6 +775,7 @@ const make = Effect.gen(function* () {
       case "retextureModel":
       case "useModelVersion":
       case "arrangeModels":
+      case "retakeModelPictures":
         return yield* library.run(root, command.projectId, project, command, now, newId());
       case "importScene": {
         const imported = decodeSceneImport(command.json, {

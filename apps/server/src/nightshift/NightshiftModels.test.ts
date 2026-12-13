@@ -17,7 +17,7 @@ import * as TestClock from "effect/testing/TestClock";
 import { enabled, layerTest, setup, startService } from "./NightshiftService.testkit.ts";
 import { INTERRUPTED } from "./nightshiftModels.ts";
 import { STUDIO_READ_TOOLS, STUDIO_SANDBOX_WRITE_TOOLS } from "./studioCapabilities.ts";
-import { BLANK_PICTURES } from "./studioViews.ts";
+import { NOT_DRAWING } from "./studioViews.ts";
 import {
   NO_BOUNDS,
   boundsOf,
@@ -58,6 +58,9 @@ const SCENARIO = {
   instances: { [S2]: { "Workspace.Generated": GENERATED } },
 };
 const CORNERS = ["north-east", "south-east", "south-west", "north-west"];
+// Studio's reply, live, when its window is hidden behind other windows.
+const HIDDEN_STUDIO_ERROR =
+  "Screen capture failed: the screenshot did not complete within 15000 ms. The Studio viewport may not be rendering (for example when the window is minimized or hidden), or another screenshot request outside screen_capture may have replaced this one";
 const LANTERN_ID = "775f5d9c-d0f7-410c-aaf4-06cf0415cc8c";
 const LANTERN_ATTRIBUTES = [
   { name: "GlowColor", value: "1, 0.66, 0.31" },
@@ -402,7 +405,8 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
     "keeps a generation's path only when Studio confirms its id, and no blank pictures",
     () =>
       Effect.gen(function* () {
-        const { projectId, run, connect, until, writeScenario } = yield* started("models-lantern");
+        const { projectId, run, failure, connect, until, calls, snapshot, writeScenario } =
+          yield* started("models-lantern");
         yield* run(connect);
         yield* run({ type: "designateSandbox", projectId, studioId: S2 });
         const next = (name: string) =>
@@ -446,8 +450,54 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
           state: "ready",
           instancePath: "Workspace.JapaneseLantern",
           views: [],
-          viewsNote: BLANK_PICTURES,
+          viewsNote: NOT_DRAWING,
           attributes: LANTERN_ATTRIBUTES,
+        });
+
+        // A Studio hidden behind other windows: its error stops at the first picture, the
+        // version is ready with the same note, and the connection stays.
+        yield* writeScenario({ errorOn: "screen_capture", errorText: HIDDEN_STUDIO_ERROR });
+        const before = (yield* calls()).filter((c) => c.params!.name === "screen_capture").length;
+        const hidden = yield* next("Hidden");
+        expect(hidden).toMatchObject({ state: "ready", views: [], viewsNote: NOT_DRAWING });
+        expect((yield* calls()).filter((c) => c.params!.name === "screen_capture")).toHaveLength(
+          before + 1,
+        );
+        const state = enabled(yield* snapshot());
+        expect(state.studio.status).toBe("connected");
+        const modelId = state.models!.models[0]!.model.id;
+        const retake = {
+          type: "retakeModelPictures",
+          projectId,
+          modelId,
+          version: 1,
+        } as const satisfies NightshiftCommand;
+
+        // Taking them again while Studio is still hidden changes nothing and says why.
+        expect(yield* failure(retake)).toMatchObject({
+          reason: "studio-failed",
+          detail: NOT_DRAWING,
+        });
+        expect(versionOf(yield* run({ type: "refreshStudios", projectId }))).toMatchObject({
+          views: [],
+          viewsNote: NOT_DRAWING,
+        });
+
+        // Once the window shows, Retake pictures stores them and clears the note, in place.
+        yield* writeScenario();
+        const arranged = (yield* calls()).filter((c) => c.params!.name === "execute_luau").length;
+        const retaken = versionOf(yield* run(retake));
+        expect(retaken.state).toBe("ready");
+        expect(retaken.views.map((view) => view.name)).toEqual(CORNERS);
+        expect(retaken.viewsNote).toBeUndefined();
+        expect((yield* calls()).filter((c) => c.params!.name === "execute_luau")).toHaveLength(
+          arranged,
+        );
+        // A version without a confirmed instance path has nothing to take pictures of.
+        const otherId = state.models!.models.find((entry) => entry.model.name === "Other")!.model
+          .id;
+        expect(yield* failure({ ...retake, modelId: otherId })).toMatchObject({
+          reason: "invalid-input",
         });
       }).pipe(Effect.scoped, TestClock.withLive),
   );

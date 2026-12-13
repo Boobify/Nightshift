@@ -220,6 +220,8 @@ it.effect("requires terminal operate before Nightshift runs Studio or reads host
         text: "rusty",
         expectedPrompt: "rusty",
       },
+      // Takes pictures in the sandbox place.
+      { type: "retakeModelPictures", projectId, modelId: "m-1", version: 1 },
       // Each lets or makes Nightshift run one of its fixed scripts in Studio.
       { type: "setPathScript", projectId, allow: true },
       { type: "checkMapChanges", projectId },

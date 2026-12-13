@@ -51,7 +51,8 @@ type ModelCommand = Extract<
       | "changeModel"
       | "retextureModel"
       | "useModelVersion"
-      | "arrangeModels";
+      | "arrangeModels"
+      | "retakeModelPictures";
   }
 >;
 
@@ -410,6 +411,7 @@ export const make = (deps: {
   /**
    * Pictures of a completed job's instance, stored in its version folder; a note when there are
    * none. A path worked out from a generation is kept only once Studio confirmed its id.
+   * `strict` fails on a refusal or a lost connection instead of noting it.
    */
   const pictures = Effect.fn("NightshiftModels.pictures")(function* (
     root: string,
@@ -417,21 +419,32 @@ export const make = (deps: {
     modelId: string,
     version: number,
     target: { readonly path: string; readonly generationId?: string } | undefined,
+    strict = false,
   ) {
     if (target === undefined) return { views: [], viewsNote: NO_BOUNDS };
     const taken = yield* studio.sandboxPictures(guard, target.path, target.generationId).pipe(
       Effect.catch((error) =>
-        Effect.succeed({
-          found: target.generationId === undefined,
-          shots: [],
-          note:
-            target.generationId === undefined
-              ? `No pictures: ${error.detail}`.slice(0, 500)
-              : NO_BOUNDS,
-          attributes: [],
-        }),
+        strict
+          ? Effect.fail(error)
+          : Effect.succeed({
+              found: target.generationId === undefined,
+              shots: [],
+              note:
+                target.generationId === undefined
+                  ? `No pictures: ${error.detail}`.slice(0, 500)
+                  : NO_BOUNDS,
+              attributes: [],
+            }),
       ),
     );
+    if (taken.shots.length > 0) {
+      yield* store.fs
+        .remove(yield* store.resolve(root, `${versionFolder(modelId, version)}/views`), {
+          recursive: true,
+          force: true,
+        })
+        .pipe(orStorage("Could not replace the earlier pictures."));
+    }
     const views: NightshiftModelView[] = [];
     for (const shot of taken.shots) {
       if (shot.name === "top") continue;
@@ -850,6 +863,35 @@ export const make = (deps: {
       }
       case "arrangeModels":
         return yield* arrangeAll(root);
+      case "retakeModelPictures": {
+        const model = yield* requireModel(root, command.modelId);
+        const version = yield* requireVersion(root, model.id, command.version);
+        if (version.state !== "ready" || version.instancePath === undefined) {
+          return yield* fail(
+            "invalid-input",
+            "Pictures can be taken again only of a ready version whose instance path Studio confirmed.",
+          );
+        }
+        const guard = yield* currentGuard(root);
+        const { generationId } = version;
+        const taken = yield* pictures(
+          root,
+          guard,
+          model.id,
+          version.version,
+          { path: version.instancePath, ...(generationId === undefined ? {} : { generationId }) },
+          true,
+        );
+        // No new pictures: the version keeps the ones it has, and the reason is the error.
+        if (taken.views.length === 0) {
+          return yield* fail("studio-failed", taken.viewsNote ?? NO_BOUNDS);
+        }
+        const { viewsNote: _note, ...rest } = version;
+        return yield* store.writeJson(root, versionPath(model.id, version.version), {
+          ...rest,
+          ...taken,
+        } satisfies NightshiftModelVersion);
+      }
       case "retextureModel": {
         const model = yield* requireModel(root, command.modelId);
         if (model.kind !== "mesh") {

@@ -2,7 +2,14 @@ import { roundsOverview, sideBalance } from "@t3tools/shared/nightshift/playtest
 import { describe, expect, it } from "vite-plus/test";
 
 import { m } from "../../i18n/messages";
-import { balanceText, clipNote, firstRoundText, medianText } from "./playtestSignals.logic";
+import {
+  balanceText,
+  clipNote,
+  firstRoundText,
+  markersText,
+  medianText,
+  roundsText,
+} from "./playtestSignals.logic";
 
 describe("signals texts", () => {
   it("places the first round against the two bounce windows and says how it was timed", () => {
@@ -25,6 +32,14 @@ describe("signals texts", () => {
     expect(balanceText(sideBalance({ red: 6, blue: 4 }), m)).toBe(
       "Wins per side: red 6 · blue 4 (n = 10)",
     );
+  });
+
+  it("counts ignored lines and sessions in the singular and the plural", () => {
+    expect(markersText(3, 1, m)).toBe("3 markers · 1 line was not a marker");
+    expect(markersText(3, 2, m)).toBe("3 markers · 2 lines were not markers");
+    expect(markersText(3, 0, m)).toBe("3 markers · 0 lines were not markers");
+    expect(roundsText(2, 1, m)).toBe("2 rounds in 1 session with markers");
+    expect(roundsText(5, 3, m)).toBe("5 rounds in 3 sessions with markers");
   });
 
   it("gives the median first round with n, and labels a clip with its round and margin", () => {

@@ -4,7 +4,7 @@ import {
   type roundsOverview,
   type SignalRound,
 } from "@t3tools/shared/nightshift/playtestSignals";
-import { msg } from "gt-react";
+import { msg, part, plural } from "gt-react";
 
 import type { MessageResolver } from "../../i18n/messages";
 
@@ -58,6 +58,32 @@ export function medianText(firstRound: Overview["firstRound"], resolve: MessageR
   if (firstRound.median === null) return resolve(msg("Median first round: none timed yet"));
   const seconds = firstRound.median.toFixed(1);
   return resolve(msg`Median first round: ${{ seconds }} s (n = ${{ n }})`);
+}
+
+/** How many markers a log held and how many of its lines were not markers. */
+export function markersText(markers: number, count: number, resolve: MessageResolver): string {
+  return resolve(
+    msg`${plural(
+      { count },
+      {
+        one: part`${{ markers }} markers · ${{ count }} line was not a marker`,
+        other: part`${{ markers }} markers · ${{ count }} lines were not markers`,
+      },
+    )}`,
+  );
+}
+
+/** The rounds counted across the ended sessions that had markers. */
+export function roundsText(rounds: number, count: number, resolve: MessageResolver): string {
+  return resolve(
+    msg`${plural(
+      { count },
+      {
+        one: part`${{ rounds }} rounds in ${{ count }} session with markers`,
+        other: part`${{ rounds }} rounds in ${{ count }} sessions with markers`,
+      },
+    )}`,
+  );
 }
 
 /** The note stored beside a clip, so the evidence says which close call it shows. Data, in English. */

@@ -10,6 +10,7 @@ import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyTitle } from "
 import { MediaLibraryContext } from "./MediaLibrary";
 import type { NightshiftEnabledState } from "./NightshiftPanel";
 import { NightshiftCommandButton, type NightshiftCommands } from "./NightshiftCommandButton";
+import { PICTURES_NEED_VISIBLE_STUDIO } from "./nightshiftLabels";
 import { ROLE_LABELS } from "./PlanLegend";
 
 const VIEW_LABELS = {
@@ -113,14 +114,19 @@ export function ScenePictures(props: {
   }
   const views = state.views;
   const capture = (
-    <NightshiftCommandButton
-      commands={props.commands}
-      command={{ type: "captureViews", projectId: props.projectId }}
-      size="sm"
-      variant="outline"
-    >
-      <T>Capture views</T>
-    </NightshiftCommandButton>
+    <>
+      <NightshiftCommandButton
+        commands={props.commands}
+        command={{ type: "captureViews", projectId: props.projectId }}
+        size="sm"
+        variant="outline"
+      >
+        <T>Capture views</T>
+      </NightshiftCommandButton>
+      <span className="text-xs text-muted-foreground">
+        {messages(PICTURES_NEED_VISIBLE_STUDIO)}
+      </span>
+    </>
   );
   if (!views || views.manifest.views.length === 0) {
     return (

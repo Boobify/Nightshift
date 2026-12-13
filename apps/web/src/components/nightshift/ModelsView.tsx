@@ -34,6 +34,7 @@ import {
   versionsWithoutSpot,
   type ModelEntry,
 } from "./models.logic";
+import { PICTURES_NEED_VISIBLE_STUDIO } from "./nightshiftLabels";
 import { ShowScript } from "./PathScriptSection";
 
 const STATE_LABELS = {
@@ -117,6 +118,7 @@ function StateBadge(props: { readonly state: NightshiftModelState }) {
 
 function Header(props: NightshiftTabProps & { readonly models: Models }) {
   const gt = useGT();
+  const messages = useMessages();
   const { models, commands, projectId } = props;
   const artId = useId();
   const [art, setArt] = useState<string | null>(null);
@@ -139,6 +141,7 @@ function Header(props: NightshiftTabProps & { readonly models: Models }) {
       <p className="text-xs text-muted-foreground">
         <T>Roblox does not publish what generation costs.</T>
       </p>
+      <p className="text-xs text-muted-foreground">{messages(PICTURES_NEED_VISIBLE_STUDIO)}</p>
       <div className="flex min-w-0 flex-col gap-1">
         <Label htmlFor={artId}>
           <T>Art direction</T>
@@ -346,6 +349,9 @@ function VersionCard(props: {
   const gt = useGT();
   const { entry, version, tab } = props;
   const inUse = entry.model.currentVersion === version.version;
+  const canUse = version.state === "ready" && !inUse;
+  // A version's instance path is stored only once Studio confirmed it.
+  const canRetake = version.state === "ready" && version.instancePath !== undefined;
   const paths = modelViewPaths(props.folder, version);
   return (
     <li className="flex min-w-0 flex-col gap-1 rounded-md border border-border p-2 text-xs">
@@ -393,21 +399,38 @@ function VersionCard(props: {
       {version.error ? (
         <p className="break-words text-warning-foreground">{version.error}</p>
       ) : null}
-      {version.state === "ready" && !inUse ? (
-        <div>
-          <NightshiftCommandButton
-            size="xs"
-            variant="outline"
-            commands={tab.commands}
-            command={{
-              type: "useModelVersion",
-              projectId: tab.projectId,
-              modelId: entry.model.id,
-              version: version.version,
-            }}
-          >
-            <T>Use this version</T>
-          </NightshiftCommandButton>
+      {canUse || canRetake ? (
+        <div className="flex flex-wrap gap-1">
+          {canUse ? (
+            <NightshiftCommandButton
+              size="xs"
+              variant="outline"
+              commands={tab.commands}
+              command={{
+                type: "useModelVersion",
+                projectId: tab.projectId,
+                modelId: entry.model.id,
+                version: version.version,
+              }}
+            >
+              <T>Use this version</T>
+            </NightshiftCommandButton>
+          ) : null}
+          {canRetake ? (
+            <NightshiftCommandButton
+              size="xs"
+              variant="outline"
+              commands={tab.commands}
+              command={{
+                type: "retakeModelPictures",
+                projectId: tab.projectId,
+                modelId: entry.model.id,
+                version: version.version,
+              }}
+            >
+              <T>Retake pictures</T>
+            </NightshiftCommandButton>
+          ) : null}
         </div>
       ) : null}
     </li>

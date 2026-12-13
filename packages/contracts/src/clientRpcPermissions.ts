@@ -170,6 +170,7 @@ export function clientRpcRequiredScopes(
       input.type === "generateModel" ||
       input.type === "changeModel" ||
       input.type === "retextureModel" ||
+      input.type === "retakeModelPictures" ||
       // The fixed Studio scripts: turning the path script on, running it, arranging the sandbox.
       (input.type === "setPathScript" && "allow" in input && input.allow === true) ||
       input.type === "checkMapChanges" ||

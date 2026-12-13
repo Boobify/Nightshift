@@ -133,6 +133,9 @@ describe("ModelsView", () => {
       .element(screen.getByText("Roblox does not publish what generation costs."))
       .toBeVisible();
     await expect
+      .element(screen.getByText("Pictures need the Studio window visible on screen."))
+      .toBeVisible();
+    await expect
       .element(screen.getByText("Save the sandbox place in Studio to keep generated models."))
       .toBeVisible();
     await expect
@@ -222,5 +225,13 @@ describe("ModelsView", () => {
         screen.getByText("Could not move this version to its own spot: Studio is in Play mode"),
       )
       .toBeVisible();
+    // Each version Studio confirmed can have its pictures taken again.
+    await userEvent.click(screen.getByRole("button", { name: "Retake pictures" }).first());
+    expect(sent.at(-1)).toEqual({
+      type: "retakeModelPictures",
+      projectId: "project",
+      modelId: "m-1",
+      version: 2,
+    });
   });
 });

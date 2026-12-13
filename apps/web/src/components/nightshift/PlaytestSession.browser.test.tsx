@@ -186,7 +186,7 @@ describe("the signals section", () => {
         ),
       )
       .toBeVisible();
-    await expect.element(screen.getByText("3 markers · 1 lines were not markers")).toBeVisible();
+    await expect.element(screen.getByText("3 markers · 1 line was not a marker")).toBeVisible();
     await expect.element(screen.getByRole("cell", { name: "caught" })).toBeVisible();
     await expect.element(screen.getByText("Close calls (won by under 1 s): 1")).toBeVisible();
 

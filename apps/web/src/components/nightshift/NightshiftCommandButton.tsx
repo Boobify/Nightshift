@@ -46,6 +46,7 @@ const HOST_COMMANDS = new Set<NightshiftCommand["type"]>([
   "generateModel",
   "changeModel",
   "retextureModel",
+  "retakeModelPictures",
   "checkMapChanges",
   "arrangeModels",
 ]);
