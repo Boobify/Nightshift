@@ -4,7 +4,7 @@ import type {
   NightshiftSceneObject,
 } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
-import { snapshotRuns, staleCause } from "@t3tools/shared/nightshift/checks";
+import { effectiveState, snapshotRuns, staleCause } from "@t3tools/shared/nightshift/checks";
 import { fastestRoute } from "@t3tools/shared/nightshift/route";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useId, useRef, useState, type ReactNode } from "react";
@@ -23,7 +23,7 @@ import { PlanLegend, ROLE_LABELS } from "./PlanLegend";
 import { ScenePictures } from "./ScenePictures";
 import { ScenePlan } from "./ScenePlan";
 import { Toggle, ToggleGroup } from "../ui/toggle-group";
-import { routeLegs, sliceScene } from "./scenePlan.logic";
+import { measuredPath, routeLegs, sliceScene } from "./scenePlan.logic";
 
 import { checkRows } from "./today.logic";
 
@@ -106,6 +106,24 @@ export function MapView(props: NightshiftTabProps) {
     path,
   );
   const shownRoute = routeShown ? route : null;
+  // Roblox's measured path to the jewel, when the path script timed it.
+  const measured = jewel ? measuredPath(state.latestByCheck, state.rules, scene, jewel.id) : null;
+  const measuredStale =
+    measured !== null &&
+    (state.sceneRevision === null ||
+      effectiveState(measured.run, state.sceneRevision, state) === "stale");
+  const measuredShown =
+    measured &&
+    spawn &&
+    jewel &&
+    [spawn.id, jewel.id].every((id) => shown.objects.some((o) => o.id === id))
+      ? {
+          points: measured.points,
+          label: measuredStale
+            ? gt`Roblox pathfinding (stale): ${{ seconds: measured.seconds.toFixed(1) }} s`
+            : gt`Roblox pathfinding: ${{ seconds: measured.seconds.toFixed(1) }} s`,
+        }
+      : null;
   const selectedRows = selected
     ? checkRows({
         rules: state.rules,
@@ -242,6 +260,7 @@ export function MapView(props: NightshiftTabProps) {
         key={`${scene.id}:${level}`}
         scene={shown}
         route={shownRoute}
+        measuredPath={measuredShown}
         ghosts={ghosts}
         selectedId={selectedObjectId}
         onSelect={select}
@@ -266,6 +285,16 @@ export function MapView(props: NightshiftTabProps) {
             <Var>{route.totalSeconds.toFixed(1)}</Var> s in all. Recomputed from the current
             geometry; not a recorded run.
           </T>
+        </p>
+      ) : jewel && measured ? (
+        <p className="text-xs text-foreground">
+          {gt`Roblox pathfinding to ${{ name: jewel.name }} (dashed; the dotted line is straight): ${{ length: measured.length.toFixed(1) }} studs, ${{ seconds: measured.seconds.toFixed(1) }} s at ${{ speed: measured.run.walkSpeed ?? 0 }} studs/s. It ignores doors, hazards, interactions and other players.`}
+          {measuredStale ? (
+            <span className="text-warning-foreground">
+              {" "}
+              <T>Stale: measure again before trusting it.</T>
+            </span>
+          ) : null}
         </p>
       ) : jewel ? (
         <p className="text-xs text-muted-foreground">

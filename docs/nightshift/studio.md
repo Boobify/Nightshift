@@ -1,6 +1,6 @@
 # Roblox Studio
 
-Nightshift talks to Roblox Studio through Studio's own MCP server. It only reads your game place: it never edits, saves or plays it. The one exception is generating models in a scratch place you mark as the sandbox (see [Writes, only in the sandbox](#writes-only-in-the-sandbox)). Anything else is left to a coding agent you ask, or to you, and its result comes back into Nightshift as data.
+Nightshift talks to Roblox Studio through Studio's own MCP server. It only reads your game place: it never edits, saves or plays it. The one exception is generating models in a scratch place you mark as the sandbox (see [Writes, only in the sandbox](#writes-only-in-the-sandbox)). Beyond the tool lists below, Nightshift may send Studio one of two fixed Luau scripts it wrote itself, and nothing else (see [Fixed scripts](#fixed-scripts)). Anything else is left to a coding agent you ask, or to you, and its result comes back into Nightshift as data.
 
 ## Connecting
 
@@ -29,7 +29,7 @@ These are the only Studio tools Nightshift itself will call (`STUDIO_READ_TOOLS`
 
 `screen_capture` sets Studio's temporary capture camera for each picture and returns the image; Nightshift sends no edit, and nothing in the place is changed. It is the one listed tool that moves something in Studio: that temporary camera.
 
-Nightshift will never call a tool that edits, saves, plays, runs Luau, uploads or inserts assets, even when the Studio MCP server offers one, and generates content only through the separate sandbox list below. Those appear in the capability table as "agent" rows.
+Nightshift will never call a tool that edits, saves, plays, uploads or inserts assets, even when the Studio MCP server offers one, and generates content only through the separate sandbox list below. Those appear in the capability table as "agent" rows. It runs Luau only as one of its [fixed scripts](#fixed-scripts); `execute_luau` is on neither list.
 
 ## Writes, only in the sandbox
 
@@ -42,7 +42,131 @@ A second, separate list (`STUDIO_SANDBOX_WRITE_TOOLS`) holds the only tools that
 | `generate_texture`          | Re-texturing a mesh version in place                         |
 | `wait_job_finished`         | Asking about a generation job, waiting at most 5 seconds     |
 
-Before each of these calls the server lists the sessions again and refuses unless the target session is the project's designated sandbox, still has the same place open (by the [same-place rule](#the-same-place-rule)), is in Edit mode, and is not the bound game place (compared by session, place id, file or name, ignoring case). It refuses too when the list cannot be read. Never `execute_luau`, `multi_edit`, `insert_asset`, `generate_scene`, `open_place`, `save_place`, `open_cloud_invoke` or `start_stop_play`. Every attempt, sent or refused, is a line in `.nightshift/sandbox-log.jsonl`. Pictures of generated models use the read tools `inspect_instance` and `screen_capture`, on the sandbox session only. How to mark a sandbox and use it: [models.md](./models.md).
+Before each of these calls the server lists the sessions again and refuses unless the target session is the project's designated sandbox, still has the same place open (by the [same-place rule](#the-same-place-rule)), is in Edit mode, and is not the bound game place (compared by session, place id, file or name, ignoring case). It refuses too when the list cannot be read. Never `multi_edit`, `insert_asset`, `generate_scene`, `open_place`, `save_place`, `open_cloud_invoke` or `start_stop_play`. `execute_luau` is sent here only as the fixed arrange script, after the same checks. Every attempt, sent or refused, is a line in `.nightshift/sandbox-log.jsonl`. Pictures of generated models use the read tools `inspect_instance` and `screen_capture`, on the sandbox session only. How to mark a sandbox and use it: [models.md](./models.md).
+
+## Fixed scripts
+
+Studio's `execute_luau` runs any Luau it is given. Nightshift never gives it anything but one of two constant scripts, written into Nightshift's code (`packages/shared/src/nightshift/fixedScripts.ts`):
+
+- Only the line `local PAYLOAD = ...` changes: Nightshift writes there one JSON value built from data its schemas checked (finite numbers in set ranges, a generation name of letters, digits, `_` and `-`, a UUID), as a Luau long-bracket string whose level cannot be closed by the text inside it. Nothing else is ever substituted.
+- The connection's one call that sends `execute_luau` (`runFixedScript`) refuses any code that is not exactly one of the two scripts around a payload Nightshift would itself have built; the test stand-in refuses anything else too. It always sends the Edit data model. `execute_luau` is not on the read list or the sandbox write list, so no other call can send it.
+- Each script returns one line, `NS_PATHS_BEGIN<json>NS_PATHS_END` or `NS_ARRANGE_BEGIN<json>NS_ARRANGE_END`. Nightshift reads only what is between the markers, at most 1,000,000 characters, decoded strictly (unknown fields refused). Anything else fails, and the error quotes the first 200 characters Studio sent as plain text.
+- Every run is a line in a log: `.nightshift/path-script-log.jsonl` for the path script, `.nightshift/sandbox-log.jsonl` for the arrange script (with its payload, not the code).
+- The scripts are shown in the app under **Show the script**: the path script in the Studio tab's Route times section and its confirm dialog, the arrange script when marking a sandbox and in the Models tab.
+
+### The path script (game place, opt-in, read-only)
+
+It is off until you turn on **Let Nightshift run its own path-measuring script in the game place** in the Studio tab (`allowPathScript` in `.nightshift/project.json`). Turning it on asks first ("This runs a fixed script in Studio that reads the map and computes paths. It creates, changes and saves nothing.") and needs the same permission as binding (`terminal:operate`); turning it off is open to anyone who can change the project. While it is off, nothing below happens.
+
+When it is on, **Run checks** (and the measuring after a capture or a suite install) on a Studio capture with no walkable graph sends the script once, with every leg the timed route checks need (spawn to each jewel; with a two-jewel rule also each ordered pair of jewels and each jewel to the van; at most 64), to the bound place only: the binding is checked again, Studio must be in Edit mode (in Play mode it is refused with that reason), and the client must have the permission above. A sample or an imported scene is never measured this way. Each point is the object's captured position, with its elevation as height. The agent is 2 studs wide and 5 tall and may jump. The time is the path length at the scene's walk speed (16 studs/s for a capture); see [checks.md](./checks.md#roblox-pathfinding). Running the checks again with nothing changed sends nothing.
+
+What it reads: every part under `Workspace` that can collide (for a digest of their rounded positions and sizes, without yielding) and the paths Roblox computes. It creates no instance in the place, sets no property, parents nothing, and calls no save, publish, teleport, HTTP or data store API; the unparented `Path` objects it makes are dropped. It stops computing after about 6 seconds and reports the rest as skipped.
+
+The scene revision covers only the captured gameplay objects, not the walls. So the script also reports a digest of the parts, stored in `.nightshift/path-digest.json`; when a later run (or **Check for map changes**, which runs the script with no paths) sees a different digest, earlier pathfinding results go stale: "walls or other parts changed since this was measured". Until then each pathfinding result says "Measured <time ago>. Nightshift cannot see wall changes by itself: check for map changes before trusting this."
+
+```lua
+-- Nightshift: measure paths (fixed script; only the JSON payload below changes).
+-- Reads the map and computes paths. It creates, changes and saves nothing in the place.
+local HttpService = game:GetService("HttpService")
+local PathfindingService = game:GetService("PathfindingService")
+local PAYLOAD = [[ <JSON written by Nightshift> ]]
+local input = HttpService:JSONDecode(PAYLOAD)
+local MAX_WAYPOINTS = 200
+local TIME_BUDGET = 6
+local started = os.clock()
+
+local function round(n)
+	return math.floor(n * 10 + 0.5)
+end
+
+-- A coarse digest of every part that can collide, so a later run can tell walls changed.
+local count, sum, mix = 0, 0, 0
+for _, item in workspace:GetDescendants() do
+	if item:IsA("BasePart") and item.CanCollide then
+		local p, s = item.Position, item.Size
+		local h = (round(p.X) * 73856093 + round(p.Y) * 19349663 + round(p.Z) * 83492791
+			+ round(s.X) * 2654435761 + round(s.Y) * 97 + round(s.Z) * 31) % 4294967296
+		count += 1
+		sum = (sum + h) % 4294967296
+		mix = bit32.bxor(mix, h)
+	end
+end
+
+local paths = {}
+for index, pair in input.pairs do
+	if os.clock() - started > TIME_BUDGET then
+		paths[index] = { status = "Skipped" }
+		continue
+	end
+	local path = PathfindingService:CreatePath({
+		AgentRadius = input.agentRadius,
+		AgentHeight = input.agentHeight,
+		AgentCanJump = true,
+	})
+	local from = Vector3.new(pair[1], pair[2], pair[3])
+	local to = Vector3.new(pair[4], pair[5], pair[6])
+	local ok, err = pcall(function()
+		path:ComputeAsync(from, to)
+	end)
+	if not ok then
+		paths[index] = { status = "Error", error = string.sub(tostring(err), 1, 200) }
+	elseif path.Status ~= Enum.PathStatus.Success then
+		paths[index] = { status = path.Status.Name }
+	else
+		local points, length, last = {}, 0, nil
+		for i, waypoint in path:GetWaypoints() do
+			local at = waypoint.Position
+			if last then
+				length += (at - last).Magnitude
+			end
+			last = at
+			if i <= MAX_WAYPOINTS then
+				table.insert(points, { at.X, at.Y, at.Z, waypoint.Action.Name })
+			end
+		end
+		paths[index] = { status = "Success", length = length, waypoints = points }
+	end
+end
+
+local digest = string.format("%d-%08x-%08x", count, sum, mix)
+local reply = HttpService:JSONEncode({ parts = count, digest = digest, paths = paths })
+return "NS_PATHS_" .. "BEGIN" .. reply .. "NS_PATHS_" .. "END"
+```
+
+### The arrange script (sandbox only)
+
+After a procedural version finishes and before its pictures are taken, Nightshift sends this script to the sandbox session through the sandbox checks above (marked sandbox, still open with the same place, Edit mode, not the game place; it fails closed). The payload is the instance's name, its generation id and the spot's x and z. The script moves only the child of `Workspace` with that name whose `RBX_AI_GENERATION_ID` is that id (with `PivotTo`, keeping its height and rotation) and returns its new pivot and bounding box. It touches nothing else. Spots: [models.md](./models.md#each-version-in-its-own-spot).
+
+```lua
+-- Nightshift: give a generated model its own spot (fixed script; only the JSON payload changes).
+-- Moves one model in the sandbox place, keeping its height and rotation. It touches nothing else.
+local HttpService = game:GetService("HttpService")
+local PAYLOAD = [[ <JSON written by Nightshift> ]]
+local input = HttpService:JSONDecode(PAYLOAD)
+local target = nil
+for _, child in workspace:GetChildren() do
+	if child.Name == input.name and child:GetAttribute("RBX_AI_GENERATION_ID") == input.generationId then
+		target = child
+		break
+	end
+end
+
+local result = { found = false }
+if target and target:IsA("Model") then
+	local pivot = target:GetPivot()
+	target:PivotTo(CFrame.new(input.x, pivot.Position.Y, input.z) * pivot.Rotation)
+	local box, size = target:GetBoundingBox()
+	local moved = target:GetPivot().Position
+	result = {
+		found = true,
+		pivot = { moved.X, moved.Y, moved.Z },
+		center = { box.Position.X, box.Position.Y, box.Position.Z },
+		size = { size.X, size.Y, size.Z },
+	}
+end
+
+return "NS_ARRANGE_" .. "BEGIN" .. HttpService:JSONEncode(result) .. "NS_ARRANGE_" .. "END"
+```
 
 ## Script search for launch checks
 
@@ -59,18 +183,18 @@ The Studio tab builds its table from the tools the connected server lists. Befor
 | manual      | No tool is available; do it in Studio and attach what you saw as evidence.                                                      |
 | unsupported | Nothing on this Studio MCP server does it.                                                                                      |
 
-| Capability                    | Native                                                                                                          | Agent (if listed by the server)                           | Otherwise   |
-| ----------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----------- |
-| reading                       | `search_game_tree`, `inspect_instance`, `get_studio_state` (verified only by a successful tree read or inspect) |                                                           | unsupported |
-| selection                     |                                                                                                                 | a tool whose name contains "select"                       | unsupported |
-| script inspection             | `script_search`, `script_grep`                                                                                  | `script_read`                                             | manual      |
-| screenshots                   | `screen_capture`                                                                                                | `video_capture`, `capture_plugin_gui`                     | manual      |
-| play control                  |                                                                                                                 | `start_stop_play`                                         | manual      |
-| multiplayer                   |                                                                                                                 | a tool whose name contains "multiplayer" or "server_test" | manual      |
-| device and network simulation |                                                                                                                 | `execute_luau`                                            | manual      |
-| profiling                     |                                                                                                                 | `execute_luau`                                            | manual      |
-| saving                        |                                                                                                                 | `save_place`                                              | manual      |
-| undo                          |                                                                                                                 | a tool whose name contains "undo"                         | unsupported |
+| Capability                    | Native                                                                                                          | Agent (if listed by the server)                                 | Otherwise   |
+| ----------------------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- | ----------- |
+| reading                       | `search_game_tree`, `inspect_instance`, `get_studio_state` (verified only by a successful tree read or inspect) |                                                                 | unsupported |
+| selection                     |                                                                                                                 | a tool whose name contains "select"                             | unsupported |
+| script inspection             | `script_search`, `script_grep`                                                                                  | `script_read`                                                   | manual      |
+| screenshots                   | `screen_capture`                                                                                                | `video_capture`, `capture_plugin_gui`                           | manual      |
+| play control                  |                                                                                                                 | `start_stop_play`                                               | manual      |
+| multiplayer                   |                                                                                                                 | a tool whose name contains "multiplayer" or "server_test"       | manual      |
+| device and network simulation |                                                                                                                 | `execute_luau` (Nightshift itself sends only its fixed scripts) | manual      |
+| profiling                     |                                                                                                                 | `execute_luau`                                                  | manual      |
+| saving                        |                                                                                                                 | `save_place`                                                    | manual      |
+| undo                          |                                                                                                                 | a tool whose name contains "undo"                               | unsupported |
 
 The map's "Select in Studio" stays disabled with the selection row's reason.
 
@@ -131,7 +255,7 @@ Names may hold spaces, repeated spaces and symbols (`01  •  Routes.Staff door`
 ### Positions
 
 - Positions come from `CFrame.Position`, else `Position`, else `WorldPivot.Position` (a Model has only its pivot), with x and z on the plan and y as elevation. A size comes from `Size`, else `ExtentsSize`, when Studio reports one (x and z on the plan); otherwise there is none. An instance with no position is a gap line, not a failure.
-- A capture has no walkable graph. Route checks use the straight-line distance at walk speed 16 studs/s: a value below the target is a `fail`, a value at or above it is `unknown`, because a lower bound cannot prove the goal is met.
+- A capture has no walkable graph. Route checks use the straight-line distance at walk speed 16 studs/s: a value below the target is a `fail`, a value at or above it is `unknown`, because a lower bound cannot prove the goal is met. With the [path script](#the-path-script-game-place-opt-in-read-only) on, they use Roblox pathfinding instead, which can pass.
 - A real place gets rules with no target until you set one or import the design brief; a sample's target is never written as your goal.
 - The capture's gaps (no walkable graph, objects without a position or unique id, the capture limit, instances below the search depth) are listed with the scene.
 
@@ -151,7 +275,7 @@ The Game map's `Plan / Picture` switch shows Studio's pictures of the active sce
 
 Agents in this project's threads get two Nightshift tools from the app's built-in MCP server (hidden from outside clients):
 
-- `nightshift_status` (read-only): the scene and its revision, the Studio binding and lease, the top recommendations, the newest check results, recent playtests (with the newest marker signals, see [playtest-markers.md](./playtest-markers.md)) and project memory.
+- `nightshift_status` (read-only): the scene and its revision, the Studio binding and lease, whether the path script is allowed (`studio.pathScript`), each check's estimate kind, the top recommendations, the newest check results, recent playtests (with the newest marker signals, see [playtest-markers.md](./playtest-markers.md)) and project memory.
 - `nightshift_submit` (one result per call, stored as data, never executed): a `scene` the agent captured, an `observation` for the current scene revision, a `proposal` (a scene change for you to review; never applied), a `lease` acquire or release, an `invalidate` (scripts or tunables changed), a `playtest-log`, or a `memory` note.
 
 Refusals name what to fix: a stale revision, an unknown rule, a contradiction between state and value, a duplicate object id, the wrong place. An agent cannot record `manual` or `human-recording` results (those are a person's), cannot pass a check on a straight-line bound, and cannot pass a timed check without the value in seconds. Agent results are labelled "Reported by an agent with Studio access" wherever they appear.
@@ -185,7 +309,7 @@ You can also paste a scene into "Import a scene…" in the inspector's overflow 
 
 `.nightshift/lease.json` records which thread may change the Studio place, for 30 minutes. Agents are asked (in the tool description and the scoped-task constraints) to acquire it with `nightshift_submit` before changing the place and to release it after. A second thread is refused with the holder's name and expiry; the same thread renews it. You can hold it for the current thread in the Studio tab and release anyone's lease from the inspector's header banner.
 
-The lease is advisory: Nightshift makes no Studio writes, so it cannot enforce it against an agent that ignores it.
+The lease is advisory: Nightshift makes no Studio writes to the game, so it cannot enforce it against an agent that ignores it. Agents cannot make Nightshift run either fixed script.
 
 ## Known gaps
 

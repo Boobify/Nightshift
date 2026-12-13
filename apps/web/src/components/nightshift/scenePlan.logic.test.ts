@@ -11,6 +11,7 @@ import {
   isInView,
   labelFontSize,
   labelOffsets,
+  measuredPath,
   planBounds,
   planFit,
   routeLegs,
@@ -219,5 +220,48 @@ describe("sliceScene", () => {
 
   it("has no route to show when there is no path", () => {
     expect(sliceScene(layered, null, [], undefined).routeShown).toBe(false);
+  });
+
+  describe("measuredPath", () => {
+    it("draws the newest pathfinding time to a jewel, without its pickup", () => {
+      const run = {
+        id: "r-1",
+        ruleId: "earliest-pickup",
+        sceneId: "zoo",
+        sceneRevision: "rev",
+        subjectId: "east",
+        state: "pass" as const,
+        method: "simulated" as const,
+        estimateKind: "pathfinding" as const,
+        value: 30,
+        walkSpeed: 16,
+        path: [
+          [0, 3, 0],
+          [100, 3, 50],
+          [160, 3, 0],
+        ] as const,
+        environment: "Offline scene graph",
+        source: "studio-native" as const,
+        sample: false,
+        startedAt: "2026-12-12T00:00:00.000Z",
+        finishedAt: "2026-12-12T00:00:00.000Z",
+        summary: "",
+        missing: [],
+      };
+      const rules = [{ id: "earliest-pickup", kind: "earliest-pickup" as const }];
+      const east = scene.objects.find((o) => o.id === "east")!;
+      const measured = measuredPath([run], rules, scene, "east")!;
+      expect(measured.points).toEqual([
+        [0, 0],
+        [100, 50],
+        [160, 0],
+      ]);
+      expect(measured.seconds).toBeCloseTo(30 - (east.pickupSeconds ?? 0));
+      expect(measured.length).toBeCloseTo(measured.seconds * 16);
+      expect(
+        measuredPath([{ ...run, estimateKind: "straight-line-lower-bound" }], rules, scene, "east"),
+      ).toBeNull();
+      expect(measuredPath([run], rules, scene, "west")).toBeNull();
+    });
   });
 });

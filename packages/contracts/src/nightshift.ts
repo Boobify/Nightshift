@@ -18,6 +18,7 @@ const MAX_OPS = 500;
 const MAX_LINES = 100;
 const MAX_IMPORT_CHARS = 8_000_000;
 const MAX_LATEST = 400;
+const MAX_PATH_POINTS = 600;
 const MAX_DESIGN_CHARS = 512 * 1024;
 // 4 MiB of bytes as base64.
 const MAX_MEDIA_BASE64_CHARS = Math.ceil((4 * 1024 * 1024) / 3) * 4;
@@ -38,10 +39,17 @@ export type NightshiftResultMethod = typeof NightshiftResultMethod.Type;
 export const NightshiftRunMethod = Schema.Literals(["simulated", "measured", "manual", "static"]);
 export type NightshiftRunMethod = typeof NightshiftRunMethod.Type;
 
-export const NightshiftEstimateKind = Schema.Literals([
+// What a person or an agent may claim; `pathfinding` is only ever Nightshift's own measurement.
+export const NightshiftReportedEstimateKind = Schema.Literals([
   "straight-line-lower-bound",
   "navigable-estimate",
   "human-recording",
+]);
+
+// `pathfinding`: Roblox's path solver in the bound place, through Nightshift's fixed script.
+export const NightshiftEstimateKind = Schema.Literals([
+  ...NightshiftReportedEstimateKind.literals,
+  "pathfinding",
 ]);
 export type NightshiftEstimateKind = typeof NightshiftEstimateKind.Type;
 
@@ -169,6 +177,10 @@ export type NightshiftCheckKind = typeof NightshiftCheckKind.Type;
 export const NightshiftDependency = Schema.Literals(["geometry", "scripts", "tunables"]);
 export type NightshiftDependency = typeof NightshiftDependency.Type;
 
+// `walls`: the path script saw the place's parts change; only pathfinding results follow it.
+export const NightshiftStaleCause = Schema.Literals([...NightshiftDependency.literals, "walls"]);
+export type NightshiftStaleCause = typeof NightshiftStaleCause.Type;
+
 export const NightshiftGameMode = Schema.Literals([
   "practice",
   "ranked",
@@ -275,6 +287,14 @@ export const NightshiftCheckRun = Schema.Struct({
   // What a static code check read: the file list, sizes and times, or Studio's matches.
   scriptsDigest: Schema.optionalKey(Id),
   route: Schema.optionalKey(Schema.Array(Id).check(Schema.isMaxLength(MAX_OBJECTS))),
+  // A pathfinding result: the waypoints Roblox returned, the walk speed and the parts digest.
+  path: Schema.optionalKey(
+    Schema.Array(Schema.Tuple([Schema.Finite, Schema.Finite, Schema.Finite])).check(
+      Schema.isMaxLength(MAX_PATH_POINTS),
+    ),
+  ),
+  walkSpeed: Schema.optionalKey(Positive),
+  geometryDigest: Schema.optionalKey(Id),
   environment: Name,
   source: NightshiftDataSource,
   sample: Schema.Boolean,
@@ -430,6 +450,8 @@ export const NightshiftProjectConfig = Schema.Struct({
   updatedAt: IsoDateTime,
   // A playtest round won by less than this many seconds is a close call; 2 s when absent.
   closeCallSeconds: Schema.optionalKey(NonNegative),
+  // The owner let Nightshift run its fixed path-measuring script in the bound game place.
+  allowPathScript: Schema.optionalKey(Schema.Boolean),
 });
 export type NightshiftProjectConfig = typeof NightshiftProjectConfig.Type;
 
@@ -523,10 +545,10 @@ export type NightshiftDesignReference = typeof NightshiftDesignReference.Type;
 
 export const NightshiftInvalidation = Schema.Struct({
   id: Id,
-  dependency: NightshiftDependency,
+  dependency: NightshiftStaleCause,
   reason: Text,
   at: IsoDateTime,
-  by: Schema.Literals(["user", "agent", "scene-change"]),
+  by: Schema.Literals(["user", "agent", "scene-change", "path-script"]),
   // A scene change records the revision it produced; staleness by geometry follows revisions.
   revision: Schema.optionalKey(Id),
 });
@@ -947,6 +969,14 @@ export const NightshiftSceneViews = Schema.Struct({
 });
 export type NightshiftSceneViews = typeof NightshiftSceneViews.Type;
 
+/** `.nightshift/path-digest.json`: what the path script last saw of the place's parts. */
+export const NightshiftMapCheck = Schema.Struct({
+  digest: Id,
+  parts: Count,
+  checkedAt: IsoDateTime,
+});
+export type NightshiftMapCheck = typeof NightshiftMapCheck.Type;
+
 export const NightshiftProjectState = Schema.Union([
   Schema.Struct({ enabled: Schema.Literal(false) }),
   Schema.Struct({
@@ -1034,6 +1064,8 @@ export const NightshiftProjectState = Schema.Union([
     ).pipe(Schema.withDecodingDefault(Effect.succeed(null))),
     // The sandbox place and the models library; older servers sent none.
     models: Schema.optionalKey(NightshiftModelsState),
+    // The parts digest the path script last reported, and when.
+    mapCheck: Schema.optionalKey(NightshiftMapCheck),
   }),
 ]);
 export type NightshiftProjectState = typeof NightshiftProjectState.Type;
@@ -1045,7 +1077,7 @@ export const NightshiftUserObservation = Schema.Struct({
   variant: Schema.optionalKey(Name),
   state: Schema.Literals(["pass", "fail", "unknown", "blocked"]),
   method: NightshiftResultMethod,
-  estimateKind: Schema.optionalKey(NightshiftEstimateKind),
+  estimateKind: Schema.optionalKey(NightshiftReportedEstimateKind),
   value: Schema.optionalKey(Schema.Finite),
   units: Schema.optionalKey(Name),
   environment: Name.check(Schema.isNonEmpty()),
@@ -1101,6 +1133,10 @@ export const NightshiftCommand = Schema.Union([
   }),
   // Pictures of the active scene from Studio's temporary capture camera; nothing is written there.
   command("captureViews", {}),
+  // Turning it on needs the same scope as binding; turning it off is open to every writer.
+  command("setPathScript", { allow: Schema.Boolean }),
+  // Runs the fixed path script with no pairs: reads the parts digest, so walls changes show.
+  command("checkMapChanges", {}),
   command("setActiveScene", { sceneId: Id }),
   command("importScene", { json: Schema.String.check(Schema.isMaxLength(MAX_IMPORT_CHARS)) }),
   command("exportProject", {}),
@@ -1269,7 +1305,7 @@ export const NightshiftObservation = Schema.Struct({
   subjectId: Schema.optionalKey(Id),
   state: Schema.Literals(["pass", "fail", "unknown", "blocked"]),
   method: NightshiftResultMethod,
-  estimateKind: Schema.optionalKey(NightshiftEstimateKind),
+  estimateKind: Schema.optionalKey(NightshiftReportedEstimateKind),
   value: Schema.optionalKey(Schema.Finite),
   units: Schema.optionalKey(Name),
   environment: Name,

@@ -119,7 +119,8 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
             sample: true,
             objectCount: 5,
           },
-          studio: { status: "not-configured", binding: null },
+          // Whether the owner allowed the path script, which agents can neither turn on nor run.
+          studio: { status: "not-configured", binding: null, pathScript: false },
           lease: null,
         });
         expect(status.recommendations).toEqual(
@@ -462,6 +463,12 @@ it.layer(layerTest)("Nightshift MCP tools", (it) => {
             reason,
           ).toMatchObject({ code: "invalid_request", message: expect.stringContaining(reason) });
         }
+        // Only Nightshift's own path script measures with Roblox pathfinding; no agent claims it.
+        const claimed = yield* call("nightshift_submit", {
+          kind: "observation",
+          observation: { ...pickup, estimateKind: "pathfinding" },
+        }).pipe(Effect.orElseSucceed(() => "refused"));
+        expect(JSON.stringify(claimed)).not.toContain("Stored run");
 
         // Later than the sample's own runs, so it is the newest result for the rule.
         yield* TestClock.adjust("1 minute");

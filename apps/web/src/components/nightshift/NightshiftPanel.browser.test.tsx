@@ -233,6 +233,36 @@ describe("NightshiftInspector", () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it("asks before letting the path script run, and shows the script", async () => {
+    const run = vi.fn(async () => null);
+    await using screen = await renderInspector(withStudio({}), { run });
+    await userEvent.click(screen.getByRole("tab", { name: "Studio" }));
+    const toggle = screen.getByRole("switch", {
+      name: "Let Nightshift run its own path-measuring script in the game place",
+    });
+    // Below the panel's fold, where the driver will not scroll to; the click is sent directly.
+    (toggle.element() as HTMLElement).click();
+    await expect
+      .element(
+        screen.getByText(
+          "This runs a fixed script in Studio that reads the map and computes paths. It creates, changes and saves nothing.",
+        ),
+      )
+      .toBeVisible();
+    expect(run).not.toHaveBeenCalled();
+    (
+      screen.getByRole("button", { name: "Allow the path script" }).element() as HTMLElement
+    ).click();
+    expect((run.mock.calls as unknown[][])[0]?.[0]).toEqual({
+      type: "setPathScript",
+      projectId,
+      allow: true,
+    });
+    expect(screen.container.ownerDocument.body.textContent).toContain(
+      "PathfindingService:CreatePath",
+    );
+  });
+
   it("does not offer to read a binding whose place changed, and offers Rebind", async () => {
     await using screen = await renderInspector(
       withStudio({

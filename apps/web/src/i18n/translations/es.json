@@ -24722,7 +24722,6 @@
     },
     " as the sandbox?"
   ],
-  "8b8f7cbcf94f7bf0": "Nightshift may build and generate in this place. Use a scratch place, not your game.",
   "5708f0e42d685de3": "Nightshift only reads your game place. It never edits, saves or plays it, and generates models only in a sandbox place you mark below.",
   "663708ca1f6235aa": "First round time unknown: no player_joined marker.",
   "c0558428c71e079c": "First round time unknown: no round_start marker.",
@@ -24900,5 +24899,58 @@
     },
     ". It cannot be bound until Studio has opened a place in it."
   ],
-  "07c89923c2a41e6e": "Attributes you can change in Studio without regenerating"
+  "07c89923c2a41e6e": "Attributes you can change in Studio without regenerating",
+  "04c3d1577d46099e": [
+    "Measured ",
+    { "i": 1, "v": "v" },
+    ". Nightshift cannot see wall changes by itself: check for map changes before trusting this."
+  ],
+  "9f360cd7920d0d01": "Nightshift cannot see wall changes by itself: check for map changes before trusting this.",
+  "520dc3e494b08505": ["Roblox pathfinding (stale): ", ["seconds"], " s"],
+  "6755b1f0dfd4132e": ["Roblox pathfinding: ", ["seconds"], " s"],
+  "7265428bdedcb5b6": [
+    "Roblox pathfinding to ",
+    ["name"],
+    " (dashed; the dotted line is straight): ",
+    ["length"],
+    " studs, ",
+    ["seconds"],
+    " s at ",
+    ["speed"],
+    " studs/s. It ignores doors, hazards, interactions and other players."
+  ],
+  "cd6348b23975c729": "Stale: measure again before trusting it.",
+  "297a6bbfb2e65336": ["Spot ", { "i": 1, "v": "v" }],
+  "8eddede71002d591": "Each new version is moved to its own spot in the sandbox before its pictures, so versions do not overlap.",
+  "8d633f37a97dd022": "Give every version its own spot",
+  "b47203eb4aa9bb42": "Roblox pathfinding: ignores doors, hazards, interactions and other players",
+  "27896791cb0e0f5e": [
+    "Roblox pathfinding at ",
+    ["speed"],
+    " studs/s: ignores doors, hazards, interactions and other players"
+  ],
+  "65533305f5afddfa": "Let Nightshift run its own path-measuring script in the game place",
+  "80cce418778c52c0": [
+    "Times use Roblox pathfinding at ",
+    ["speed"],
+    " studs/s: ignores doors, hazards, interactions and other players. Only on the bound place, in Edit mode, when you run the checks."
+  ],
+  "206769537d5b847b": "Show the script",
+  "6fa6a68361ef2a55": "Route times",
+  "1899f2763466beb2": "A captured place has no walkable graph, so route times are straight-line lower bounds: they can fail a target but never pass it. Roblox's own path solver can do both.",
+  "25732cdb6f1da098": "Let Nightshift run its own path-measuring script in the game place",
+  "83862731b0513115": "Check for map changes",
+  "1d3d48ef0c782927": [
+    "Map last read ",
+    { "i": 1, "v": "v" },
+    ": ",
+    { "i": 2, "v": "v" },
+    " parts that can collide. Nightshift cannot see wall changes by itself."
+  ],
+  "9490d5f7fbe8f38f": "The map has not been read yet. Nightshift cannot see wall changes by itself.",
+  "accb35946c0d2887": "Let Nightshift measure paths in the game place?",
+  "940143c99c7c9f47": "This runs a fixed script in Studio that reads the map and computes paths. It creates, changes and saves nothing.",
+  "d0e0101663cd9cc3": "Allow the path script",
+  "438ccd4c44b4dca4": "Stale: walls or other parts changed since this was measured. Rerun the checks before relying on it.",
+  "c29b35dbefa97dd5": "Nightshift may build and generate in this place, and moves each generated model to its own spot there with a fixed script. Use a scratch place, not your game."
 }

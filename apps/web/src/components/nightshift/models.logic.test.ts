@@ -7,6 +7,7 @@ import {
   modelsTabView,
   parseSize,
   parseTriangles,
+  versionsWithoutSpot,
 } from "./models.logic";
 
 const VERSION: NightshiftModelVersion = {
@@ -75,5 +76,29 @@ describe("models tab", () => {
     expect(parseTriangles("500")).toBe(500);
     expect(parseTriangles("11")).toBeNull();
     expect(parseTriangles("1.5")).toBeNull();
+  });
+
+  it("counts the found procedural versions still without their own spot", () => {
+    const model = {
+      schemaVersion: 1 as const,
+      id: "m-1",
+      name: "Booth",
+      kind: "procedural" as const,
+      createdAt: VERSION.startedAt,
+      currentVersion: 1,
+    };
+    const found = { ...VERSION, instancePath: "Workspace.Booth" };
+    const models = (kind: "procedural" | "mesh", versions: NightshiftModelVersion[]) => ({
+      ...MODELS,
+      models: [{ model: { ...model, kind }, versions, versionCount: versions.length }],
+    });
+    expect(
+      versionsWithoutSpot(models("procedural", [found, { ...found, version: 2, pad: 0 }])),
+    ).toBe(1);
+    expect(
+      versionsWithoutSpot(models("procedural", [VERSION, { ...found, state: "failed" }])),
+    ).toBe(0);
+    // A mesh has no generation id to be found by, so it is never moved.
+    expect(versionsWithoutSpot(models("mesh", [found]))).toBe(0);
   });
 });

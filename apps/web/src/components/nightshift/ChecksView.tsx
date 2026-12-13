@@ -3,6 +3,7 @@ import type {
   NightshiftCheckRule,
   NightshiftCheckRun,
   NightshiftCheckState,
+  NightshiftMapCheck,
 } from "@t3tools/contracts";
 import { formatRef } from "@t3tools/shared/nightshift/askAbout";
 import { CHECK_KINDS, ruleTarget, ruleUnits } from "@t3tools/shared/nightshift/checks";
@@ -10,6 +11,7 @@ import { resolveDesignRef } from "@t3tools/shared/nightshift/designReference";
 import { msg, T, useGT, useMessages, Var } from "gt-react";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
+import { useRelativeTimeState } from "../../hooks/useRelativeTimeState";
 import { Alert, AlertDescription } from "../ui/alert";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
@@ -35,6 +37,7 @@ import { CHECK_AREA_LABELS, CHECK_STATE_LABELS, howObtained } from "./nightshift
 import type { NightshiftEnabledState, NightshiftTabProps } from "./NightshiftPanel";
 import { useNightshiftView } from "./nightshiftPanelStore";
 import { RecordObservationDialog } from "./RecordObservationDialog";
+import { wallsConfirmedAt } from "./studio.logic";
 
 /** The numeric params a person can edit per kind, with their labels. */
 const TARGET_FIELDS = {
@@ -346,7 +349,7 @@ function RuleCard(props: {
         <>
           <ul className="flex min-w-0 flex-col gap-1.5">
             {shown.map(({ run, state }) => (
-              <ResultLine key={run.id} run={run} state={state} />
+              <ResultLine key={run.id} run={run} state={state} mapCheck={props.state.mapCheck} />
             ))}
           </ul>
           {latest.length > SHOWN_RESULTS ? (
@@ -557,9 +560,32 @@ function RunFacts(props: { readonly run: NightshiftCheckRun }) {
   );
 }
 
+// The scene revision does not cover walls, so a pathfinding time says how old its map is.
+function PathfindingNote(props: {
+  readonly run: NightshiftCheckRun;
+  readonly mapCheck: NightshiftMapCheck | undefined;
+}) {
+  const ago = useRelativeTimeState(wallsConfirmedAt(props.run, props.mapCheck));
+  return (
+    <p className="text-muted-foreground">
+      {ago.status === "relative" ? (
+        <T>
+          Measured <Var>{ago.label}</Var>. Nightshift cannot see wall changes by itself: check for
+          map changes before trusting this.
+        </T>
+      ) : (
+        <T>
+          Nightshift cannot see wall changes by itself: check for map changes before trusting this.
+        </T>
+      )}
+    </p>
+  );
+}
+
 function ResultLine(props: {
   readonly run: NightshiftCheckRun;
   readonly state: NightshiftCheckState;
+  readonly mapCheck: NightshiftMapCheck | undefined;
 }) {
   const messages = useMessages();
   const { run, state } = props;
@@ -576,6 +602,9 @@ function ResultLine(props: {
       <p className="flex min-w-0 flex-wrap gap-x-2">
         <RunFacts run={run} />
       </p>
+      {run.estimateKind === "pathfinding" && state !== "stale" ? (
+        <PathfindingNote run={run} mapCheck={props.mapCheck} />
+      ) : null}
       <div className="flex">
         <AskButton
           reference={formatRef({ kind: "run", id: [run.id], at: run.sceneRevision })}

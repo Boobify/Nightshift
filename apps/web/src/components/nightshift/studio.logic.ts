@@ -1,4 +1,9 @@
-import type { NightshiftStudioSession, NightshiftStudioState } from "@t3tools/contracts";
+import type {
+  NightshiftCheckRun,
+  NightshiftMapCheck,
+  NightshiftStudioSession,
+  NightshiftStudioState,
+} from "@t3tools/contracts";
 
 /** Splits a typed command line into a program and its arguments; double quotes group words. */
 export function parseCommandLine(line: string): { command: string; args: string[] } | null {
@@ -34,4 +39,20 @@ export function captureView(state: NightshiftStudioState): "Edit" | "Server" | n
     : undefined;
   if (!bound) return null;
   return bound.mode === "Edit" ? "Edit" : "Server";
+}
+
+/**
+ * When a pathfinding result's walls were last seen unchanged: when it was measured, or a later
+ * map check that saw the same parts. Null for any other result.
+ */
+export function wallsConfirmedAt(
+  run: Pick<NightshiftCheckRun, "estimateKind" | "finishedAt" | "geometryDigest">,
+  mapCheck: NightshiftMapCheck | undefined,
+) {
+  if (run.estimateKind !== "pathfinding") return null;
+  return mapCheck !== undefined &&
+    mapCheck.digest === run.geometryDigest &&
+    Date.parse(mapCheck.checkedAt) > Date.parse(run.finishedAt)
+    ? mapCheck.checkedAt
+    : run.finishedAt;
 }

@@ -80,7 +80,12 @@ function stateWith(models: NightshiftModelsState): NightshiftEnabledState {
   return state;
 }
 
-function renderModels(models: NightshiftModelsState, thread: string, opened: NightshiftTab[] = []) {
+function renderModels(
+  models: NightshiftModelsState,
+  thread: string,
+  opened: NightshiftTab[] = [],
+  sent: unknown[] = [],
+) {
   const ref = scopeThreadRef(EnvironmentId.make("environment"), ThreadId.make(thread));
   return render(
     <ModelsView
@@ -94,7 +99,10 @@ function renderModels(models: NightshiftModelsState, thread: string, opened: Nig
         canWrite: true,
         canStartStudio: true,
         pending: null,
-        run: async () => null,
+        run: async (command) => {
+          sent.push(command);
+          return null;
+        },
         refresh: () => {},
         append: async () => true,
       }}
@@ -176,6 +184,43 @@ describe("ModelsView", () => {
     await expect.element(screen.getByRole("button", { name: "Make a new version" })).toBeEnabled();
     await expect
       .element(screen.getByRole("button", { name: "Ask an agent to change it" }))
+      .toBeVisible();
+  });
+
+  it("offers to give versions their own spot and says when one could not be moved", async () => {
+    const entry = {
+      model: {
+        schemaVersion: 1 as const,
+        id: "m-1",
+        name: "Guard booth",
+        kind: "procedural" as const,
+        createdAt: NOW,
+        currentVersion: 2,
+      },
+      versions: [
+        version(2, { pad: 0 }),
+        version(1, {
+          padNote: "Could not move this version to its own spot: Studio is in Play mode",
+        }),
+      ],
+      versionCount: 2,
+    };
+    const sent: unknown[] = [];
+    await using screen = await renderModels(
+      { ...MODELS, sandbox: SANDBOX, sandboxStatus: "ok", models: [entry] },
+      "models-pads",
+      [],
+      sent,
+    );
+    await expect.element(screen.getByText("Show the script")).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: "Give every version its own spot" }));
+    expect(sent).toEqual([{ type: "arrangeModels", projectId: "project" }]);
+    await userEvent.click(screen.getByRole("button", { name: /Guard booth/ }));
+    await expect.element(screen.getByText("Spot 1")).toBeVisible();
+    await expect
+      .element(
+        screen.getByText("Could not move this version to its own spot: Studio is in Play mode"),
+      )
       .toBeVisible();
   });
 });

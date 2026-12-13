@@ -169,7 +169,11 @@ export function clientRpcRequiredScopes(
       input.type === "designateSandbox" ||
       input.type === "generateModel" ||
       input.type === "changeModel" ||
-      input.type === "retextureModel")
+      input.type === "retextureModel" ||
+      // The fixed Studio scripts: turning the path script on, running it, arranging the sandbox.
+      (input.type === "setPathScript" && "allow" in input && input.allow === true) ||
+      input.type === "checkMapChanges" ||
+      input.type === "arrangeModels")
   ) {
     return [AuthFilesystemWriteScope, AuthTerminalOperateScope];
   }

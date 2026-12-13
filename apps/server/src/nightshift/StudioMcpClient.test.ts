@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { describe, expect, it } from "@effect/vitest";
+import { buildFixedScript, fixedScriptParts } from "@t3tools/shared/nightshift/fixedScripts";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
@@ -37,7 +38,10 @@ const start = Effect.fn("StudioMcpClientTest.start")(function* (
       text
         .trim()
         .split("\n")
-        .map((line) => JSON.parse(line) as { method: string; params?: { name?: string } }),
+        .map(
+          (line) =>
+            JSON.parse(line) as { method: string; params?: { name?: string; arguments?: unknown } },
+        ),
     ),
   );
   return { connection, requests };
@@ -101,6 +105,45 @@ describe("StudioMcpClient", () => {
       const error = yield* connection.callTool("execute_luau", { code: "x" }).pipe(Effect.flip);
       expect(error.kind).toBe("refused");
       expect((yield* requests).some((r) => r.method === "tools/call")).toBe(false);
+    }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
+  );
+
+  it.live("sends execute_luau only with one of Nightshift's fixed scripts, in Edit", () =>
+    Effect.gen(function* () {
+      const { connection, requests } = yield* start({
+        tools: ["execute_luau"],
+        fixedScripts: { arrange: fixedScriptParts("arrange") },
+        instances: {},
+      });
+      const arrange = buildFixedScript("arrange", {
+        name: "Missing",
+        generationId: "775f5d9c-d0f7-410c-aaf4-06cf0415cc8c",
+        x: 60,
+        z: 0,
+      }) as { code: string };
+      const hostile = [
+        "print('hi')",
+        `${arrange.code}\nworkspace:ClearAllChildren()`,
+        `game:GetService("DataStoreService")\n${arrange.code}`,
+        arrange.code.replace("PivotTo", "Destroy"),
+        arrange.code.replace('"x":60', '"x":60,"y":1'),
+      ];
+      for (const code of hostile) {
+        expect((yield* connection.runFixedScript(code, "s-1").pipe(Effect.flip)).kind).toBe(
+          "refused",
+        );
+      }
+      expect((yield* requests).some((r) => r.method === "tools/call")).toBe(false);
+      expect(yield* connection.runFixedScript(arrange.code, "s-1")).toBe(
+        'NS_ARRANGE_BEGIN{"found":false}NS_ARRANGE_END',
+      );
+      const sent = (yield* requests).filter((r) => r.method === "tools/call");
+      expect(sent.map((r) => r.params)).toEqual([
+        {
+          name: "execute_luau",
+          arguments: { code: arrange.code, datamodel_type: "Edit", studio_id: "s-1" },
+        },
+      ]);
     }).pipe(Effect.scoped, Effect.provide(NodeServices.layer)),
   );
 

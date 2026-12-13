@@ -859,6 +859,10 @@
     "./nightshift/studioNames": {
       "types": "./src/nightshift/studioNames.ts",
       "import": "./src/nightshift/studioNames.ts"
+    },
+    "./nightshift/fixedScripts": {
+      "types": "./src/nightshift/fixedScripts.ts",
+      "import": "./src/nightshift/fixedScripts.ts"
     }
   },
   "scripts": {

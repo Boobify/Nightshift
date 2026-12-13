@@ -6,7 +6,7 @@ The Models tab keeps the models Nightshift generated with Roblox Studio's genera
 
 1. In Roblox Studio, open a scratch place (a new Baseplate is fine) beside your game, in Edit mode. Save it once so it has a file name of its own.
 2. In the inspector's **Studio** tab, connect and look at **Sandbox place**. Every open session except the bound game place has **Mark as sandbox**.
-3. Confirm. The dialog names the place and says "Nightshift may build and generate in this place. Use a scratch place, not your game."
+3. Confirm. The dialog names the place, says "Nightshift may build and generate in this place, and moves each generated model to its own spot there with a fixed script. Use a scratch place, not your game." and shows that script.
 
 The sandbox is stored in `.nightshift/sandbox.json` with the same identity the game binding keeps (session, place name, file, place id). Marking needs the same permission as binding (`terminal:operate`). **Clear sandbox** is always allowed.
 
@@ -30,6 +30,18 @@ Generation runs in Studio in the background. The version shows **Generating**; N
 - **Failed**, with Studio's reason.
 - **Unknown**, when Studio's reply could not be read, when the sandbox stopped passing the checks above mid-job, or when Nightshift was restarted while the job ran ("Generation was interrupted. Check the sandbox place in Studio."). Unknown is never treated as done.
 
+### Each version in its own spot
+
+Studio puts every generated model at the same place, so versions would overlap and their pictures would show each other. Before a procedural version's pictures are taken, once Studio has finished it and Nightshift knows its name and generation id, Nightshift moves it to its own spot with the fixed arrange script ([studio.md](./studio.md#the-arrange-script-sandbox-only)), through the same sandbox checks as every write. The pictures are then taken around the model where it now stands.
+
+- Spots are a grid: spot n is at x = 60 + 40 × (n mod 8), z = 40 × floor(n / 8), so the first is 60 studs east of a baseplate's spawn. The model keeps its height and rotation.
+- A version's spot is stored on it (`pad`, shown as "Spot n+1") and never changes; spots are handed out from `.nightshift/pads.json` and never reused, even after a failed move.
+- If the move fails (a Studio without `execute_luau`, the model not found by name and id, the sandbox not passing the checks), the version is still ready, stays where Studio put it, says "Could not move this version to its own spot: <reason>", and its pictures are still taken.
+- **Give every version its own spot** (Models tab, shown while some found procedural version has no spot) moves each of those versions in turn and takes its pictures again. A version made before this build is found by the generation id in Studio's stored reply. A refusal by the sandbox checks stops it and is logged.
+- Meshes and re-textures are not moved: Studio reports no generation id for them.
+
+Every move is a line in `.nightshift/sandbox-log.jsonl` (tool `execute_luau`, with the name, id and spot). Nothing else in the sandbox is touched, and the sandbox is never saved.
+
 Limits, so nothing runs away: at most two generations at once (across projects) and 30 per project per day (UTC). The tab shows `N of 30 generations today`. Change the daily number in `.nightshift/generation.json` (`dailyCap`). Roblox does not publish what generation costs.
 
 ## Change a model
@@ -50,6 +62,6 @@ One short text for the whole project (at most 600 characters), such as a palette
 
 ## Where it is kept
 
-`.nightshift/models/<model id>/model.json` and `versions/<n>/version.json` with `views/*.jpg|png`; see [data-and-config.md](./data-and-config.md). Ids come from Nightshift, never from Studio. A version is not rewritten once it is ready. Studio's raw reply is kept as plain text, cut at 2 KB. Every write Nightshift attempts is a line in `.nightshift/sandbox-log.jsonl`.
+`.nightshift/models/<model id>/model.json` and `versions/<n>/version.json` with `views/*.jpg|png`; see [data-and-config.md](./data-and-config.md). Ids come from Nightshift, never from Studio. A version is not rewritten once it is ready, except that **Give every version its own spot** adds its spot and new pictures. Studio's raw reply is kept as plain text, cut at 2 KB. Every write Nightshift attempts is a line in `.nightshift/sandbox-log.jsonl`.
 
 What has not been checked against real Studio generation is listed in [known-limits.md](./known-limits.md#models-and-the-sandbox).

@@ -2,11 +2,11 @@ import type {
   NightshiftChangeRecord,
   NightshiftCheckRun,
   NightshiftCheckState,
-  NightshiftDependency,
   NightshiftMediaItem,
   NightshiftMemoryEntry,
   NightshiftPlaytestEvent,
   NightshiftSceneObject,
+  NightshiftStaleCause,
   NightshiftViewLabel,
 } from "@t3tools/contracts";
 
@@ -37,7 +37,7 @@ export type NightshiftContextItem =
       readonly run: NightshiftCheckRun;
       readonly state: NightshiftCheckState;
       /** What made it stale, when it is; see `staleCause`. */
-      readonly staleCause?: NightshiftDependency | null;
+      readonly staleCause?: NightshiftStaleCause | null;
     } & Quoted)
   | ({ readonly kind: "change"; readonly record: NightshiftChangeRecord } & SceneBound)
   /** The fastest route from the spawn to a jewel, recomputed from the current geometry. */

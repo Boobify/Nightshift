@@ -1,5 +1,10 @@
 import { describe, expect, it } from "@effect/vitest";
 import type { NightshiftCommand, NightshiftModelsState, ProjectId } from "@t3tools/contracts";
+import {
+  buildFixedScript,
+  fixedScriptKind,
+  fixedScriptParts,
+} from "@t3tools/shared/nightshift/fixedScripts";
 import { composeModelPrompt } from "@t3tools/shared/nightshift/models";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
@@ -44,8 +49,10 @@ const SCENARIO = {
     "get_studio_state",
     "inspect_instance",
     "screen_capture",
+    "execute_luau",
     ...STUDIO_SANDBOX_WRITE_TOOLS,
   ],
+  fixedScripts: { paths: fixedScriptParts("paths"), arrange: fixedScriptParts("arrange") },
   studios: [GAME, SANDBOX],
   states: { [S2]: EDIT_STATE },
   instances: { [S2]: { "Workspace.Generated": GENERATED } },
@@ -145,6 +152,8 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
       expect(STUDIO_READ_TOOLS.filter((tool) => STUDIO_SANDBOX_WRITE_TOOLS.includes(tool))).toEqual(
         [],
       );
+      // Luau goes only through the fixed-script path, never through either list.
+      expect([...STUDIO_READ_TOOLS, ...STUDIO_SANDBOX_WRITE_TOOLS]).not.toContain("execute_luau");
     });
   });
 
@@ -269,6 +278,9 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
         attributes: LANTERN_ATTRIBUTES,
       });
       expect(v1.viewsNote).toBeUndefined();
+      // Moved to its own spot before the pictures: pad 0, 60 studs east of the spawn.
+      expect(v1).toMatchObject({ pad: 0, generationId: LANTERN_ID });
+      expect(v1.padNote).toBeUndefined();
       expect(v1.views.map((view) => [view.name, view.file, view.width])).toEqual(
         CORNERS.map((name) => [name, `${name}.jpg`, 8]),
       );
@@ -297,7 +309,22 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
       const captures = sentCalls.filter((call) => call.params!.name === "screen_capture");
       expect(captures).toHaveLength(4);
       expect(captures.every((call) => call.params!.arguments!.studio_id === S2)).toBe(true);
-      expect(captures[0]!.params!.arguments!.look_at_position).toEqual([0.55, 5, 0.89]);
+      expect(captures[0]!.params!.arguments!.look_at_position).toEqual([60, 5, 0]);
+      const scripts = sentCalls.filter((call) => call.params!.name === "execute_luau");
+      expect(scripts.map((call) => call.params!.arguments)).toEqual([
+        {
+          code: (
+            buildFixedScript("arrange", {
+              name: "JapaneseLantern",
+              generationId: LANTERN_ID,
+              x: 60,
+              z: 0,
+            }) as { code: string }
+          ).code,
+          datamodel_type: "Edit",
+          studio_id: S2,
+        },
+      ]);
       expect(
         sentCalls
           .filter((call) => call.params!.name === "inspect_instance")
@@ -316,8 +343,16 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
         ["generate_procedural_model", "ok", S2],
         ["wait_job_finished", "ok", S2],
         ["wait_job_finished", "ok", S2],
+        ["execute_luau", "ok", S2],
       ]);
       expect(logged[0]!.arguments).toMatchObject({ async: true });
+      expect(logged[3]!.arguments).toEqual({
+        script: "arrange",
+        name: "JapaneseLantern",
+        generationId: LANTERN_ID,
+        x: 60,
+        z: 0,
+      });
 
       // A change composes the prompt from the base and every change, as a new version.
       const changePrompt = composeModelPrompt("A small guard booth", ["taller roof"], art);
@@ -337,7 +372,10 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
       expect(versionOf(changed, 0, 2)).toMatchObject({
         changes: ["taller roof"],
         prompt: changePrompt,
+        pad: 1,
       });
+      // A slot is the version's for good.
+      expect(versionOf(changed, 0, 1).pad).toBe(0);
       expect(versionOf(changed, 0, 1).prompt).toBe(first.prompt);
 
       const picked = yield* run({ type: "useModelVersion", projectId, modelId, version: 1 });
@@ -493,6 +531,100 @@ it.layer(layerTest)("Nightshift sandbox and models", (it) => {
         const flat = yield* until((models) => versionOf(models).state !== "generating");
         expect(versionOf(flat)).toMatchObject({ state: "ready", views: [], viewsNote: NO_BOUNDS });
       }).pipe(Effect.scoped, TestClock.withLive),
+  );
+
+  it.effect(
+    "keeps a version ready where it was when it cannot be moved, then gives it a spot",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { projectId, run, connect, until, calls, writeScenario, file, readText } =
+          yield* started("models-pads");
+        // This Studio rejects every script, as one with another execute_luau would.
+        yield* writeScenario({ fixedScripts: {} });
+        yield* run(connect);
+        yield* run({ type: "designateSandbox", projectId, studioId: S2 });
+        yield* run(generate(projectId));
+        const stuck = versionOf(yield* until((models) => versionOf(models).state === "ready"));
+        expect(stuck.pad).toBeUndefined();
+        expect(stuck.padNote).toContain("Could not move this version to its own spot: ");
+        expect(stuck.views).toHaveLength(4);
+        const pictured = (yield* calls()).filter((call) => call.params!.name === "screen_capture");
+        expect(pictured[0]!.params!.arguments!.look_at_position).toEqual([0.55, 5, 0.89]);
+
+        // An older record without the stored id: the generation is read from Studio's reply.
+        const modelId = (yield* run({ type: "refreshStudios", projectId })).models[0]!.model.id;
+        const record = JSON.parse(yield* readText(`models/${modelId}/versions/1/version.json`));
+        delete record.generationId;
+        yield* fs.writeFileString(
+          file(`models/${modelId}/versions/1/version.json`),
+          JSON.stringify(record),
+        );
+
+        yield* writeScenario();
+        const arranged = yield* run({ type: "arrangeModels", projectId });
+        expect(versionOf(arranged)).toMatchObject({
+          pad: 1,
+          generationId: LANTERN_ID,
+          state: "ready",
+        });
+        expect(versionOf(arranged).padNote).toBeUndefined();
+        expect(versionOf(arranged).views).toHaveLength(4);
+        const retaken = (yield* calls()).filter((call) => call.params!.name === "screen_capture");
+        expect(retaken.at(-1)!.params!.arguments!.look_at_position).toEqual([100, 5, 0]);
+        // Nothing left without a spot: arranging again sends nothing.
+        const before = (yield* calls()).length;
+        yield* run({ type: "arrangeModels", projectId });
+        expect((yield* calls()).length).toBe(before);
+        // Every script sent was Nightshift's own.
+        for (const call of (yield* calls()).filter((c) => c.params!.name === "execute_luau")) {
+          expect(fixedScriptKind(String(call.params!.arguments!.code))).toBe("arrange");
+        }
+      }).pipe(Effect.scoped, TestClock.withLive),
+  );
+
+  it.effect("arranges only through the sandbox guard, logging each refusal", () =>
+    Effect.gen(function* () {
+      const { projectId, run, failure, connect, writeScenario, calls, until, readText } =
+        yield* started("models-arrange-guard");
+      yield* run(connect);
+      expect(yield* failure({ type: "arrangeModels", projectId })).toMatchObject({
+        reason: "binding-stale",
+        detail: "Mark a sandbox place in the Studio tab first.",
+      });
+      yield* run({ type: "designateSandbox", projectId, studioId: S2 });
+      // A version that could not be moved when it finished, so it still needs a spot.
+      yield* writeScenario({ fixedScripts: {} });
+      yield* run(generate(projectId));
+      yield* until((models) => versionOf(models).state === "ready");
+      yield* writeScenario();
+      const sentBefore = (yield* calls()).filter((call) => call.params!.name === "execute_luau");
+
+      const refused = (studios: unknown, reason: string) =>
+        Effect.gen(function* () {
+          yield* writeScenario({ studios });
+          expect(yield* failure({ type: "arrangeModels", projectId })).toMatchObject({ reason });
+        });
+      yield* refused([GAME, { ...SANDBOX, mode: "Play" }], "studio-failed");
+      yield* refused([GAME], "binding-stale");
+      yield* refused([GAME, { ...SANDBOX, name: "Other", file: "Other.rbxl" }], "binding-mismatch");
+      // The game is bound to the sandbox's place.
+      yield* writeScenario({ studios: [GAME, SANDBOX, { ...SANDBOX, id: "studio-copy" }] });
+      yield* run({ type: "bindStudio", projectId, studioId: "studio-copy" });
+      expect(yield* failure({ type: "arrangeModels", projectId })).toMatchObject({
+        reason: "wrong-place",
+      });
+
+      // Nothing was sent after a refusal, and each refusal is in the sandbox log.
+      const sentAfter = (yield* calls()).filter((call) => call.params!.name === "execute_luau");
+      expect(sentAfter).toHaveLength(sentBefore.length);
+      const refusals = (yield* readText("sandbox-log.jsonl"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line) as { tool: string; result: string })
+        .filter((line) => line.tool === "execute_luau" && line.result === "refused");
+      expect(refusals).toHaveLength(4);
+    }).pipe(Effect.scoped, TestClock.withLive),
   );
 
   it.effect("refuses every write the sandbox rules do not allow, writing nothing", () =>

@@ -71,6 +71,8 @@ export function ScenePlan({
 }: {
   readonly scene: Pick<NightshiftScene, "objects" | "edges" | "sample">;
   readonly route: ReturnType<typeof routeLegs> | null;
+  /** Roblox's measured path, drawn apart from the straight line between its ends. */
+  readonly measuredPath?: { readonly points: ReadonlyArray<Point>; readonly label: string } | null;
   readonly ghosts: ReadonlyMap<string, ChangeGhost>;
   readonly selectedId: string | null;
   readonly onSelect: (id: string) => void;
@@ -367,6 +369,31 @@ export function ScenePlan({
               />
             );
           })}
+
+          {props.measuredPath && props.measuredPath.points.length >= 2 ? (
+            <g aria-hidden>
+              <line
+                x1={at(props.measuredPath.points[0]!)[0]}
+                y1={at(props.measuredPath.points[0]!)[1]}
+                x2={at(props.measuredPath.points.at(-1)!)[0]}
+                y2={at(props.measuredPath.points.at(-1)!)[1]}
+                className="stroke-muted-foreground"
+                strokeWidth={1}
+                strokeDasharray="2 4"
+              />
+              <polyline
+                points={props.measuredPath.points.map((point) => at(point).join(",")).join(" ")}
+                fill="none"
+                className="stroke-info"
+                strokeWidth={2.5}
+                strokeDasharray="6 3"
+                strokeLinejoin="round"
+              />
+              <text x={8} y={route ? 32 : 16} className={cn(LABEL_CLASS, "font-medium")}>
+                {props.measuredPath.label}
+              </text>
+            </g>
+          ) : null}
 
           {route ? (
             <g aria-hidden>

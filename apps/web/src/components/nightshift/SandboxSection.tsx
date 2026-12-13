@@ -14,6 +14,7 @@ import {
 } from "../ui/alert-dialog";
 import { Button } from "../ui/button";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
+import { ShowScript } from "./PathScriptSection";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 
 const SANDBOX_STATUS_LABELS = {
@@ -107,10 +108,14 @@ export function SandboxSection(props: NightshiftTabProps) {
             </AlertDialogTitle>
             <AlertDialogDescription>
               <T>
-                Nightshift may build and generate in this place. Use a scratch place, not your game.
+                Nightshift may build and generate in this place, and moves each generated model to
+                its own spot there with a fixed script. Use a scratch place, not your game.
               </T>
             </AlertDialogDescription>
           </AlertDialogHeader>
+          <div className="px-6">
+            <ShowScript kind="arrange" />
+          </div>
           <AlertDialogFooter>
             <AlertDialogClose render={<Button variant="outline" />}>
               <T>Cancel</T>

@@ -6,10 +6,10 @@ import {
   NightshiftDesignReference,
   NightshiftInvalidation,
   type NightshiftCommand,
-  type NightshiftDependency,
   type NightshiftObservation,
   type NightshiftProjectConfig,
   type NightshiftScene,
+  type NightshiftStaleCause,
   type NightshiftUserObservation,
 } from "@t3tools/contracts";
 import {
@@ -99,7 +99,7 @@ export const recordInvalidation = Effect.fn("NightshiftChecks.recordInvalidation
   root: string,
   entry: {
     readonly id: string;
-    readonly dependency: NightshiftDependency;
+    readonly dependency: NightshiftStaleCause;
     readonly reason: string;
     readonly at: string;
     readonly by: NightshiftInvalidation["by"];

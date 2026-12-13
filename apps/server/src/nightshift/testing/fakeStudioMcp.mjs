@@ -1,7 +1,7 @@
 // Test-only stand-in for the Studio MCP server: `node fakeStudioMcp.mjs <scenario.json>`, re-read per request.
 // Keys: tools, studios, states/console/trees/instances[studioId], grep[query], image ("jpeg" | "png" | "blank"), log, exitOn { tool, after },
 // swapStudiosAfter { tool, studios }, hangOn, oversizeOn, errorOn + errorText (isError text), raw[tool] (reply text as is),
-// treeLimit (see treeReply), generateReply (a job id by default), waitReplies (one per wait, last repeats).
+// treeLimit, generateReply, waitReplies (one per wait), fixedScripts { kind: { head, tail } }, pathStatuses, digest.
 import * as NodeFS from "node:fs";
 import * as NodeReadline from "node:readline";
 
@@ -14,6 +14,8 @@ let jobs = 0;
 const waits = new Map();
 // The tool each job id came from: a procedural job answers as the live server does.
 const jobTools = new Map();
+// Where the arrange script moved each generation, so inspect_instance reports the new pivot.
+const moved = new Map();
 
 // A real 8x4 baseline JPEG and a 1x1 PNG.
 const JPEG_8X4 =
@@ -58,6 +60,83 @@ const LANTERN_INSTANCE = {
     RBX_AI_MODEL_FLOW: "procedural",
   },
   properties: { "WorldPivot.Position": "0.55, 5, 0.89", Size: "4, 10, 4" },
+};
+
+// The kind and payload of a fixed script: one known head and tail around one long-bracket JSON
+// payload. Anything else is refused, as the real tool would run it.
+function fixedScript(current, code) {
+  for (const [kind, parts] of Object.entries(current.fixedScripts ?? {})) {
+    if (typeof code !== "string" || !code.startsWith(parts.head) || !code.endsWith(parts.tail)) {
+      continue;
+    }
+    const literal = /^\[(=*)\[([\s\S]*)\]\1\]$/.exec(
+      code.slice(parts.head.length, code.length - parts.tail.length),
+    );
+    if (!literal || literal[2].includes(`]${literal[1]}]`)) continue;
+    try {
+      const payload = JSON.parse(literal[2]);
+      const valid =
+        kind === "paths"
+          ? Array.isArray(payload.pairs) &&
+            payload.pairs.every((pair) => pair.length === 6 && pair.every(Number.isFinite))
+          : typeof payload.name === "string" &&
+            typeof payload.generationId === "string" &&
+            Number.isFinite(payload.x) &&
+            Number.isFinite(payload.z);
+      if (valid) return { kind, payload };
+    } catch {}
+  }
+  return null;
+}
+
+const vector = (text) => String(text).split(",").map(Number);
+
+function runFixed(current, studio, { kind, payload }) {
+  if (kind === "paths") {
+    // Each path goes straight there, with a detour a quarter as long again.
+    const paths = payload.pairs.map((pair, i) => {
+      const status = current.pathStatuses?.[i] ?? "Success";
+      if (status !== "Success") return { status };
+      const length = Math.hypot(pair[3] - pair[0], pair[4] - pair[1], pair[5] - pair[2]) * 1.25;
+      return {
+        status,
+        length,
+        waypoints: [
+          [pair[0], pair[1], pair[2], "Walk"],
+          [pair[3], pair[4], pair[5], "Walk"],
+        ],
+      };
+    });
+    const digest = current.digest ?? "12-0000abcd-0000ef01";
+    const reply = { parts: Number(digest.split("-")[0]), digest, paths };
+    return `NS_PATHS_BEGIN${JSON.stringify(reply)}NS_PATHS_END`;
+  }
+  const candidates = [
+    ...Object.values(current.instances?.[studio] ?? {}),
+    LANTERN_INSTANCE,
+  ].flatMap((found) => found.matches ?? [found]);
+  const target = candidates.find(
+    (found) =>
+      found.path === `Workspace.${payload.name}` &&
+      found.attributes?.RBX_AI_GENERATION_ID === payload.generationId,
+  );
+  if (!target) return `NS_ARRANGE_BEGIN${JSON.stringify({ found: false })}NS_ARRANGE_END`;
+  const [, y] = vector(target.properties["WorldPivot.Position"]);
+  moved.set(payload.generationId, `${payload.x}, ${y}, ${payload.z}`);
+  const size = vector(target.properties.Size ?? "1, 1, 1");
+  const result = {
+    found: true,
+    pivot: [payload.x, y, payload.z],
+    center: [payload.x, y, payload.z],
+    size,
+  };
+  return `NS_ARRANGE_BEGIN${JSON.stringify(result)}NS_ARRANGE_END`;
+}
+
+// An instance the arrange script moved reports its new pivot.
+const atMovedPivot = (found) => {
+  const at = moved.get(found.attributes?.RBX_AI_GENERATION_ID);
+  return at ? { ...found, properties: { ...found.properties, "WorldPivot.Position": at } } : found;
 };
 
 const send = (message) => process.stdout.write(`${JSON.stringify(message)}\n`);
@@ -152,9 +231,22 @@ function toolResult(current, name, args) {
       const found =
         current.instances?.[studio]?.[args?.path] ??
         (args?.path === LANTERN_INSTANCE.path ? LANTERN_INSTANCE : undefined);
-      return found
-        ? json(found)
-        : { content: [{ type: "text", text: "Instance not found" }], isError: true };
+      if (!found) return { content: [{ type: "text", text: "Instance not found" }], isError: true };
+      return json(
+        found.matches
+          ? { ...found, matches: found.matches.map(atMovedPivot) }
+          : atMovedPivot(found),
+      );
+    }
+    case "execute_luau": {
+      const script = fixedScript(current, args?.code);
+      if (!script || args?.datamodel_type !== "Edit") {
+        return {
+          content: [{ type: "text", text: "Rejected: not a Nightshift script" }],
+          isError: true,
+        };
+      }
+      return text(runFixed(current, studio, script));
     }
     default:
       return { content: [{ type: "text", text: `Unknown tool ${name}` }], isError: true };
