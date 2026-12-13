@@ -37,10 +37,22 @@ Without the brief, the four milestone rules are one placeholder `first-session-m
 
 Notes on the computed kinds:
 
-- Route times on a scene with a walkable graph are **simulated, navigable estimates**. On a Studio capture (no graph) they are **straight-line lower bounds**: below the target is `fail`, at or above it is `unknown`, because a lower bound cannot prove the goal is met.
+- Route times on a scene with a walkable graph are **simulated, navigable estimates**. On a Studio capture (no graph) they are **straight-line lower bounds**: below the target is `fail`, at or above it is `unknown`, because a lower bound cannot prove the goal is met. With the path script allowed, a capture's earliest pickup and two-jewel escapes use [Roblox pathfinding](#roblox-pathfinding) instead.
 - `pair-escape` gives one `unknown` result naming exactly what is absent (no van, one jewel, no spawn, no edges) instead of guessing.
 - `route-alternatives` fails with "Only one approach reaches <jewel>" when no alternative exists.
 - First-session timings in Studio show friction, not retention; the tab says so.
+
+### Roblox pathfinding
+
+When you allow Nightshift's path script in the Studio tab ([studio.md](./studio.md#the-path-script-game-place-opt-in-read-only)), running the checks on a Studio capture asks Roblox's `PathfindingService`, in the bound place in Edit mode, for each leg the timed route rules need, in one script run. Those results have the estimate kind `pathfinding` (method `simulated`):
+
+- The time is the path's length divided by the walk speed (the scene's, 16 studs/s for a capture), plus pickup time. It is labelled "Roblox pathfinding at 16 studs/s: ignores doors, hazards, interactions and other players" wherever it is shown, and the run keeps the speed, the waypoints and the parts digest.
+- Unlike a straight-line bound it **can pass** a target, and fail it.
+- No path ("NoPath", or only a path to the closest point) fails the check with "No walkable path found". A path Roblox could not compute, or one skipped when the script ran out of time, keeps the straight-line bound for that subject and says why; two-jewel escapes with such a leg are `unknown`.
+- When the script cannot run (Studio in Play mode, no bound place, a scene from another place, a client without the permission to drive Studio), the straight-line bounds are kept, each saying "Roblox pathfinding was not run: <reason>". A sample or an imported scene is never measured this way. While the setting is off, everything is as before.
+- Staleness: like any route result it follows the scene revision and tunables. It also follows the walls, which the revision does not cover: when a later script run or **Check for map changes** sees the place's parts change, it is stale with "walls or other parts changed since this was measured". Until then it says "Measured <time ago>. Nightshift cannot see wall changes by itself: check for map changes before trusting this."
+- What it ignores: doors and grilles (Roblox sees their parts, open or closed as they are in Edit mode), vents unless they are walkable parts, moving hazards, interactions, other players, and Play-mode scripts. The game map draws the measured path (dashed) apart from the straight line (dotted), with its length and time.
+- Only Nightshift records it: an agent or a person cannot submit a `pathfinding` result.
 
 ## Launch readiness
 
@@ -66,6 +78,7 @@ Roblox ranks Home recommendations on play-through rate, first-play bounce (under
 How staleness is decided (each kind declares what it depends on: geometry, scripts, tunables):
 
 - **Geometry** follows the scene revision alone (a digest of walk speed, objects and edges). A geometry-dependent result recorded at another revision is stale. Restoring a change brings the revision back, so the original results are current again.
+- **Walls** (pathfinding results only) follow the path script's parts digest: a run that saw other parts than the result was measured with makes it stale.
 - **Scripts and tunables** follow time. "Mark scripts changed" or "Mark tunables changed" (or an agent's `invalidate`) makes every earlier result that depends on them stale. A fresh result after the mark is current.
 - Results are never rewritten. History shows every result as it was recorded.
 
@@ -75,6 +88,7 @@ How staleness is decided (each kind declares what it depends on: geometry, scrip
 | ----------- | --------------------------- | ------------------------------------------------ |
 | `simulated` | `navigable-estimate`        | A computed route over the walkable graph         |
 | `simulated` | `straight-line-lower-bound` | A computed route on a scene with no graph        |
+| `simulated` | `pathfinding`               | Roblox's path solver, through the path script    |
 | `measured`  | (any)                       | A measurement in Studio, by a person or an agent |
 | `manual`    | `human-recording`           | A person's recording, with evidence              |
 | `static`    | (none)                      | A launch item found in the project's scripts     |
