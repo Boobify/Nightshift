@@ -17,7 +17,11 @@ const builtEntries = [
 ];
 // Inside dist-electron, which is untracked and emptied by every desktop build.
 const stampPath = NodePath.join(desktopDir, "dist-electron/.nightshift-built-tree");
-const INSTALL_COMMAND = String.raw`..\tools\pnpm\node_modules\.bin\pnpm install --frozen-lockfile`;
+const vp = NodePath.join(
+  repoRoot,
+  "node_modules/.bin",
+  process.platform === "win32" ? "vp.cmd" : "vp",
+);
 const lockfilePath = NodePath.join(repoRoot, "pnpm-lock.yaml");
 // Inside node_modules, so a fresh install starts without it: the lockfile the last install used.
 const installStampPath = NodePath.join(repoRoot, "node_modules/.nightshift-installed-lockfile");
@@ -29,9 +33,9 @@ function fail(message: string): never {
 }
 
 function run(command: string, args: ReadonlyArray<string>, cwd = repoRoot): number {
-  // vp is a .cmd shim on Windows, which only a shell can start, and a shell takes one command line.
+  // Only Windows command shims need a shell. Pass Node its arguments literally.
   const result =
-    process.platform === "win32"
+    process.platform === "win32" && command !== process.execPath
       ? NodeChildProcess.spawnSync(`"${command}" ${args.join(" ")}`, {
           cwd,
           stdio: "inherit",
@@ -84,26 +88,36 @@ function writeStamp(): void {
   }
 }
 
-/** A pulled update can change dependencies: reinstall from the lockfile whenever it changed. */
+function pnpmCommand(): [string, ...string[]] {
+  const modules = NodePath.join("..", "tools", "pnpm", "node_modules");
+  // pnpm 12's Windows shim can target a Unix shell placeholder when install scripts were skipped.
+  const entry = NodePath.join(modules, "pnpm/bin/pnpm.mjs");
+  if (NodeFS.existsSync(NodePath.resolve(repoRoot, entry))) return [process.execPath, entry];
+  const shim = NodePath.join(modules, ".bin", process.platform === "win32" ? "pnpm.cmd" : "pnpm");
+  return [NodeFS.existsSync(NodePath.resolve(repoRoot, shim)) ? shim : "pnpm"];
+}
+
+/** Install on first launch and whenever an update changes the lockfile. */
 function installDependencies(): void {
-  if (!NodeFS.existsSync(lockfilePath)) return;
+  if (!NodeFS.existsSync(lockfilePath)) {
+    if (!NodeFS.existsSync(vp))
+      fail("pnpm-lock.yaml is missing. Restore it before installing dependencies.");
+    return;
+  }
   const lockHash = NodeCrypto.createHash("sha256")
     .update(NodeFS.readFileSync(lockfilePath))
     .digest("hex");
   const installed = NodeFS.existsSync(installStampPath)
     ? NodeFS.readFileSync(installStampPath, "utf8").trim()
     : null;
-  if (installed === lockHash) return;
+  if (installed === lockHash && NodeFS.existsSync(vp)) return;
   console.log("Installing dependencies from pnpm-lock.yaml...");
-  const bundled = NodePath.join(
-    repoRoot,
-    "../tools/pnpm/node_modules/.bin",
-    process.platform === "win32" ? "pnpm.cmd" : "pnpm",
-  );
-  const pnpm = NodeFS.existsSync(bundled) ? bundled : "pnpm";
-  if (run(pnpm, ["install", "--frozen-lockfile"]) !== 0) {
+  const [command, ...args] = pnpmCommand();
+  args.push("install", "--frozen-lockfile");
+  if (run(command, args) !== 0 || !NodeFS.existsSync(vp)) {
+    const retry = [command === process.execPath ? "node" : command, ...args].join(" ");
     fail(
-      `installing dependencies failed. From ${repoRoot} run:\n  ${INSTALL_COMMAND}\n(or any pnpm 12: pnpm install --frozen-lockfile)`,
+      `installing dependencies failed. From ${repoRoot} run:\n  ${retry}\nMake sure pnpm 12 is available.`,
     );
   }
   NodeFS.writeFileSync(installStampPath, `${lockHash}\n`);
@@ -120,17 +134,6 @@ function main(): void {
   if (major < REQUIRED_NODE[0] || (major === REQUIRED_NODE[0] && minor < REQUIRED_NODE[1])) {
     fail(
       `Nightshift needs Node ${REQUIRED_NODE.join(".")} or newer (found v${process.versions.node}).`,
-    );
-  }
-
-  const vp = NodePath.join(
-    repoRoot,
-    "node_modules/.bin",
-    process.platform === "win32" ? "vp.cmd" : "vp",
-  );
-  if (!NodeFS.existsSync(NodePath.join(repoRoot, "node_modules")) || !NodeFS.existsSync(vp)) {
-    fail(
-      `dependencies are not installed. From ${repoRoot} run:\n  ${INSTALL_COMMAND}\n(or any pnpm 12: pnpm install --frozen-lockfile)`,
     );
   }
 

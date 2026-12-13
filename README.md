@@ -21,7 +21,7 @@ On Windows, double-click `Nightshift.cmd` in the repository root, or run it from
 | `Nightshift.cmd --dev`     | Runs the development desktop app (`vp run dev:desktop`)                                                                 |
 | `vp run nightshift`        | The same launcher on any platform; for flags run `node scripts/nightshift-launch.ts --rebuild` or `--dev`               |
 
-The launcher needs Node and installed dependencies. If `node_modules` is missing it prints the install command (`..\tools\pnpm\node_modules\.bin\pnpm install --frozen-lockfile`, or any pnpm 12).
+The launcher needs Node 26.14 or newer. It installs dependencies on first launch and when the lockfile changes, using the copy of pnpm in `..\tools\pnpm` if present. Otherwise, make sure pnpm 12 is on your PATH.
 
 Project documentation lives in [docs/nightshift](./docs/nightshift/).
 

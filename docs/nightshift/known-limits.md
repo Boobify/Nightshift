@@ -95,7 +95,7 @@ What does not work, is not verified, or is out of scope in this build (branch `a
 ## Updates from GitHub
 
 - After an update is applied you close Nightshift and start it again by hand; there is no restart button, because restarting the app alone would not rebuild it.
-- The first launch after this feature lands runs `pnpm install --frozen-lockfile` once, since no install has been recorded yet. The launcher uses `..\tools\pnpm` when present, otherwise `pnpm` on PATH; without either, it stops and prints the install command.
+- The launcher runs `pnpm install --frozen-lockfile` on first launch, when the lockfile changes, or if the build tool is missing. It prefers the bundled pnpm in `..\tools\pnpm` and otherwise needs pnpm 12 on PATH. If installation fails, it prints the command to retry.
 - Only tracked changes block an update; untracked files do not (Git itself refuses a fast-forward that would overwrite one).
 - A failed check is silent in the sidebar; only Settings says "Could not check for updates".
 - The check and the apply were exercised against temporary local repositories in tests; no live check against the GitHub repository has been recorded (it was empty at the time).

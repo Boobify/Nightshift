@@ -1,6 +1,6 @@
 # Five-minute onboarding
 
-From a checkout with dependencies installed to your first decision backed by evidence. Paths are relative to the Nightshift checkout unless they start with a drive or `~`.
+From a checkout to your first decision backed by evidence. Paths are relative to the Nightshift checkout unless they start with a drive or `~`.
 
 You will use two projects: your After Hours project (for Studio and the design brief) and a small empty folder for the sample. Keeping the sample in its own folder keeps fixture data out of your game's `.nightshift/` records, and the sample loop needs the sample to be the project's active scene (see [known-limits.md](./known-limits.md#scenes)).
 
@@ -16,7 +16,7 @@ Pick one:
 
 - The first `Nightshift.cmd` builds the desktop app before starting it (several minutes). Later starts reuse the build unless the commit or uncommitted files changed. `--rebuild` forces a build; `--dev` runs the development desktop app.
 - In PowerShell type `.\Nightshift.cmd`, not `Nightshift.cmd`: shells that do not search the current folder will not find the bare name.
-- The launcher needs Node 26.14 or newer and installed dependencies. If `node_modules` is missing it prints the install command (`..\tools\pnpm\node_modules\.bin\pnpm install --frozen-lockfile`).
+- The launcher needs Node 26.14 or newer. It installs dependencies on first launch and after a lockfile change. If you don't have the bundled `..\tools\pnpm` folder, put pnpm 12 on your PATH.
 - The desktop app's server listens on port 4773, the development build on 14773 (server) and 6733 (web). Your installed T3 Code keeps running on 3773 and keeps its own data in `~/.t3`; Nightshift refuses to start if pointed at `~/.t3`.
 
 ## 2. Add your After Hours project and turn Nightshift on (30 seconds)
