@@ -52,6 +52,22 @@ export const isSamePlace = (a: PlaceIdentity, b: PlaceIdentity) =>
   same(a.file, b.file) ||
   same(a.name, b.name);
 
+/**
+ * Whether a scene, sandbox or session is the bound place, ignoring case: by place id when both
+ * have one, else by file when both have one, else by the same session with the same name.
+ */
+export const isBoundPlace = (
+  a: Omit<PlaceIdentity, "studioId"> & { readonly studioId?: string | undefined },
+  b: PlaceIdentity,
+) => {
+  if (norm(a.placeId) !== undefined && norm(b.placeId) !== undefined) {
+    return norm(a.placeId) === norm(b.placeId);
+  }
+  if (norm(a.file) !== undefined && norm(b.file) !== undefined)
+    return norm(a.file) === norm(b.file);
+  return a.studioId === b.studioId && a.name.trim().toLowerCase() === b.name.trim().toLowerCase();
+};
+
 /** The absolute paths of a version's pictures on the server's machine. */
 export const modelViewPaths = (
   folder: string,

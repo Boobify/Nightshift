@@ -855,6 +855,10 @@
     "./nightshift/models": {
       "types": "./src/nightshift/models.ts",
       "import": "./src/nightshift/models.ts"
+    },
+    "./nightshift/studioNames": {
+      "types": "./src/nightshift/studioNames.ts",
+      "import": "./src/nightshift/studioNames.ts"
     }
   },
   "scripts": {
