@@ -35,3 +35,15 @@ export function parseTriangles(value: string): number | undefined | null {
   const count = Number(value.trim());
   return Number.isInteger(count) && count >= 12 && count <= 20000 ? count : null;
 }
+
+/** How many procedural versions are ready, found in the sandbox, and still without their own spot. */
+export const versionsWithoutSpot = (models: NightshiftModelsState) =>
+  models.models
+    .filter((entry) => entry.model.kind === "procedural")
+    .flatMap((entry) => entry.versions)
+    .filter(
+      (version) =>
+        version.state === "ready" &&
+        version.instancePath !== undefined &&
+        version.pad === undefined,
+    ).length;

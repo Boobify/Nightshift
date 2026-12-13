@@ -12,6 +12,7 @@ import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "../ui/table";
 import { NightshiftCommandButton } from "./NightshiftCommandButton";
+import { PathScriptSection } from "./PathScriptSection";
 import { SandboxSection } from "./SandboxSection";
 import type { NightshiftTabProps } from "./NightshiftPanel";
 import { captureView, parseCommandLine, studioIdentity } from "./studio.logic";
@@ -399,6 +400,8 @@ export function StudioView(props: NightshiftTabProps) {
           </p>
         ) : null}
       </Section>
+
+      <PathScriptSection {...props} />
 
       <Section title={<T>What this Studio connection can do</T>}>
         <Table>

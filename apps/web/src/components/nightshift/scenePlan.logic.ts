@@ -1,5 +1,7 @@
 import type {
   NightshiftChangeRecord,
+  NightshiftCheckRule,
+  NightshiftCheckRun,
   NightshiftScene,
   NightshiftSceneObject,
 } from "@t3tools/contracts";
@@ -247,5 +249,37 @@ export function sliceScene<S extends Pick<NightshiftScene, "id" | "objects">>(
     shown,
     routeShown: path?.every((id) => ids.has(id)) ?? false,
     ghosts: changeGhosts(changes, shown),
+  };
+}
+
+/**
+ * The newest Roblox pathfinding result for spawn to `jewelId`, as the plan draws it: its
+ * waypoints on the plan, the travel time without the pickup, and the length at its walk speed.
+ */
+export function measuredPath(
+  runs: ReadonlyArray<NightshiftCheckRun>,
+  rules: ReadonlyArray<Pick<NightshiftCheckRule, "id" | "kind">>,
+  scene: Pick<NightshiftScene, "id" | "objects">,
+  jewelId: string,
+) {
+  const pickupRules = new Set(rules.filter((r) => r.kind === "earliest-pickup").map((r) => r.id));
+  const run = runs.find(
+    (candidate) =>
+      pickupRules.has(candidate.ruleId) &&
+      candidate.sceneId === scene.id &&
+      candidate.subjectId === jewelId &&
+      candidate.estimateKind === "pathfinding" &&
+      candidate.value !== undefined &&
+      candidate.walkSpeed !== undefined &&
+      (candidate.path?.length ?? 0) >= 2,
+  );
+  if (!run) return null;
+  const pickup = scene.objects.find((o) => o.id === jewelId)?.pickupSeconds ?? 0;
+  const seconds = run.value! - pickup;
+  return {
+    run,
+    points: run.path!.map(([x, , z]): Point => [x, z]),
+    seconds,
+    length: seconds * run.walkSpeed!,
   };
 }

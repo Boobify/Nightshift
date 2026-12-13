@@ -31,8 +31,10 @@ import {
   modelsTabView,
   parseSize,
   parseTriangles,
+  versionsWithoutSpot,
   type ModelEntry,
 } from "./models.logic";
+import { ShowScript } from "./PathScriptSection";
 
 const STATE_LABELS = {
   generating: msg({ context: "model version state" })`Generating`,
@@ -364,6 +366,13 @@ function VersionCard(props: {
             <T>In use</T>
           </Badge>
         ) : null}
+        {version.pad === undefined ? null : (
+          <Badge variant="outline">
+            <T>
+              Spot <Var>{version.pad + 1}</Var>
+            </T>
+          </Badge>
+        )}
       </div>
       {paths.length > 0 ? (
         <div className="grid grid-cols-2 gap-1">
@@ -379,6 +388,7 @@ function VersionCard(props: {
       ) : version.viewsNote ? (
         <p className="text-muted-foreground">{version.viewsNote}</p>
       ) : null}
+      {version.padNote ? <p className="text-warning-foreground">{version.padNote}</p> : null}
       <p className="break-words text-foreground">{version.prompt}</p>
       {version.error ? (
         <p className="break-words text-warning-foreground">{version.error}</p>
@@ -607,6 +617,25 @@ export function ModelsView(props: NightshiftTabProps) {
             <p>
               <T>Save the sandbox place in Studio to keep generated models.</T>
             </p>
+            <p>
+              <T>
+                Each new version is moved to its own spot in the sandbox before its pictures, so
+                versions do not overlap.
+              </T>
+            </p>
+            {versionsWithoutSpot(models) > 0 ? (
+              <div>
+                <NightshiftCommandButton
+                  size="xs"
+                  variant="outline"
+                  commands={props.commands}
+                  command={{ type: "arrangeModels", projectId: props.projectId }}
+                >
+                  <T>Give every version its own spot</T>
+                </NightshiftCommandButton>
+              </div>
+            ) : null}
+            <ShowScript kind="arrange" />
             <p>
               <T>
                 To use it, copy the model from the sandbox place into your game in Studio.

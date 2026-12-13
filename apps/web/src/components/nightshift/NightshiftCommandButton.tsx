@@ -46,7 +46,13 @@ const HOST_COMMANDS = new Set<NightshiftCommand["type"]>([
   "generateModel",
   "changeModel",
   "retextureModel",
+  "checkMapChanges",
+  "arrangeModels",
 ]);
+
+/** Whether a command drives a program on the host; letting the path script run counts too. */
+const drivesHost = (command: NightshiftCommand) =>
+  HOST_COMMANDS.has(command.type) || (command.type === "setPathScript" && command.allow);
 
 // A snooze's `until` is filled in on click, so it does not tell two commands apart.
 const identity = (command: NightshiftCommand) => JSON.stringify({ ...command, until: undefined });
@@ -81,7 +87,7 @@ export function NightshiftCommandButton({
   const running = isPendingCommand(commands, command);
   const denied = !commands.canWrite
     ? WRITE_SCOPE_REASON
-    : HOST_COMMANDS.has(command.type) && !commands.canStartStudio
+    : drivesHost(command) && !commands.canStartStudio
       ? HOST_SCOPE_REASON
       : command.type === "importMedia" && !commands.canStartStudio
         ? HOST_FILE_REASON

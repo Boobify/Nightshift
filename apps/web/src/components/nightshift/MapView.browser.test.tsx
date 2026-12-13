@@ -228,3 +228,55 @@ describe("MapView", () => {
     await expect.element(screen.getByText("Unknown until Studio is connected.")).toBeVisible();
   });
 });
+
+describe("MapView Roblox pathfinding", () => {
+  it("draws the measured path apart from the straight line, with its length and time", async () => {
+    const state = sampleState();
+    // The sample's objects as a Studio capture with no walkable graph.
+    const scene = { ...state.scene!, sample: false, source: "studio-native" as const, edges: [] };
+    const revision = sceneRevision(scene);
+    const run = {
+      id: "r-path",
+      ruleId: "earliest-pickup",
+      sceneId: scene.id,
+      sceneRevision: revision,
+      subjectId: "east",
+      state: "pass" as const,
+      method: "simulated" as const,
+      estimateKind: "pathfinding" as const,
+      value: 30,
+      walkSpeed: 16,
+      geometryDigest: "4-00000001-00000002",
+      path: [
+        [0, 0, 0],
+        [40, 0, 80],
+        [60, 0, 60],
+      ] as Array<[number, number, number]>,
+      environment: "Offline scene graph",
+      source: "studio-native" as const,
+      sample: false,
+      startedAt: NOW,
+      finishedAt: NOW,
+      summary: "",
+      missing: [],
+      recordedBy: "rule" as const,
+    };
+    await using screen = await renderMap(
+      { ...state, scene, sceneRevision: revision, latestByCheck: [run] },
+      "map-pathfinding",
+    );
+    const pickup = scene.objects.find((o) => o.id === "east")?.pickupSeconds ?? 0;
+    const seconds = (30 - pickup).toFixed(1);
+    await expect
+      .element(
+        screen.getByText(
+          new RegExp(`Roblox pathfinding to .*: [0-9.]+ studs, ${seconds} s at 16 studs/s`),
+        ),
+      )
+      .toBeVisible();
+    expect(
+      screen.container.querySelector("polyline")?.getAttribute("points")?.split(" "),
+    ).toHaveLength(3);
+    expect(screen.container.textContent).toContain(`Roblox pathfinding: ${seconds} s`);
+  });
+});

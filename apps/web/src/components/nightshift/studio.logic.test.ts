@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { captureView, parseCommandLine, studioIdentity } from "./studio.logic";
+import { captureView, parseCommandLine, studioIdentity, wallsConfirmedAt } from "./studio.logic";
 
 const base = {
   status: "connected" as const,
@@ -41,5 +41,24 @@ describe("studio logic", () => {
     for (const bindingStatus of ["stale", "mismatch", "unknown"] as const) {
       expect(captureView({ ...base, bindingStatus, binding: binding("s-1") })).toBeNull();
     }
+  });
+
+  it("dates a pathfinding time by its own measurement or a later map read of the same parts", () => {
+    const run = {
+      estimateKind: "pathfinding" as const,
+      finishedAt: "2026-12-12T01:00:00.000Z",
+      geometryDigest: "4-00000001-00000002",
+    };
+    const check = (digest: string, checkedAt: string) => ({ digest, parts: 4, checkedAt });
+    expect(wallsConfirmedAt(run, undefined)).toBe(run.finishedAt);
+    expect(wallsConfirmedAt(run, check(run.geometryDigest, "2026-12-12T02:00:00.000Z"))).toBe(
+      "2026-12-12T02:00:00.000Z",
+    );
+    expect(wallsConfirmedAt(run, check("5-00000001-00000003", "2026-12-12T02:00:00.000Z"))).toBe(
+      run.finishedAt,
+    );
+    expect(
+      wallsConfirmedAt({ ...run, estimateKind: "straight-line-lower-bound" }, undefined),
+    ).toBeNull();
   });
 });
